@@ -12,8 +12,24 @@ sys.path.insert(0, str(Path(__file__).parent))
 
 from pipeline.c64_layered_sprite import (
     LayeredSpriteError,
+    LayeredSpriteLimits,
     convert_pinned_files,
     write_bundle,
+)
+
+
+_LIMIT_FIELDS = (
+    "max_manifest_bytes",
+    "max_source_bytes",
+    "max_tile_count",
+    "max_tile_index",
+    "max_manifest_depth",
+    "max_collection_items",
+    "max_string_chars",
+    "max_manifest_nodes",
+    "max_frames",
+    "max_palette_variants",
+    "max_output_bytes",
 )
 
 
@@ -21,7 +37,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description=(
             "Decode pinned NES 2bpp tiles and emit three exact C64 hires layers "
-            "per declarative 16x16 frame"
+            "per independently hash-pinned declarative 16x16 frame"
         )
     )
     parser.add_argument("--input", type=Path, required=True, help="Raw NES 2bpp tile extract")
@@ -41,13 +57,36 @@ def build_parser() -> argparse.ArgumentParser:
         "--no-dry-run", action="store_true",
         help="Write artifacts; otherwise validate and print a deterministic report only",
     )
+    limits = parser.add_argument_group("bounded resource limits")
+    limits.add_argument("--max-manifest-bytes", type=int)
+    limits.add_argument("--max-source-bytes", type=int)
+    limits.add_argument("--max-tile-count", type=int)
+    limits.add_argument("--max-tile-index", type=int)
+    limits.add_argument("--max-manifest-depth", type=int)
+    limits.add_argument("--max-collection-items", type=int)
+    limits.add_argument("--max-string-chars", type=int)
+    limits.add_argument("--max-manifest-nodes", type=int)
+    limits.add_argument("--max-frames", type=int)
+    limits.add_argument("--max-palette-variants", type=int)
+    limits.add_argument("--max-output-bytes", type=int)
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
-        bundle = convert_pinned_files(args.input, args.manifest, args.manifest_sha256)
+        configured_limits = {
+            field: getattr(args, field)
+            for field in _LIMIT_FIELDS
+            if getattr(args, field) is not None
+        }
+        limits = LayeredSpriteLimits(**configured_limits)
+        bundle = convert_pinned_files(
+            args.input,
+            args.manifest,
+            args.manifest_sha256,
+            limits=limits,
+        )
     except (LayeredSpriteError, OSError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2

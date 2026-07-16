@@ -2,6 +2,17 @@
 
 All notable user-visible changes to ARDK are recorded here.
 
+## 3.5.1 - 2026-07-16
+
+- Hardened layered C64 sprite manifests with recursive duplicate-key rejection,
+  disabled YAML aliases, sanitized parse/schema failures, case-insensitive ca65
+  symbol collision checks, and bounded configurable resource limits.
+- Added manifest-declared exact frame counts and required independent per-frame
+  indexed SHA-256 references, verified before plane splitting and again after
+  reconstruction. Metadata records the proof without reference pixels.
+- Added missing/extra/hash mismatch, privacy sentinel, resource-limit,
+  case-variant, and real 24-block ca65/ld65 integration coverage.
+
 ## 3.5.0 - 2026-07-16
 
 - Added a strict, deterministic NES 2bpp to three-layer C64 hires sprite API

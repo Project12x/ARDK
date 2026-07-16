@@ -100,6 +100,7 @@ from .c64_export import (
 from .c64_layered_sprite import (
     MANIFEST_SCHEMA as C64_LAYERED_SPRITE_MANIFEST_SCHEMA,
     LayeredSpriteError,
+    LayeredSpriteLimits,
     LayeredFrame,
     LayeredSpriteBundle,
     decode_nes_2bpp_tile,
@@ -363,6 +364,7 @@ __all__ = [
     # Exact NES 2bpp to layered C64 hires sprite conversion
     'C64_LAYERED_SPRITE_MANIFEST_SCHEMA',
     'LayeredSpriteError',
+    'LayeredSpriteLimits',
     'LayeredFrame',
     'LayeredSpriteBundle',
     'decode_nes_2bpp_tile',
@@ -521,4 +523,4 @@ __all__ = [
     'is_aseprite_available',
 ]
 
-__version__ = '3.5.0'
+__version__ = '3.5.1'

@@ -6,6 +6,7 @@ import copy
 import hashlib
 import json
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 
@@ -17,6 +18,7 @@ from pipeline.c64_export import decode_hires_sprite, encode_hires_sprite
 from pipeline.c64_layered_sprite import (
     MANIFEST_SCHEMA,
     LayeredSpriteError,
+    LayeredSpriteLimits,
     assemble_16x16_frame,
     c64_sprite_pointer,
     convert_nes_to_c64_layered,
@@ -54,10 +56,28 @@ def _manifest(source_data: bytes, frame_count: int = 8) -> dict:
     arrangements = (
         [0, 1, 2, 3], [1, 0, 3, 2], [2, 3, 0, 1], [3, 2, 1, 0],
     )
+    frames = [
+        {
+            "name": f"frame_{index:02d}",
+            "tiles": list(arrangements[index % len(arrangements)]),
+            "flip_horizontal": bool(index % 2),
+        }
+        for index in range(frame_count)
+    ]
+    decoded = decode_nes_2bpp_tiles(source_data)
+    for frame in frames:
+        indexed = assemble_16x16_frame(
+            decoded,
+            frame["tiles"],
+            flip_horizontal=frame["flip_horizontal"],
+        )
+        frame["indexed_sha256"] = sha256_bytes(bytes(indexed))
+
     return {
         "schema": MANIFEST_SCHEMA,
         "asset": "synthetic_actor",
         "source": {"format": "nes-2bpp", "sha256": sha256_bytes(source_data)},
+        "requirements": {"exact_frame_count": frame_count},
         "conversion": {
             "tile_width": 8,
             "tile_height": 8,
@@ -74,14 +94,7 @@ def _manifest(source_data: bytes, frame_count: int = 8) -> dict:
             "placement": "top-left",
             "padding": "transparent",
         },
-        "frames": [
-            {
-                "name": f"frame_{index:02d}",
-                "tiles": arrangements[index % len(arrangements)],
-                "flip_horizontal": bool(index % 2),
-            }
-            for index in range(frame_count)
-        ],
+        "frames": frames,
         "palette": {
             "converter": "ardk-palette-converter",
             "source_format": "nes",
@@ -125,6 +138,19 @@ def _write_inputs(tmp_path: Path, *, yaml_manifest: bool = False) -> tuple[Path,
         )
     manifest_hash = hashlib.sha256(manifest_path.read_bytes()).hexdigest()
     return source_path, manifest_path, manifest_hash
+
+
+def _write_raw_manifest(
+    tmp_path: Path,
+    manifest_text: str,
+    *,
+    suffix: str,
+) -> tuple[Path, Path, str]:
+    source_path = tmp_path / "synthetic.chr"
+    source_path.write_bytes(_synthetic_source())
+    manifest_path = tmp_path / f"synthetic{suffix}"
+    manifest_path.write_text(manifest_text, encoding="utf-8")
+    return source_path, manifest_path, sha256_bytes(manifest_path.read_bytes())
 
 
 def test_nes_2bpp_decoder_uses_low_then_high_planes_and_bit_seven_at_left():
@@ -229,8 +255,17 @@ def test_full_eight_frame_conversion_emits_24_verified_blocks_and_metadata():
     metadata = json.loads(bundle.metadata_json)
     assert metadata["target"]["allocation_end"] == 0x5DFF
     assert metadata["palette_variants"]["variant_a"]["c64_indices"] == [2, 8, 1]
+    assert metadata["verification"] == {
+        "exact_frame_count": 8,
+        "independent_indexed_references_required": True,
+        "independent_indexed_references_verified": 8,
+        "verified_before_plane_split": True,
+    }
     assert all(
-        frame["indexed_sha256"] == frame["reconstruction_sha256"]
+        frame["reference_indexed_sha256"]
+        == frame["assembled_indexed_sha256"]
+        == frame["reconstructed_indexed_sha256"]
+        and frame["independent_reference_verified"]
         for frame in metadata["frames"]
     )
     assert source.hex() not in bundle.metadata_json
@@ -322,6 +357,23 @@ def test_cli_writes_all_artifacts_reproducibly(tmp_path):
         assert (outputs[0] / filename).read_bytes() == (outputs[1] / filename).read_bytes()
 
 
+def test_cli_applies_bounded_limit_overrides(tmp_path):
+    source_path, manifest_path, manifest_hash = _write_inputs(tmp_path)
+    script = Path(__file__).parents[2] / "convert_nes_c64_sprites.py"
+    result = subprocess.run(
+        [
+            sys.executable, str(script), "--input", str(source_path), "--manifest",
+            str(manifest_path), "--manifest-sha256", manifest_hash,
+            "--output-dir", str(tmp_path / "out"), "--max-frames", "7",
+        ],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode == 2
+    assert "configured frame limit" in result.stderr
+
+
 def test_changed_source_and_manifest_hashes_are_rejected(tmp_path):
     source_path, manifest_path, manifest_hash = _write_inputs(tmp_path)
     source_path.write_bytes(source_path.read_bytes() + bytes(16))
@@ -356,7 +408,7 @@ def test_unknown_conversion_operations_are_rejected():
     source = _synthetic_source()
     manifest = _manifest(source)
     manifest["conversion"]["crop"] = False
-    with pytest.raises(LayeredSpriteError, match="unsupported field.*crop"):
+    with pytest.raises(LayeredSpriteError, match="unsupported field"):
         convert_nes_to_c64_layered(source, manifest, manifest_sha256="a" * 64)
 
 
@@ -364,7 +416,7 @@ def test_palette_mapping_mismatch_and_color_merge_are_rejected():
     source = _synthetic_source()
     mismatch = _manifest(source)
     mismatch["palette"]["variants"]["variant_a"]["target_values"] = [3, 8, 1]
-    with pytest.raises(LayeredSpriteError, match="conversion calculates"):
+    with pytest.raises(LayeredSpriteError, match="declared ARDK conversion"):
         convert_nes_to_c64_layered(source, mismatch, manifest_sha256="a" * 64)
 
     merged = _manifest(source)
@@ -402,7 +454,7 @@ def test_invalid_frame_layout_and_duplicate_names_are_rejected():
 
     duplicate = _manifest(source)
     duplicate["frames"][1]["name"] = duplicate["frames"][0]["name"]
-    with pytest.raises(LayeredSpriteError, match="duplicated"):
+    with pytest.raises(LayeredSpriteError, match="collide case-insensitively"):
         convert_nes_to_c64_layered(source, duplicate, manifest_sha256="a" * 64)
 
 
@@ -412,3 +464,277 @@ def test_manifest_input_is_not_mutated():
     original = copy.deepcopy(manifest)
     convert_nes_to_c64_layered(source, manifest, manifest_sha256="a" * 64)
     assert manifest == original
+
+
+def test_manifest_declares_a_generic_exact_frame_count():
+    source = _synthetic_source()
+    bundle = convert_nes_to_c64_layered(
+        source, _manifest(source, frame_count=1), manifest_sha256="a" * 64
+    )
+    assert len(bundle.frames) == 1
+    assert len(bundle.binary_data) == 3 * 64
+
+
+def test_exact_frame_count_rejects_missing_and_extra_frames():
+    source = _synthetic_source()
+    missing = _manifest(source)
+    missing["frames"].pop()
+    missing["target"]["allocation_end"] = "$5D3F"
+    with pytest.raises(LayeredSpriteError, match="exact_frame_count"):
+        convert_nes_to_c64_layered(source, missing, manifest_sha256="a" * 64)
+
+    extra = _manifest(source)
+    extra["frames"].append(copy.deepcopy(extra["frames"][0]))
+    extra["frames"][-1]["name"] = "frame_08"
+    extra["target"]["allocation_end"] = "$5EBF"
+    with pytest.raises(LayeredSpriteError, match="exact_frame_count"):
+        convert_nes_to_c64_layered(source, extra, manifest_sha256="a" * 64)
+
+
+def test_exact_frame_count_and_independent_hash_fields_are_required():
+    source = _synthetic_source()
+    missing_requirements = _manifest(source)
+    missing_requirements.pop("requirements")
+    with pytest.raises(LayeredSpriteError, match="requirements"):
+        convert_nes_to_c64_layered(
+            source, missing_requirements, manifest_sha256="a" * 64
+        )
+
+    missing_hash = _manifest(source)
+    missing_hash["frames"][0].pop("indexed_sha256")
+    with pytest.raises(LayeredSpriteError, match="indexed_sha256"):
+        convert_nes_to_c64_layered(source, missing_hash, manifest_sha256="a" * 64)
+
+
+def test_independent_frame_hash_is_checked_before_plane_split():
+    source = _synthetic_source()
+    mismatch = _manifest(source)
+    mismatch["frames"][0]["indexed_sha256"] = "0" * 64
+    with pytest.raises(LayeredSpriteError, match=r"frames\[0\].indexed_sha256 mismatch"):
+        convert_nes_to_c64_layered(source, mismatch, manifest_sha256="a" * 64)
+
+    changed_layout = _manifest(source)
+    changed_layout["frames"][0]["tiles"] = [1, 0, 2, 3]
+    with pytest.raises(LayeredSpriteError, match=r"frames\[0\].indexed_sha256 mismatch"):
+        convert_nes_to_c64_layered(source, changed_layout, manifest_sha256="a" * 64)
+
+
+def test_case_variant_names_are_rejected_before_ca65_emission():
+    source = _synthetic_source()
+    frame_collision = _manifest(source)
+    frame_collision["frames"][1]["name"] = frame_collision["frames"][0]["name"].upper()
+    with pytest.raises(LayeredSpriteError, match="case-insensitively"):
+        convert_nes_to_c64_layered(source, frame_collision, manifest_sha256="a" * 64)
+
+    variant_collision = _manifest(source)
+    variant_collision["palette"]["variants"]["VARIANT_A"] = copy.deepcopy(
+        variant_collision["palette"]["variants"]["variant_a"]
+    )
+    with pytest.raises(LayeredSpriteError, match="case-insensitively"):
+        convert_nes_to_c64_layered(source, variant_collision, manifest_sha256="a" * 64)
+
+
+@pytest.mark.parametrize(
+    "needle",
+    [
+        '"asset":"synthetic_actor"',
+        '"format":"nes-2bpp"',
+        '"tile_width":8',
+        '"name":"frame_00"',
+        '"source_values":[22,39,48]',
+        '"vic_bank_start":"$4000"',
+    ],
+)
+def test_json_duplicate_keys_are_rejected_recursively_without_echoing_values(
+    tmp_path, needle
+):
+    source = _synthetic_source()
+    text = json.dumps(_manifest(source), separators=(",", ":"))
+    # Insert an exact duplicate of the selected key, with a sentinel value.
+    key = needle.split(":", 1)[0]
+    sentinel_duplicate = f'{key}:"PRIVATE_SENTINEL",' + needle
+    assert needle in text
+    text = text.replace(needle, sentinel_duplicate, 1)
+    source_path, manifest_path, manifest_hash = _write_raw_manifest(
+        tmp_path, text, suffix=".json"
+    )
+    with pytest.raises(LayeredSpriteError, match="duplicate object key") as caught:
+        convert_pinned_files(source_path, manifest_path, manifest_hash)
+    assert "PRIVATE_SENTINEL" not in str(caught.value)
+
+
+@pytest.mark.parametrize(
+    ("needle", "insertion"),
+    [
+        (
+            "asset: synthetic_actor\n",
+            "asset: PRIVATE_SENTINEL\nasset: synthetic_actor\n",
+        ),
+        ("source:\n", "source:\n  format: PRIVATE_SENTINEL\n"),
+        ("conversion:\n", "conversion:\n  tile_width: PRIVATE_SENTINEL\n"),
+        (
+            "frames:\n- flip_horizontal:",
+            "frames:\n- name: PRIVATE_SENTINEL\n  flip_horizontal:",
+        ),
+        (
+            "    variant_a:\n",
+            "    variant_a:\n      source_values: PRIVATE_SENTINEL\n",
+        ),
+        ("target:\n", "target:\n  allocation_start: PRIVATE_SENTINEL\n"),
+    ],
+)
+def test_yaml_duplicate_keys_are_rejected_recursively_without_echoing_values(
+    tmp_path, needle, insertion
+):
+    yaml = pytest.importorskip("yaml")
+    text = yaml.safe_dump(_manifest(_synthetic_source()), sort_keys=True)
+    assert needle in text
+    text = text.replace(needle, insertion, 1)
+    source_path, manifest_path, manifest_hash = _write_raw_manifest(
+        tmp_path, text, suffix=".yaml"
+    )
+    with pytest.raises(LayeredSpriteError, match="duplicate object key") as caught:
+        convert_pinned_files(source_path, manifest_path, manifest_hash)
+    assert "PRIVATE_SENTINEL" not in str(caught.value)
+
+
+def test_yaml_aliases_are_disabled_without_echoing_anchor_values(tmp_path):
+    yaml = pytest.importorskip("yaml")
+    text = yaml.safe_dump(_manifest(_synthetic_source()), sort_keys=True)
+    text = text.replace(
+        "asset: synthetic_actor\n",
+        "anchor_holder: &private PRIVATE_SENTINEL\nasset: *private\n",
+        1,
+    )
+    source_path, manifest_path, manifest_hash = _write_raw_manifest(
+        tmp_path, text, suffix=".yaml"
+    )
+    with pytest.raises(LayeredSpriteError, match="aliases are not allowed") as caught:
+        convert_pinned_files(source_path, manifest_path, manifest_hash)
+    assert "PRIVATE_SENTINEL" not in str(caught.value)
+
+
+def test_malformed_yaml_and_schema_errors_do_not_echo_private_values(tmp_path):
+    yaml = pytest.importorskip("yaml")
+    malformed = yaml.safe_dump(_manifest(_synthetic_source()), sort_keys=True)
+    malformed += "private_layout: [PRIVATE_SENTINEL\n"
+    source_path, manifest_path, manifest_hash = _write_raw_manifest(
+        tmp_path, malformed, suffix=".yaml"
+    )
+    with pytest.raises(LayeredSpriteError, match="Invalid YAML manifest") as caught:
+        convert_pinned_files(source_path, manifest_path, manifest_hash)
+    assert "PRIVATE_SENTINEL" not in str(caught.value)
+
+    manifest = _manifest(_synthetic_source())
+    manifest["PRIVATE_SENTINEL"] = "PRIVATE_SENTINEL"
+    with pytest.raises(LayeredSpriteError, match="unsupported field") as caught:
+        convert_nes_to_c64_layered(
+            _synthetic_source(), manifest, manifest_sha256="a" * 64
+        )
+    assert "PRIVATE_SENTINEL" not in str(caught.value)
+
+
+def test_cli_parser_failures_do_not_echo_private_manifest_lines(tmp_path):
+    yaml = pytest.importorskip("yaml")
+    malformed = yaml.safe_dump(_manifest(_synthetic_source()), sort_keys=True)
+    malformed += "private_layout: [PRIVATE_SENTINEL\n"
+    source_path, manifest_path, manifest_hash = _write_raw_manifest(
+        tmp_path, malformed, suffix=".yaml"
+    )
+    script = Path(__file__).parents[2] / "convert_nes_c64_sprites.py"
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(script),
+            "--input",
+            str(source_path),
+            "--manifest",
+            str(manifest_path),
+            "--manifest-sha256",
+            manifest_hash,
+            "--output-dir",
+            str(tmp_path / "out"),
+        ],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode == 2
+    assert "PRIVATE_SENTINEL" not in result.stdout
+    assert "PRIVATE_SENTINEL" not in result.stderr
+
+
+@pytest.mark.parametrize(
+    ("limits", "message"),
+    [
+        (LayeredSpriteLimits(max_source_bytes=63), "source file"),
+        (LayeredSpriteLimits(max_tile_count=3), "tile-count"),
+        (LayeredSpriteLimits(max_tile_index=2), "index limit"),
+        (LayeredSpriteLimits(max_manifest_depth=3), "nesting-depth"),
+        (LayeredSpriteLimits(max_collection_items=7), "collection|mapping|sequence"),
+        (LayeredSpriteLimits(max_string_chars=8), "string"),
+        (LayeredSpriteLimits(max_manifest_nodes=20), "node"),
+        (LayeredSpriteLimits(max_frames=7), "frame limit"),
+        (LayeredSpriteLimits(max_palette_variants=1), "variant-count"),
+        (LayeredSpriteLimits(max_output_bytes=1535), "output-size"),
+    ],
+)
+def test_direct_conversion_enforces_configured_resource_limits(limits, message):
+    source = _synthetic_source()
+    with pytest.raises(LayeredSpriteError, match=message):
+        convert_nes_to_c64_layered(
+            source, _manifest(source), manifest_sha256="a" * 64, limits=limits
+        )
+
+
+def test_file_loading_enforces_manifest_byte_limit(tmp_path):
+    source_path, manifest_path, manifest_hash = _write_inputs(tmp_path)
+    with pytest.raises(LayeredSpriteError, match="manifest file"):
+        convert_pinned_files(
+            source_path,
+            manifest_path,
+            manifest_hash,
+            limits=LayeredSpriteLimits(max_manifest_bytes=64),
+        )
+
+
+def test_resource_limit_configuration_cannot_exceed_safe_maxima():
+    with pytest.raises(LayeredSpriteError, match="safe maximum"):
+        LayeredSpriteLimits(max_frames=22)
+    with pytest.raises(LayeredSpriteError, match="safe maximum"):
+        LayeredSpriteLimits(max_output_bytes=4097)
+
+
+def test_valid_24_block_include_assembles_and_links_with_ca65(tmp_path):
+    ca65 = shutil.which("ca65")
+    ld65 = shutil.which("ld65")
+    if ca65 is None or ld65 is None:
+        pytest.skip("ca65/ld65 are not installed")
+
+    source = _synthetic_source()
+    bundle = convert_nes_to_c64_layered(source, _manifest(source), manifest_sha256="a" * 64)
+    (tmp_path / "sprites.inc").write_text(bundle.ca65_include, encoding="utf-8")
+    (tmp_path / "main.s").write_text('.include "sprites.inc"\n', encoding="utf-8")
+    (tmp_path / "sprites.cfg").write_text(
+        "MEMORY { SPRITES: start = $5800, size = $0600, file = %O; }\n"
+        "SEGMENTS { SPRITES: load = SPRITES, type = ro; }\n",
+        encoding="utf-8",
+    )
+    assembled = subprocess.run(
+        [ca65, "-o", "sprites.o", "main.s"],
+        cwd=tmp_path,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert assembled.returncode == 0, assembled.stderr
+    linked = subprocess.run(
+        [ld65, "-C", "sprites.cfg", "-o", "sprites.bin", "sprites.o"],
+        cwd=tmp_path,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert linked.returncode == 0, linked.stderr
+    assert (tmp_path / "sprites.bin").read_bytes() == bundle.binary_data
+    assert len(bundle.binary_data) == 24 * 64

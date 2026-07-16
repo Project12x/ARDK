@@ -1,8 +1,8 @@
 # Exact NES 2bpp to Layered C64 Hires Sprites
 
-**Version:** 1.0
+**Version:** 1.1
 
-**ARDK release:** 3.5.0
+**ARDK release:** 3.5.1
 
 **Last updated:** 2026-07-16
 
@@ -12,9 +12,11 @@ hires sprites. It is a source-blind asset converter: the tool receives only the
 authorized extract and a declarative layout manifest.
 
 The converter never resizes, crops, antialiases, dithers, merges colors, or
-uses C64 multicolor mode. Every conversion reconstructs the indexed frame from
-the generated planes and requires byte-for-byte indexed equality before any
-artifact can be written.
+uses C64 multicolor mode. Before splitting a frame into target planes, it
+requires the assembled 256 indexed bytes to match that frame's independently
+supplied `indexed_sha256`. It then reconstructs the indexed frame from the
+generated planes and verifies the same hash again before any artifact can be
+written.
 
 ## CLI
 
@@ -36,7 +38,8 @@ The source SHA-256 is declared in the manifest. A successful write emits:
 - `<asset>.sprites.inc`: ca65 labels, data, pointer constants, palette
   constants, and link-time placement assertions;
 - `<asset>.sprites.metadata.json`: deterministic output hashes, provenance,
-  addresses, pointers, reconstructed-frame hashes, and mapped C64 colors.
+  addresses, pointers, independent/assembled/reconstructed frame hashes,
+  reference-verification status, and mapped C64 colors.
 
 These generated derivatives are ignored by the repository patterns. Keep the
 raw input and private manifest outside version control.
@@ -44,18 +47,23 @@ raw input and private manifest outside version control.
 ## Strict manifest contract
 
 JSON, YAML, and YML are accepted. YAML support requires PyYAML. The schema is
-strict: missing and unknown keys are rejected so an unsupported operation such
-as `crop` cannot be silently ignored.
+strict: missing, unknown, and duplicate keys are rejected recursively so an
+unsupported or ambiguous operation cannot be silently accepted. YAML aliases
+are disabled. Parser and schema failures report only safe field/type and line/
+column context; they do not reproduce manifest source lines or supplied values.
 
 This generic eight-frame example uses synthetic names and placeholder hashes:
 
 ```json
 {
-  "schema": "ardk.nes2bpp-c64-layered-hires.v1",
+  "schema": "ardk.nes2bpp-c64-layered-hires.v2",
   "asset": "synthetic_actor",
   "source": {
     "format": "nes-2bpp",
     "sha256": "<64-hex-source-sha256>"
+  },
+  "requirements": {
+    "exact_frame_count": 8
   },
   "conversion": {
     "tile_width": 8,
@@ -74,14 +82,14 @@ This generic eight-frame example uses synthetic names and placeholder hashes:
     "padding": "transparent"
   },
   "frames": [
-    {"name": "frame_00", "tiles": [0, 1, 2, 3], "flip_horizontal": false},
-    {"name": "frame_01", "tiles": [4, 5, 6, 7], "flip_horizontal": false},
-    {"name": "frame_02", "tiles": [8, 9, 10, 11], "flip_horizontal": false},
-    {"name": "frame_03", "tiles": [12, 13, 14, 15], "flip_horizontal": false},
-    {"name": "frame_04", "tiles": [0, 1, 2, 3], "flip_horizontal": true},
-    {"name": "frame_05", "tiles": [4, 5, 6, 7], "flip_horizontal": true},
-    {"name": "frame_06", "tiles": [8, 9, 10, 11], "flip_horizontal": true},
-    {"name": "frame_07", "tiles": [12, 13, 14, 15], "flip_horizontal": true}
+    {"name": "frame_00", "tiles": [0, 1, 2, 3], "flip_horizontal": false, "indexed_sha256": "<64-hex-indexed-reference-sha256>"},
+    {"name": "frame_01", "tiles": [4, 5, 6, 7], "flip_horizontal": false, "indexed_sha256": "<64-hex-indexed-reference-sha256>"},
+    {"name": "frame_02", "tiles": [8, 9, 10, 11], "flip_horizontal": false, "indexed_sha256": "<64-hex-indexed-reference-sha256>"},
+    {"name": "frame_03", "tiles": [12, 13, 14, 15], "flip_horizontal": false, "indexed_sha256": "<64-hex-indexed-reference-sha256>"},
+    {"name": "frame_04", "tiles": [0, 1, 2, 3], "flip_horizontal": true, "indexed_sha256": "<64-hex-indexed-reference-sha256>"},
+    {"name": "frame_05", "tiles": [4, 5, 6, 7], "flip_horizontal": true, "indexed_sha256": "<64-hex-indexed-reference-sha256>"},
+    {"name": "frame_06", "tiles": [8, 9, 10, 11], "flip_horizontal": true, "indexed_sha256": "<64-hex-indexed-reference-sha256>"},
+    {"name": "frame_07", "tiles": [12, 13, 14, 15], "flip_horizontal": true, "indexed_sha256": "<64-hex-indexed-reference-sha256>"}
   ],
   "palette": {
     "converter": "ardk-palette-converter",
@@ -110,6 +118,9 @@ NES decoding is explicit: each tile is 16 bytes, bytes 0-7 are the low
 bitplane, bytes 8-15 are the high bitplane, and bit 7 is the leftmost pixel.
 The four frame tiles are top-left, top-right, bottom-left, bottom-right.
 `flip_horizontal` mirrors the completed 16x16 frame, not individual tiles.
+`requirements.exact_frame_count` is generic and manifest-declared; the player
+profile pins it to 8. Missing and extra frames are rejected. Every frame must
+carry an independent SHA-256 of its canonical 16x16 indexed byte sequence.
 
 `opaque_indices` defines layer order. Each frame must use exactly those three
 indices plus the one transparent index. For every palette variant,
@@ -132,6 +143,22 @@ linker places its first byte at `allocation_start`. The consuming project must
 define that segment at the declared address. The converter deliberately does
 not generate or modify an ld65 linker configuration.
 
+Frame names, palette variant names, and every emitted ca65 symbol are checked
+for case-insensitive collisions before emission.
+
+## Resource limits
+
+Manifest/source reads, tile count and tile index, parsed depth/collection/
+string/node counts, frame and palette-variant counts, and binary output size
+are bounded. Defaults accommodate the eight-frame player profile. The Python
+API accepts a `LayeredSpriteLimits` instance; the CLI exposes matching
+`--max-manifest-bytes`, `--max-source-bytes`, `--max-tile-count`,
+`--max-tile-index`, `--max-manifest-depth`, `--max-collection-items`,
+`--max-string-chars`, `--max-manifest-nodes`, `--max-frames`,
+`--max-palette-variants`, and `--max-output-bytes` overrides. Overrides may
+lower or raise defaults only within compiled safe maxima; the complete sprite
+reservation still caps binary output at 4096 bytes and 21 three-layer frames.
+
 ## Python API
 
 The low-level exact operations and the artifact pipeline are available from
@@ -139,12 +166,17 @@ The low-level exact operations and the artifact pipeline are available from
 
 ```python
 from pathlib import Path
-from pipeline.c64_layered_sprite import convert_pinned_files, write_bundle
+from pipeline.c64_layered_sprite import (
+    LayeredSpriteLimits,
+    convert_pinned_files,
+    write_bundle,
+)
 
 bundle = convert_pinned_files(
     Path("private/synthetic_input.chr"),
     Path("private/synthetic_layout.json"),
     "<64-hex-manifest-sha256>",
+    limits=LayeredSpriteLimits(max_frames=8),
 )
 write_bundle(bundle, Path("generated/synthetic_actor"))
 ```
@@ -152,10 +184,11 @@ write_bundle(bundle, Path("generated/synthetic_actor"))
 ## Provenance and privacy
 
 Reports and metadata contain hashes, sizes, target addresses, frame names,
-output layer hashes, and mapped C64 indices. They do not contain raw source
-bytes, tile-layout indices, or raw source palette values. Output has no
-timestamps or absolute paths, so identical pinned inputs produce identical
-artifacts in different directories.
+independent-reference verification records, output layer hashes, and mapped
+C64 indices. They do not contain raw source bytes, reference pixels,
+tile-layout indices, or raw source palette values. Output has no timestamps or
+absolute paths, so identical pinned inputs produce identical artifacts in
+different directories.
 
 ## Reference implementation record
 
@@ -170,6 +203,9 @@ artifacts in different directories.
 - Reuse mode: direct adaptation of the existing MSB-left C64 packing and
   63-byte-plus-zero-pad patterns; pattern reuse for palette conversion,
   deterministic ca65 emission, dry-run CLI behavior, and tests
+- Hardening reuse mode: local integration. The pinned reference predates the
+  layered manifest and has no compatible strict parser, resource-limit, exact
+  profile-count, or independent frame-reference implementation to port.
 
 No external game source, ROM disassembly, private asset, or private manifest
 was inspected or incorporated.

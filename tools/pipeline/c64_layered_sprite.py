@@ -25,8 +25,8 @@ from .c64_export import (
 from .palette_converter import PaletteConverter, PaletteFormat
 
 
-MANIFEST_SCHEMA = "ardk.nes2bpp-c64-layered-hires.v1"
-GENERATOR_VERSION = "1.0.0"
+MANIFEST_SCHEMA = "ardk.nes2bpp-c64-layered-hires.v2"
+GENERATOR_VERSION = "1.1.0"
 NES_TILE_BYTES = 16
 NES_TILE_WIDTH = 8
 NES_TILE_HEIGHT = 8
@@ -36,12 +36,70 @@ OPAQUE_LAYER_COUNT = 3
 C64_LAYERED_SPRITE_RESERVATION_START = 0x5800
 C64_LAYERED_SPRITE_RESERVATION_END = 0x67FF
 
+# Defaults are deliberately well above the eight-frame player profile while
+# hard maxima keep direct API and CLI configuration inside a small, auditable
+# local-asset envelope. The 4 KiB output maximum is the complete $5800-$67FF
+# reservation; three 64-byte blocks therefore cap a bundle at 21 frames.
+DEFAULT_MAX_MANIFEST_BYTES = 256 * 1024
+DEFAULT_MAX_SOURCE_BYTES = 256 * 1024
+DEFAULT_MAX_TILE_COUNT = 4096
+DEFAULT_MAX_TILE_INDEX = 4095
+DEFAULT_MAX_MANIFEST_DEPTH = 32
+DEFAULT_MAX_COLLECTION_ITEMS = 4096
+DEFAULT_MAX_STRING_CHARS = 4096
+DEFAULT_MAX_MANIFEST_NODES = 16384
+DEFAULT_MAX_FRAMES = 16
+DEFAULT_MAX_PALETTE_VARIANTS = 16
+DEFAULT_MAX_OUTPUT_BYTES = 4096
+
+_SAFE_MAXIMA = {
+    "max_manifest_bytes": 1024 * 1024,
+    "max_source_bytes": 1024 * 1024,
+    "max_tile_count": 65536,
+    "max_tile_index": 65535,
+    "max_manifest_depth": 64,
+    "max_collection_items": 16384,
+    "max_string_chars": 32768,
+    "max_manifest_nodes": 65536,
+    "max_frames": 21,
+    "max_palette_variants": 64,
+    "max_output_bytes": 4096,
+}
+
 _SHA256_RE = re.compile(r"[0-9a-fA-F]{64}\Z")
 _IDENTIFIER_RE = re.compile(r"[A-Za-z_][A-Za-z0-9_]*\Z")
 
 
 class LayeredSpriteError(ValueError):
     """Raised when exact layered-sprite conversion cannot be proven safe."""
+
+
+@dataclass(frozen=True)
+class LayeredSpriteLimits:
+    """Configurable conversion limits constrained by fixed safe maxima."""
+
+    max_manifest_bytes: int = DEFAULT_MAX_MANIFEST_BYTES
+    max_source_bytes: int = DEFAULT_MAX_SOURCE_BYTES
+    max_tile_count: int = DEFAULT_MAX_TILE_COUNT
+    max_tile_index: int = DEFAULT_MAX_TILE_INDEX
+    max_manifest_depth: int = DEFAULT_MAX_MANIFEST_DEPTH
+    max_collection_items: int = DEFAULT_MAX_COLLECTION_ITEMS
+    max_string_chars: int = DEFAULT_MAX_STRING_CHARS
+    max_manifest_nodes: int = DEFAULT_MAX_MANIFEST_NODES
+    max_frames: int = DEFAULT_MAX_FRAMES
+    max_palette_variants: int = DEFAULT_MAX_PALETTE_VARIANTS
+    max_output_bytes: int = DEFAULT_MAX_OUTPUT_BYTES
+
+    def __post_init__(self) -> None:
+        for field, safe_maximum in _SAFE_MAXIMA.items():
+            value = getattr(self, field)
+            if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+                raise LayeredSpriteError(f"resource limit {field} must be a positive integer")
+            if value > safe_maximum:
+                raise LayeredSpriteError(f"resource limit {field} exceeds its safe maximum")
+
+
+_DEFAULT_LIMITS = LayeredSpriteLimits()
 
 
 @dataclass(frozen=True)
@@ -86,9 +144,7 @@ def _verify_sha256(data: bytes, expected: Any, field: str) -> str:
     expected_hash = _normalize_sha256(expected, field)
     actual_hash = sha256_bytes(data)
     if not hmac.compare_digest(actual_hash, expected_hash):
-        raise LayeredSpriteError(
-            f"{field} mismatch: expected {expected_hash}, calculated {actual_hash}"
-        )
+        raise LayeredSpriteError(f"{field} mismatch")
     return actual_hash
 
 
@@ -105,8 +161,7 @@ def _exact_keys(value: Mapping[str, Any], expected: set[str], field: str) -> Non
     if missing:
         raise LayeredSpriteError(f"{field} is missing required field(s): {', '.join(missing)}")
     if unexpected:
-        rendered = ", ".join(sorted(str(key) for key in unexpected))
-        raise LayeredSpriteError(f"{field} contains unsupported field(s): {rendered}")
+        raise LayeredSpriteError(f"{field} contains unsupported field(s)")
 
 
 def _identifier(value: Any, field: str) -> str:
@@ -128,8 +183,8 @@ def _integer(value: Any, field: str) -> int:
             if text.startswith("$"):
                 return int(text[1:], 16)
             return int(text, 0)
-        except ValueError as exc:
-            raise LayeredSpriteError(f"{field} must be an integer address") from exc
+        except ValueError:
+            raise LayeredSpriteError(f"{field} must be an integer address") from None
     raise LayeredSpriteError(f"{field} must be an integer address")
 
 
@@ -141,13 +196,75 @@ def _integer_list(value: Any, length: int, field: str) -> list[int]:
     return list(value)
 
 
+def _positive_integer(value: Any, field: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise LayeredSpriteError(f"{field} must be a positive integer")
+    return value
+
+
+def _read_bounded_file(path: Path, maximum_bytes: int, kind: str) -> bytes:
+    """Read at most maximum_bytes without exposing paths or file content in errors."""
+    try:
+        with path.open("rb") as handle:
+            data = handle.read(maximum_bytes + 1)
+    except OSError:
+        raise LayeredSpriteError(f"Unable to read {kind} file") from None
+    if len(data) > maximum_bytes:
+        raise LayeredSpriteError(f"{kind} file exceeds the configured byte limit")
+    return data
+
+
+def _validate_manifest_resource_shape(value: Any, limits: LayeredSpriteLimits) -> None:
+    """Bound parsed/direct manifest structure before schema-specific traversal."""
+    nodes = 0
+    active: set[int] = set()
+
+    def visit(item: Any, depth: int) -> None:
+        nonlocal nodes
+        nodes += 1
+        if nodes > limits.max_manifest_nodes:
+            raise LayeredSpriteError("manifest exceeds the configured node limit")
+        if depth > limits.max_manifest_depth:
+            raise LayeredSpriteError("manifest exceeds the configured nesting-depth limit")
+        if isinstance(item, str):
+            if len(item) > limits.max_string_chars:
+                raise LayeredSpriteError("manifest contains a string above the configured limit")
+            return
+        if isinstance(item, Mapping):
+            if len(item) > limits.max_collection_items:
+                raise LayeredSpriteError("manifest contains a mapping above the configured limit")
+            identity = id(item)
+            if identity in active:
+                raise LayeredSpriteError("manifest cannot contain cyclic collections")
+            active.add(identity)
+            try:
+                for key, child in item.items():
+                    visit(key, depth + 1)
+                    visit(child, depth + 1)
+            finally:
+                active.remove(identity)
+            return
+        if isinstance(item, (list, tuple)):
+            if len(item) > limits.max_collection_items:
+                raise LayeredSpriteError("manifest contains a sequence above the configured limit")
+            identity = id(item)
+            if identity in active:
+                raise LayeredSpriteError("manifest cannot contain cyclic collections")
+            active.add(identity)
+            try:
+                for child in item:
+                    visit(child, depth + 1)
+            finally:
+                active.remove(identity)
+
+    visit(value, 1)
+
+
 def decode_nes_2bpp_tile(tile_data: bytes | bytearray | Sequence[int]) -> tuple[int, ...]:
     """Decode one NES tile: low plane, high plane, bit 7 at the left edge."""
     data = bytes(tile_data)
     if len(data) != NES_TILE_BYTES:
-        raise LayeredSpriteError(
-            f"NES 2bpp tile must contain {NES_TILE_BYTES} bytes, got {len(data)}"
-        )
+        raise LayeredSpriteError(f"NES 2bpp tile must contain {NES_TILE_BYTES} bytes")
 
     pixels: list[int] = []
     for y in range(NES_TILE_HEIGHT):
@@ -159,15 +276,21 @@ def decode_nes_2bpp_tile(tile_data: bytes | bytearray | Sequence[int]) -> tuple[
     return tuple(pixels)
 
 
-def decode_nes_2bpp_tiles(source_data: bytes) -> tuple[tuple[int, ...], ...]:
+def decode_nes_2bpp_tiles(
+    source_data: bytes,
+    *,
+    max_tile_count: int = DEFAULT_MAX_TILE_COUNT,
+) -> tuple[tuple[int, ...], ...]:
     """Decode a non-empty, whole-tile NES 2bpp extract."""
     if not source_data:
         raise LayeredSpriteError("NES 2bpp source cannot be empty")
     if len(source_data) % NES_TILE_BYTES:
         raise LayeredSpriteError(
-            f"NES 2bpp source length must be a multiple of {NES_TILE_BYTES} bytes; "
-            f"got {len(source_data)}"
+            f"NES 2bpp source length must be a multiple of {NES_TILE_BYTES} bytes"
         )
+    tile_count = len(source_data) // NES_TILE_BYTES
+    if tile_count > max_tile_count:
+        raise LayeredSpriteError("NES 2bpp source exceeds the configured tile-count limit")
     return tuple(
         decode_nes_2bpp_tile(source_data[offset:offset + NES_TILE_BYTES])
         for offset in range(0, len(source_data), NES_TILE_BYTES)
@@ -179,6 +302,7 @@ def assemble_16x16_frame(
     tile_indices: Sequence[int],
     *,
     flip_horizontal: bool = False,
+    max_tile_index: int = DEFAULT_MAX_TILE_INDEX,
 ) -> tuple[int, ...]:
     """Assemble four decoded tiles in row-major order, then optionally flip the frame."""
     if len(tile_indices) != 4:
@@ -190,14 +314,13 @@ def assemble_16x16_frame(
     for quadrant, tile_index in enumerate(tile_indices):
         if isinstance(tile_index, bool) or not isinstance(tile_index, int):
             raise LayeredSpriteError("Frame tile indices must be integers")
+        if tile_index > max_tile_index:
+            raise LayeredSpriteError("Frame tile index exceeds the configured index limit")
         if tile_index < 0 or tile_index >= len(decoded_tiles):
-            raise LayeredSpriteError(
-                f"Frame tile index {tile_index} is outside the decoded tile range "
-                f"0-{len(decoded_tiles) - 1}"
-            )
+            raise LayeredSpriteError("Frame tile index is outside the decoded tile range")
         tile = decoded_tiles[tile_index]
         if len(tile) != NES_TILE_WIDTH * NES_TILE_HEIGHT:
-            raise LayeredSpriteError(f"Decoded tile {tile_index} is not 8x8")
+            raise LayeredSpriteError("Decoded tile is not 8x8")
         origin_x = (quadrant % 2) * NES_TILE_WIDTH
         origin_y = (quadrant // 2) * NES_TILE_HEIGHT
         for y in range(NES_TILE_HEIGHT):
@@ -231,15 +354,10 @@ def split_indexed_frame(
     allowed = {transparent_index, *opaque_indices}
     actual = set(indexed_pixels)
     if actual - allowed:
-        raise LayeredSpriteError(
-            f"Indexed frame contains undeclared source indices: {sorted(actual - allowed)}"
-        )
+        raise LayeredSpriteError("Indexed frame contains undeclared source indices")
     actual_opaque = actual - {transparent_index}
     if actual_opaque != set(opaque_indices):
-        raise LayeredSpriteError(
-            "Indexed frame must use exactly the three declared opaque indices; "
-            f"found {sorted(actual_opaque)}"
-        )
+        raise LayeredSpriteError("Indexed frame must use exactly the three declared opaque indices")
 
     masks = [[0] * (C64_SPRITE_WIDTH * C64_SPRITE_HEIGHT) for _ in opaque_indices]
     layer_for_index = {source_index: layer for layer, source_index in enumerate(opaque_indices)}
@@ -266,12 +384,10 @@ def reconstruct_indexed_frame(
             offset = y * C64_SPRITE_WIDTH + x
             occupied_layers = [layer for layer, pixels in enumerate(decoded) if pixels[offset]]
             if len(occupied_layers) > 1:
-                raise LayeredSpriteError(f"Layer planes overlap at target pixel ({x}, {y})")
+                raise LayeredSpriteError("Layer planes overlap in the target sprite")
             if x >= FRAME_WIDTH or y >= FRAME_HEIGHT:
                 if occupied_layers:
-                    raise LayeredSpriteError(
-                        f"Target padding must be transparent; found a pixel at ({x}, {y})"
-                    )
+                    raise LayeredSpriteError("Target padding must be transparent")
                 continue
             reconstructed.append(
                 opaque_indices[occupied_layers[0]] if occupied_layers else transparent_index
@@ -284,47 +400,135 @@ def c64_sprite_pointer(address: int, vic_bank_start: int) -> int:
     if vic_bank_start not in (0x0000, 0x4000, 0x8000, 0xC000):
         raise LayeredSpriteError("VIC bank start must be one of $0000, $4000, $8000, or $C000")
     if address % C64_SPRITE_BLOCK_BYTES:
-        raise LayeredSpriteError(f"Sprite address ${address:04X} is not 64-byte aligned")
+        raise LayeredSpriteError("Sprite address is not 64-byte aligned")
     offset = address - vic_bank_start
     if offset < 0 or offset + C64_SPRITE_BLOCK_BYTES > 0x4000:
-        raise LayeredSpriteError(
-            f"Sprite block at ${address:04X} is outside VIC bank ${vic_bank_start:04X}"
-        )
+        raise LayeredSpriteError("Sprite block is outside VIC bank")
     return offset // C64_SPRITE_BLOCK_BYTES
 
 
-def _parse_manifest_bytes(manifest_data: bytes, suffix: str) -> Mapping[str, Any]:
+class _DuplicateKeyError(ValueError):
+    """Internal sentinel for recursive duplicate-key rejection."""
+
+
+class _YamlAliasError(ValueError):
+    """Internal sentinel for disabled YAML alias expansion."""
+
+    def __init__(self, mark: Any):
+        super().__init__("YAML aliases are disabled")
+        self.mark = mark
+
+
+def _location_message(prefix: str, mark: Any) -> str:
+    if mark is None:
+        return prefix
+    line = getattr(mark, "line", None)
+    column = getattr(mark, "column", None)
+    if isinstance(line, int) and isinstance(column, int):
+        return f"{prefix} at line {line + 1}, column {column + 1}"
+    return prefix
+
+
+def _parse_manifest_bytes(
+    manifest_data: bytes,
+    suffix: str,
+    *,
+    limits: LayeredSpriteLimits = _DEFAULT_LIMITS,
+) -> Mapping[str, Any]:
     try:
         text = manifest_data.decode("utf-8")
-    except UnicodeDecodeError as exc:
-        raise LayeredSpriteError("Manifest must be UTF-8 text") from exc
+    except UnicodeDecodeError:
+        raise LayeredSpriteError("Manifest must be UTF-8 text") from None
 
     if suffix.lower() in (".yaml", ".yml"):
         try:
             import yaml
-        except ImportError as exc:
+        except ImportError:
             raise LayeredSpriteError(
                 "PyYAML is required for YAML manifests; install requirements-ai.txt"
-            ) from exc
+            ) from None
+
+        class StrictSafeLoader(yaml.SafeLoader):
+            def compose_node(self, parent: Any, index: Any) -> Any:
+                if self.check_event(yaml.AliasEvent):
+                    raise _YamlAliasError(self.peek_event().start_mark)
+                return super().compose_node(parent, index)
+
+        def construct_unique_mapping(loader: Any, node: Any, deep: bool = False) -> dict[Any, Any]:
+            mapping: dict[Any, Any] = {}
+            for key_node, value_node in node.value:
+                key = loader.construct_object(key_node, deep=deep)
+                try:
+                    duplicate = key in mapping
+                except TypeError:
+                    raise yaml.constructor.ConstructorError(
+                        None, None, "unhashable mapping key", key_node.start_mark
+                    ) from None
+                if duplicate:
+                    error = _DuplicateKeyError("Invalid YAML manifest: duplicate object key")
+                    error.mark = key_node.start_mark  # type: ignore[attr-defined]
+                    raise error
+                mapping[key] = loader.construct_object(value_node, deep=deep)
+            return mapping
+
+        StrictSafeLoader.add_constructor(
+            yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG,
+            construct_unique_mapping,
+        )
+        loader = StrictSafeLoader(text)
         try:
-            parsed = yaml.safe_load(text)
+            parsed = loader.get_single_data()
+        except _DuplicateKeyError as exc:
+            raise LayeredSpriteError(
+                _location_message("Invalid YAML manifest: duplicate object key", getattr(exc, "mark", None))
+            ) from None
+        except _YamlAliasError as exc:
+            raise LayeredSpriteError(
+                _location_message("Invalid YAML manifest: aliases are not allowed", exc.mark)
+            ) from None
         except yaml.YAMLError as exc:
-            raise LayeredSpriteError(f"Invalid YAML manifest: {exc}") from exc
+            mark = getattr(exc, "problem_mark", None) or getattr(exc, "context_mark", None)
+            raise LayeredSpriteError(_location_message("Invalid YAML manifest", mark)) from None
+        except (RecursionError, MemoryError):
+            raise LayeredSpriteError("Invalid YAML manifest: resource limit exceeded") from None
+        finally:
+            loader.dispose()
     elif suffix.lower() == ".json":
+        def unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+            result: dict[str, Any] = {}
+            for key, value in pairs:
+                if key in result:
+                    raise _DuplicateKeyError("Invalid JSON manifest: duplicate object key")
+                result[key] = value
+            return result
+
         try:
-            parsed = json.loads(text)
+            parsed = json.loads(text, object_pairs_hook=unique_object)
+        except _DuplicateKeyError:
+            raise LayeredSpriteError("Invalid JSON manifest: duplicate object key") from None
         except json.JSONDecodeError as exc:
-            raise LayeredSpriteError(f"Invalid JSON manifest: {exc}") from exc
+            raise LayeredSpriteError(
+                f"Invalid JSON manifest at line {exc.lineno}, column {exc.colno}"
+            ) from None
+        except (RecursionError, MemoryError):
+            raise LayeredSpriteError("Invalid JSON manifest: resource limit exceeded") from None
     else:
         raise LayeredSpriteError("Manifest filename must end in .json, .yaml, or .yml")
-    return _mapping(parsed, "manifest")
+    manifest = _mapping(parsed, "manifest")
+    _validate_manifest_resource_shape(manifest, limits)
+    return manifest
 
 
-def load_pinned_manifest(path: Path, expected_sha256: str) -> tuple[Mapping[str, Any], str]:
+def load_pinned_manifest(
+    path: Path,
+    expected_sha256: str,
+    *,
+    limits: LayeredSpriteLimits = _DEFAULT_LIMITS,
+) -> tuple[Mapping[str, Any], str]:
     """Read and hash-verify a JSON/YAML manifest before parsing it."""
-    data = path.read_bytes()
+    data = _read_bounded_file(path, limits.max_manifest_bytes, "manifest")
     manifest_hash = _verify_sha256(data, expected_sha256, "manifest SHA-256")
-    return _parse_manifest_bytes(data, path.suffix), manifest_hash
+    return _parse_manifest_bytes(data, path.suffix, limits=limits), manifest_hash
 
 
 def _validate_conversion_policy(conversion: Mapping[str, Any]) -> tuple[int, tuple[int, int, int]]:
@@ -368,7 +572,9 @@ def _validate_conversion_policy(conversion: Mapping[str, Any]) -> tuple[int, tup
 
 
 def _validate_palette(
-    palette: Mapping[str, Any], opaque_indices: Sequence[int]
+    palette: Mapping[str, Any],
+    opaque_indices: Sequence[int],
+    limits: LayeredSpriteLimits,
 ) -> dict[str, tuple[int, int, int]]:
     _exact_keys(
         palette,
@@ -390,40 +596,40 @@ def _validate_palette(
         raise LayeredSpriteError("palette.variants cannot be empty")
     if any(not isinstance(name, str) for name in variants):
         raise LayeredSpriteError("palette variant names must be strings")
+    if len(variants) > limits.max_palette_variants:
+        raise LayeredSpriteError("palette.variants exceeds the configured variant-count limit")
     converter = PaletteConverter()
     validated: dict[str, tuple[int, int, int]] = {}
-    for variant_name in sorted(variants):
-        _identifier(variant_name, "palette variant name")
-        variant = _mapping(variants[variant_name], f"palette.variants.{variant_name}")
-        _exact_keys(variant, {"source_values", "target_values"}, f"palette.variants.{variant_name}")
+    normalized_names: set[str] = set()
+    for variant_index, variant_name in enumerate(sorted(variants)):
+        field = f"palette.variants[{variant_index}]"
+        _identifier(variant_name, f"{field} name")
+        normalized_name = variant_name.casefold()
+        if normalized_name in normalized_names:
+            raise LayeredSpriteError("palette variant names collide case-insensitively")
+        normalized_names.add(normalized_name)
+        variant = _mapping(variants[variant_name], field)
+        _exact_keys(variant, {"source_values", "target_values"}, field)
         source_values = _integer_list(
             variant["source_values"], len(opaque_indices),
-            f"palette.variants.{variant_name}.source_values",
+            f"{field}.source_values",
         )
         target_values = _integer_list(
             variant["target_values"], len(opaque_indices),
-            f"palette.variants.{variant_name}.target_values",
+            f"{field}.target_values",
         )
         if any(value < 0 or value > 0x3F for value in source_values):
-            raise LayeredSpriteError(
-                f"palette.variants.{variant_name}.source_values must be NES indices 0-63"
-            )
+            raise LayeredSpriteError(f"{field}.source_values must be NES indices 0-63")
         if any(value < 0 or value > 0x0F for value in target_values):
-            raise LayeredSpriteError(
-                f"palette.variants.{variant_name}.target_values must be C64 indices 0-15"
-            )
+            raise LayeredSpriteError(f"{field}.target_values must be C64 indices 0-15")
         calculated = converter.convert_raw(
             source_values, PaletteFormat.NES_6BIT, PaletteFormat.C64_4BIT
         )
         if calculated != target_values:
-            raise LayeredSpriteError(
-                f"palette variant {variant_name!r} pins {target_values}, but the declared "
-                f"ARDK conversion calculates {calculated}"
-            )
+            raise LayeredSpriteError(f"{field} does not match the declared ARDK conversion")
         if len(set(target_values)) != OPAQUE_LAYER_COUNT:
             raise LayeredSpriteError(
-                f"palette variant {variant_name!r} merges opaque layer colors; "
-                "three distinct C64 indices are required"
+                f"{field} merges opaque layer colors; three distinct C64 indices are required"
             )
         validated[variant_name] = tuple(target_values)
     return validated
@@ -463,9 +669,7 @@ def _validate_target(target: Mapping[str, Any], block_count: int) -> dict[str, A
         raise LayeredSpriteError("Target allocation is outside the declared reservation")
     expected_end = allocation_start + block_count * C64_SPRITE_BLOCK_BYTES - 1
     if allocation_end != expected_end:
-        raise LayeredSpriteError(
-            f"target.allocation_end must be ${expected_end:04X} for {block_count} blocks"
-        )
+        raise LayeredSpriteError("target.allocation_end is inconsistent with the exact block count")
 
     addresses = tuple(
         allocation_start + block * C64_SPRITE_BLOCK_BYTES for block in range(block_count)
@@ -481,6 +685,39 @@ def _validate_target(target: Mapping[str, Any], block_count: int) -> dict[str, A
         "addresses": addresses,
         "pointers": pointers,
     }
+
+
+def _validate_ca65_symbol_namespace(
+    asset_name: str,
+    frame_names: Sequence[str],
+    palette_names: Sequence[str],
+) -> None:
+    """Reject collisions after the exact normalization used by ca65 emission."""
+    symbols = [f"sprite_{asset_name}_data"]
+    constant_prefix = f"SPRITE_{asset_name.upper()}"
+    for frame_name in frame_names:
+        symbols.extend(
+            f"sprite_{asset_name}_{frame_name}_layer_{layer}"
+            for layer in range(OPAQUE_LAYER_COUNT)
+        )
+        frame_prefix = f"{constant_prefix}_{frame_name.upper()}"
+        symbols.extend(
+            f"{frame_prefix}_LAYER_{layer}_POINTER"
+            for layer in range(OPAQUE_LAYER_COUNT)
+        )
+    for variant_name in palette_names:
+        variant_prefix = f"{constant_prefix}_{variant_name.upper()}"
+        symbols.extend(
+            f"{variant_prefix}_LAYER_{layer}_COLOR"
+            for layer in range(OPAQUE_LAYER_COUNT)
+        )
+
+    normalized: set[str] = set()
+    for symbol in symbols:
+        folded = symbol.casefold()
+        if folded in normalized:
+            raise LayeredSpriteError("manifest names collide in the generated ca65 symbol namespace")
+        normalized.add(folded)
 
 
 def _format_ca65(
@@ -544,11 +781,18 @@ def convert_nes_to_c64_layered(
     manifest: Mapping[str, Any],
     *,
     manifest_sha256: str,
+    limits: LayeredSpriteLimits = _DEFAULT_LIMITS,
 ) -> LayeredSpriteBundle:
     """Convert data according to an already hash-verified strict manifest."""
+    if len(source_data) > limits.max_source_bytes:
+        raise LayeredSpriteError("source file exceeds the configured byte limit")
+    _validate_manifest_resource_shape(manifest, limits)
     _exact_keys(
         manifest,
-        {"schema", "asset", "source", "conversion", "frames", "palette", "target"},
+        {
+            "schema", "asset", "source", "requirements", "conversion", "frames",
+            "palette", "target",
+        },
         "manifest",
     )
     if manifest["schema"] != MANIFEST_SCHEMA:
@@ -561,51 +805,92 @@ def convert_nes_to_c64_layered(
     if source["format"] != "nes-2bpp":
         raise LayeredSpriteError("source.format must be 'nes-2bpp'")
     source_hash = _verify_sha256(source_data, source["sha256"], "source SHA-256")
-    decoded_tiles = decode_nes_2bpp_tiles(source_data)
+    decoded_tiles = decode_nes_2bpp_tiles(source_data, max_tile_count=limits.max_tile_count)
+
+    requirements = _mapping(manifest["requirements"], "requirements")
+    _exact_keys(requirements, {"exact_frame_count"}, "requirements")
+    exact_frame_count = _positive_integer(
+        requirements["exact_frame_count"], "requirements.exact_frame_count"
+    )
+    if exact_frame_count > limits.max_frames:
+        raise LayeredSpriteError("requirements.exact_frame_count exceeds the configured frame limit")
 
     conversion = _mapping(manifest["conversion"], "conversion")
     transparent_index, opaque_indices = _validate_conversion_policy(conversion)
     palette_variants = _validate_palette(
-        _mapping(manifest["palette"], "palette"), opaque_indices
+        _mapping(manifest["palette"], "palette"), opaque_indices, limits
     )
 
     frame_definitions = manifest["frames"]
-    if not isinstance(frame_definitions, list) or not frame_definitions:
-        raise LayeredSpriteError("frames must be a non-empty list")
+    if not isinstance(frame_definitions, list):
+        raise LayeredSpriteError("frames must be a list")
+    if len(frame_definitions) != exact_frame_count:
+        raise LayeredSpriteError("frames must match requirements.exact_frame_count exactly")
+    if len(frame_definitions) > limits.max_frames:
+        raise LayeredSpriteError("frames exceeds the configured frame-count limit")
     seen_names: set[str] = set()
-    validated_frame_definitions: list[tuple[str, list[int], bool]] = []
+    validated_frame_definitions: list[tuple[str, list[int], bool, str]] = []
     for frame_index, frame_value in enumerate(frame_definitions):
         frame = _mapping(frame_value, f"frames[{frame_index}]")
-        _exact_keys(frame, {"name", "tiles", "flip_horizontal"}, f"frames[{frame_index}]")
+        _exact_keys(
+            frame,
+            {"name", "tiles", "flip_horizontal", "indexed_sha256"},
+            f"frames[{frame_index}]",
+        )
         name = _identifier(frame["name"], f"frames[{frame_index}].name")
-        if name in seen_names:
-            raise LayeredSpriteError(f"Frame name {name!r} is duplicated")
-        seen_names.add(name)
+        normalized_name = name.casefold()
+        if normalized_name in seen_names:
+            raise LayeredSpriteError("Frame names collide case-insensitively")
+        seen_names.add(normalized_name)
         tile_indices = _integer_list(frame["tiles"], 4, f"frames[{frame_index}].tiles")
+        if any(tile_index > limits.max_tile_index for tile_index in tile_indices):
+            raise LayeredSpriteError("Frame tile index exceeds the configured index limit")
         flip_horizontal = frame["flip_horizontal"]
         if not isinstance(flip_horizontal, bool):
             raise LayeredSpriteError(f"frames[{frame_index}].flip_horizontal must be true or false")
-        validated_frame_definitions.append((name, tile_indices, flip_horizontal))
+        reference_hash = _normalize_sha256(
+            frame["indexed_sha256"], f"frames[{frame_index}].indexed_sha256"
+        )
+        validated_frame_definitions.append((name, tile_indices, flip_horizontal, reference_hash))
+
+    _validate_ca65_symbol_namespace(
+        asset_name,
+        [definition[0] for definition in validated_frame_definitions],
+        list(palette_variants),
+    )
 
     block_count = len(validated_frame_definitions) * OPAQUE_LAYER_COUNT
+    output_bytes = block_count * C64_SPRITE_BLOCK_BYTES
+    if output_bytes > limits.max_output_bytes:
+        raise LayeredSpriteError("sprite binary exceeds the configured output-size limit")
     target = _validate_target(_mapping(manifest["target"], "target"), block_count)
     addresses = target["addresses"]
     pointers = target["pointers"]
 
     frames: list[LayeredFrame] = []
-    for frame_index, (name, tile_indices, flip_horizontal) in enumerate(
+    verified_reference_hashes: list[str] = []
+    for frame_index, (name, tile_indices, flip_horizontal, reference_hash) in enumerate(
         validated_frame_definitions
     ):
         indexed = assemble_16x16_frame(
-            decoded_tiles, tile_indices, flip_horizontal=flip_horizontal
+            decoded_tiles,
+            tile_indices,
+            flip_horizontal=flip_horizontal,
+            max_tile_index=limits.max_tile_index,
         )
+        assembled_hash = _verify_sha256(
+            bytes(indexed), reference_hash, f"frames[{frame_index}].indexed_sha256"
+        )
+        verified_reference_hashes.append(assembled_hash)
         masks = split_indexed_frame(indexed, transparent_index, opaque_indices)
         blocks = tuple(encode_hires_sprite(mask) for mask in masks)
         reconstructed = reconstruct_indexed_frame(blocks, transparent_index, opaque_indices)
-        if reconstructed != indexed:
-            raise LayeredSpriteError(
-                f"Frame {name!r} failed exact indexed reconstruction verification"
-            )
+        reconstruction_hash = _verify_sha256(
+            bytes(reconstructed), reference_hash,
+            f"frames[{frame_index}] reconstructed indexed SHA-256",
+        )
+        if reconstructed != indexed or reconstruction_hash != assembled_hash:
+            raise LayeredSpriteError("Frame failed exact indexed reconstruction verification")
         block_offset = frame_index * OPAQUE_LAYER_COUNT
         frames.append(LayeredFrame(
             name=name,
@@ -626,10 +911,12 @@ def convert_nes_to_c64_layered(
         "manifest_sha256": normalized_manifest_hash,
         "source_format": "nes-2bpp",
         "source_sha256": source_hash,
+        "exact_frame_count": exact_frame_count,
+        "independent_reference": "per-frame-indexed-sha256",
     }
     provenance_hash = sha256_bytes(_canonical_json_bytes(provenance))
     metadata = {
-        "schema": "ardk.c64-layered-hires-metadata.v1",
+        "schema": "ardk.c64-layered-hires-metadata.v2",
         "asset": asset_name,
         "generator": {
             "name": "ardk-c64-layered-sprite",
@@ -657,6 +944,12 @@ def convert_nes_to_c64_layered(
             "transparent_index": transparent_index,
             "opaque_indices": list(opaque_indices),
         },
+        "verification": {
+            "exact_frame_count": exact_frame_count,
+            "independent_indexed_references_required": True,
+            "independent_indexed_references_verified": len(verified_reference_hashes),
+            "verified_before_plane_split": True,
+        },
         "target": {
             "vic_bank_start": target["vic_bank_start"],
             "reservation_start": target["reservation_start"],
@@ -675,10 +968,12 @@ def convert_nes_to_c64_layered(
         "frames": [
             {
                 "name": frame.name,
-                "indexed_sha256": sha256_bytes(bytes(frame.indexed_pixels)),
-                "reconstruction_sha256": sha256_bytes(bytes(reconstruct_indexed_frame(
+                "reference_indexed_sha256": verified_reference_hashes[frame_index],
+                "assembled_indexed_sha256": sha256_bytes(bytes(frame.indexed_pixels)),
+                "reconstructed_indexed_sha256": sha256_bytes(bytes(reconstruct_indexed_frame(
                     frame.blocks, transparent_index, opaque_indices
                 ))),
+                "independent_reference_verified": True,
                 "layers": [
                     {
                         "source_index": opaque_indices[layer],
@@ -689,7 +984,7 @@ def convert_nes_to_c64_layered(
                     for layer in range(OPAQUE_LAYER_COUNT)
                 ],
             }
-            for frame in frames
+            for frame_index, frame in enumerate(frames)
         ],
         "artifacts": {
             "binary": {"bytes": len(binary_data), "sha256": sha256_bytes(binary_data)},
@@ -707,6 +1002,7 @@ def convert_nes_to_c64_layered(
         "source_sha256": source_hash,
         "manifest_sha256": normalized_manifest_hash,
         "provenance_sha256": provenance_hash,
+        "independent_indexed_references_verified": len(verified_reference_hashes),
         "artifacts": {
             "binary_sha256": sha256_bytes(binary_data),
             "ca65_sha256": sha256_bytes(ca65_bytes),
@@ -727,11 +1023,16 @@ def convert_pinned_files(
     source_path: Path,
     manifest_path: Path,
     expected_manifest_sha256: str,
+    *,
+    limits: LayeredSpriteLimits = _DEFAULT_LIMITS,
 ) -> LayeredSpriteBundle:
     """Hash-verify and convert source and manifest files without logging raw bytes."""
-    manifest, manifest_hash = load_pinned_manifest(manifest_path, expected_manifest_sha256)
+    manifest, manifest_hash = load_pinned_manifest(
+        manifest_path, expected_manifest_sha256, limits=limits
+    )
+    source_data = _read_bounded_file(source_path, limits.max_source_bytes, "source")
     return convert_nes_to_c64_layered(
-        source_path.read_bytes(), manifest, manifest_sha256=manifest_hash
+        source_data, manifest, manifest_sha256=manifest_hash, limits=limits
     )
 
 
@@ -760,7 +1061,19 @@ __all__ = [
     "OPAQUE_LAYER_COUNT",
     "C64_LAYERED_SPRITE_RESERVATION_START",
     "C64_LAYERED_SPRITE_RESERVATION_END",
+    "DEFAULT_MAX_MANIFEST_BYTES",
+    "DEFAULT_MAX_SOURCE_BYTES",
+    "DEFAULT_MAX_TILE_COUNT",
+    "DEFAULT_MAX_TILE_INDEX",
+    "DEFAULT_MAX_MANIFEST_DEPTH",
+    "DEFAULT_MAX_COLLECTION_ITEMS",
+    "DEFAULT_MAX_STRING_CHARS",
+    "DEFAULT_MAX_MANIFEST_NODES",
+    "DEFAULT_MAX_FRAMES",
+    "DEFAULT_MAX_PALETTE_VARIANTS",
+    "DEFAULT_MAX_OUTPUT_BYTES",
     "LayeredSpriteError",
+    "LayeredSpriteLimits",
     "LayeredFrame",
     "LayeredSpriteBundle",
     "sha256_bytes",
