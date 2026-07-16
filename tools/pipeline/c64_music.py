@@ -289,25 +289,27 @@ def _uleb128(value: int) -> bytes:
 
 
 def export_sid_score(arrangement: SidArrangement) -> bytes:
-    """Export delta-timed gate commands for a small target-side SID player."""
-    commands: list[tuple[int, int, SidEvent]] = []
-    for event in arrangement.events:
-        commands.append((event.end_frame, 0, event))
-        commands.append((event.start_frame, 1, event))
-    commands.sort(key=lambda item: (item[0], item[1], item[2].voice))
+    """Export delta-timed notes for a small target-side SID player.
+
+    Duration travels with note-on rather than as a second gate-off command. A
+    player needs one countdown byte/word per SID voice, saving nearly half the
+    score data while preserving independent articulation.
+    """
+    events = sorted(arrangement.events, key=lambda event: (event.start_frame, event.voice))
     stream = bytearray()
     previous_frame = 0
-    for frame, gate, event in commands:
-        stream += _uleb128(frame - previous_frame)
-        previous_frame = frame
+    for event in events:
+        stream += _uleb128(event.start_frame - previous_frame)
+        stream += _uleb128(event.duration_frames)
+        previous_frame = event.start_frame
         waveform = WAVEFORMS[event.waveform]
-        status = event.voice | (gate << 2) | (waveform << 3)
+        status = event.voice | (waveform << 3)
         parameter = event.duty_cycle if event.waveform == "pulse" else (1 if event.noise_mode == "short" else 0)
         stream += bytes((status, event.note, min(15, max(1, math.ceil(event.velocity * 15 / 127))), parameter))
     header = struct.pack(
         "<4sBBBBIII",
         SID_SCORE_MAGIC, SID_SCORE_VERSION, arrangement.frame_rate, 3, 0,
-        arrangement.loop_start_frame, arrangement.total_frames, len(commands),
+        arrangement.loop_start_frame, arrangement.total_frames, len(events),
     )
     return header + stream
 

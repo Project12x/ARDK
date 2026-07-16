@@ -50,8 +50,10 @@ and sorted non-overlapping `events`. Each event declares `start_tick`,
 are bounded and validated before output.
 
 The binary stream begins with little-endian `<4sBBBBIII`: magic `ASID`, version,
-frame rate, three voices, reserved byte, loop frame, total frames, and command
-count. Each command has a ULEB128 frame delta followed by status, note, SID
-volume, and waveform parameter. Status contains voice in bits 0-1, gate in bit
-2, and waveform ID in bits 3-5. The parameter is pulse duty percent for pulse
-or short-noise flag for noise.
+frame rate, three voices, reserved byte, loop frame, total frames, and event
+count. Each event has ULEB128 start-frame delta and duration followed by status,
+note, SID volume, and waveform parameter. Status contains voice in bits 0-1 and
+waveform ID in bits 3-5. The parameter is pulse duty percent for pulse or the
+short-noise flag for noise. The target player owns one duration countdown per
+voice and clears its gate at zero; this avoids storing a second command for
+every note-off.

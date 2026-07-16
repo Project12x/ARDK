@@ -71,6 +71,7 @@ def test_exports_are_deterministic_and_well_formed(tmp_path):
     assert struct.unpack(">H", midi[10:12])[0] == 4
     assert score[:4] == SID_SCORE_MAGIC
     assert score[4] == 1
+    assert len(score) < 80
     assert export_midi(result) == midi
     report = build_report(song, result, midi, score)
     assert report["source_events"] == 4
