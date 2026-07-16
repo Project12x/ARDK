@@ -3,8 +3,10 @@
 ARDK accepts a source-neutral, monophonic-per-track `ardk.chip-music.v1` score
 and deterministically arranges the conventional pulse 1, pulse 2, triangle,
 and noise roles onto the SID's three voices. Pulse channels occupy voices 1 and
-2. Triangle uses voice 3 except while a noise event is active; noise then steals
-voice 3 and the sustained triangle event resumes afterward.
+2. Triangle uses voice 3 except for the short attack of each noise event; noise
+then steals voice 3 and the sustained triangle event resumes afterward. The
+default 50 ms burst preserves percussion articulation without allowing a long
+source rhythm step to erase most of the bass. Set `--noise-burst-ms` to tune it.
 
 ```bash
 python tools/convert_c64_music.py --input title.json --frame-rate 50
@@ -53,4 +55,3 @@ count. Each command has a ULEB128 frame delta followed by status, note, SID
 volume, and waveform parameter. Status contains voice in bits 0-1, gate in bit
 2, and waveform ID in bits 3-5. The parameter is pulse duty percent for pulse
 or short-noise flag for noise.
-

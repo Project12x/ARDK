@@ -30,6 +30,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--name", help="Output basename; defaults to input stem")
     parser.add_argument("--frame-rate", type=int, choices=(50, 60), required=True,
                         help="Target C64 video/music call rate")
+    parser.add_argument("--noise-burst-ms", type=int, default=50,
+                        help="Maximum SID voice-3 occupancy per percussion onset (default: 50)")
     parser.add_argument("--no-dry-run", action="store_true",
                         help="Write artifacts; otherwise print the deterministic report")
     return parser
@@ -39,7 +41,7 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
         song = load_chip_song(args.input)
-        arrangement = arrange_for_sid(song, args.frame_rate)
+        arrangement = arrange_for_sid(song, args.frame_rate, args.noise_burst_ms)
         midi = export_midi(arrangement)
         score = export_sid_score(arrangement)
         report = build_report(song, arrangement, midi, score)
@@ -73,4 +75,3 @@ def main(argv: list[str] | None = None) -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
-

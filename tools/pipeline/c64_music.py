@@ -84,6 +84,7 @@ class SidArrangement:
     loop_start_frame: int
     total_frames: int
     events: tuple[SidEvent, ...]
+    noise_burst_frames: int
     shared_voice_stolen_frames: int
 
 
@@ -159,10 +160,19 @@ def _scale(value: int, numerator: int, denominator: int) -> int:
     return (fraction.numerator * 2 + fraction.denominator) // (2 * fraction.denominator)
 
 
-def arrange_for_sid(song: ChipSong, frame_rate: int) -> SidArrangement:
-    """Map four common chip roles to SID, with noise deterministically stealing voice 3."""
+def arrange_for_sid(song: ChipSong, frame_rate: int, noise_burst_ms: int = 50) -> SidArrangement:
+    """Map four common chip roles to SID, with brief noise attacks stealing voice 3.
+
+    NES-style percussion events frequently retain their channel for a complete
+    rhythmic step after the audible attack. Carrying that ownership literally
+    to a three-voice SID can erase most of the triangle bass. ARDK therefore
+    caps only the arranged SID noise occupancy; the source event and sidecar
+    provenance remain unchanged.
+    """
     if frame_rate not in (50, 60):
         raise ValueError("frame_rate must be 50 (PAL) or 60 (NTSC)")
+    noise_burst_ms = _bounded_int(noise_burst_ms, "noise_burst_ms", 1, 1000)
+    noise_burst_frames = max(1, math.ceil(noise_burst_ms * frame_rate / 1000))
     candidates: dict[int, list[tuple[int, int, int, int, ChipTrack, ChipEvent]]] = {0: [], 1: [], 2: []}
     for track_index, track in enumerate(song.tracks):
         voice = ROLE_VOICE[track.role]
@@ -171,6 +181,8 @@ def arrange_for_sid(song: ChipSong, frame_rate: int) -> SidArrangement:
             end = _scale(event.end_tick, frame_rate, song.tick_rate)
             if end <= start:
                 end = start + 1
+            if track.role == "noise":
+                end = min(end, start + noise_burst_frames)
             role_bias = 1000 if track.role == "noise" else 0
             candidates[voice].append((start, end, role_bias + track.priority, -track_index, track, event))
 
@@ -201,7 +213,7 @@ def arrange_for_sid(song: ChipSong, frame_rate: int) -> SidArrangement:
         song.name, song.tick_rate, frame_rate,
         _scale(song.loop_start_tick, frame_rate, song.tick_rate),
         _scale(song.total_ticks, frame_rate, song.tick_rate),
-        tuple(arranged), stolen_frames,
+        tuple(arranged), noise_burst_frames, stolen_frames,
     )
 
 
@@ -213,6 +225,7 @@ def arrangement_document(arrangement: SidArrangement) -> dict:
         "frame_rate": arrangement.frame_rate,
         "loop_start_frame": arrangement.loop_start_frame,
         "total_frames": arrangement.total_frames,
+        "noise_burst_frames": arrangement.noise_burst_frames,
         "shared_voice_stolen_frames": arrangement.shared_voice_stolen_frames,
         "events": [asdict(event) for event in arrangement.events],
     }
@@ -321,6 +334,7 @@ def build_report(song: ChipSong, arrangement: SidArrangement, midi: bytes, score
         "sid_events": len(arrangement.events),
         "total_frames": arrangement.total_frames,
         "loop_start_frame": arrangement.loop_start_frame,
+        "noise_burst_frames": arrangement.noise_burst_frames,
         "shared_voice_stolen_frames": arrangement.shared_voice_stolen_frames,
         "midi_bytes": len(midi),
         "sid_score_bytes": len(score),
@@ -329,4 +343,3 @@ def build_report(song: ChipSong, arrangement: SidArrangement, midi: bytes, score
             "sid_score": hashlib.sha256(score).hexdigest(),
         },
     }
-

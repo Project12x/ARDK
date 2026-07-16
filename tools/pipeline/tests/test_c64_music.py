@@ -44,11 +44,20 @@ def test_pal_arrangement_resamples_and_noise_steals_voice_three(tmp_path):
     _write_song(path)
     result = arrange_for_sid(load_chip_song(path), 50)
     assert result.total_frames == 100
-    assert result.shared_voice_stolen_frames == 5
+    assert result.noise_burst_frames == 3
+    assert result.shared_voice_stolen_frames == 3
     voice_three = [event for event in result.events if event.voice == 2]
     assert [(event.source_role, event.start_frame, event.duration_frames) for event in voice_three] == [
-        ("triangle", 0, 25), ("noise", 25, 5), ("triangle", 30, 70),
+        ("triangle", 0, 25), ("noise", 25, 3), ("triangle", 28, 72),
     ]
+
+
+def test_noise_burst_policy_is_configurable(tmp_path):
+    path = tmp_path / "song.json"
+    _write_song(path)
+    result = arrange_for_sid(load_chip_song(path), 60, noise_burst_ms=100)
+    assert result.noise_burst_frames == 6
+    assert result.shared_voice_stolen_frames == 6
 
 
 def test_exports_are_deterministic_and_well_formed(tmp_path):
@@ -85,4 +94,3 @@ def test_rejects_overlap_and_bad_schema(tmp_path):
     path.write_text(json.dumps(document))
     with pytest.raises(ValueError, match="schema"):
         load_chip_song(path)
-
