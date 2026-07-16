@@ -2,8 +2,8 @@
 
 Unified asset processing pipeline for retro game development.
 
-**Version:** 3.4.0
-**Last Updated:** 2026-01-24
+**Version:** 3.5.0
+**Last Updated:** 2026-07-16
 
 ## Quick Start
 
@@ -77,6 +77,7 @@ pipeline/
 ├── cli.py                   # Command-line interface
 ├── collision_editor.py      # Collision box editing
 ├── cross_platform.py        # Multi-platform export
+├── c64_layered_sprite.py    # Exact NES 2bpp to layered C64 hires sprites
 ├── effects.py               # Sprite effects (glow, outline)
 ├── errors.py                # Exception classes
 ├── fallback.py              # Fallback analysis
@@ -147,6 +148,7 @@ config = load_project_config("path/to/.ardk.yaml")
 |------|---------|--------|
 | `python -m pipeline.cli` | Main pipeline | `cli.py` |
 | `python tools/convert_c64_charset.py` | C64 hires/multicolor charset export | `c64_export.py` |
+| `python tools/convert_nes_c64_sprites.py` | Exact NES 2bpp to layered C64 hires sprites | `c64_layered_sprite.py` |
 | `python optimize_tiles.py` | Tile optimization | `optimization/` |
 | `python watch_assets.py` | File watching | `watch/` |
 | `python make_spritesheet.py` | Sheet assembly | `sheet_assembler.py` |
@@ -330,6 +332,7 @@ pip install pydub scipy
 
 ## Version History
 
+- **3.5.0** - Exact pinned NES 2bpp to layered C64 hires sprite conversion
 - **3.4.0** - Unified configuration (.ardk.yaml), CLI utilities, Progress & Reporting
 - **3.3.0** - Watch mode safety (rate limiting, circuit breaker, timeouts)
 - **3.2.0** - Tile optimization with VRAM tracking

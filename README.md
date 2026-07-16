@@ -54,6 +54,11 @@ python tools/convert_palette.py --source nes --target c64 --values "0x0F,0x16,0x
 python tools/convert_c64_charset.py --input characters.json --output-format ca65 \
   --output characters.s --no-dry-run
 
+# Convert pinned NES 2bpp frames to three exact C64 hires sprite layers
+python tools/convert_nes_c64_sprites.py --input synthetic_input.chr \
+  --manifest synthetic_layout.json --manifest-sha256 <64-hex-sha256> \
+  --output-dir generated/synthetic_actor --no-dry-run
+
 # Build a game for a platform
 python tools/ardk_build.py --platform genesis
 ```
@@ -74,6 +79,13 @@ The C64 charset exporter accepts indexed images or JSON character grids. Hires
 cells use 8×8 pixels with codes 0-1; multicolor cells use logical 4×8 pixels or
 doubled 8×8 previews with codes 0-3. A VIC-II character bank is capped at 256
 characters / 2 KiB.
+
+The [exact layered-sprite converter](docs/C64_LAYERED_SPRITES.md) decodes
+hash-pinned NES 2bpp tiles with explicit plane/bit order, assembles declarative
+16×16 frames, and emits three disjoint top-left-padded C64 hires sprite blocks
+per frame. Exact indexed reconstruction, palette mapping, allocation, pointer,
+padding, and reproducibility checks are mandatory; lossy operations and
+multicolor output are rejected.
 
 ## License
 

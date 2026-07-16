@@ -15,6 +15,10 @@
 *.sym
 *.lst
 
+# Regenerable exact layered-sprite derivatives
+*.sprites.inc
+*.sprites.metadata.json
+
 # SGDK generated
 *.rs
 symbol.txt
