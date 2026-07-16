@@ -338,6 +338,112 @@ NES_LIMITS = PlatformLimits(
 )
 
 
+C64_LIMITS = PlatformLimits(
+    name="Commodore 64",
+    tier=PlatformTier.MINIMAL,
+    cpu="MOS 6510 (PAL ~0.985MHz / NTSC ~1.023MHz)",
+
+    tiles=TileLimits(
+        tile_width=8,
+        tile_height=8,
+        bits_per_pixel=2,
+        max_tiles_per_bank=256,
+        max_banks_total=4,
+        bytes_per_tile=8,
+        hardware_h_flip=False,
+        hardware_v_flip=False,
+        metatile_width=2,
+        metatile_height=2,
+    ),
+
+    palettes=PaletteLimits(
+        colors_per_palette=4,
+        max_palettes_bg=1,
+        max_palettes_sprite=1,
+        total_system_colors=16,
+        transparent_index=0,
+        shared_bg_color=True,
+        color_depth=4,
+        color_format="vicii_fixed",
+    ),
+
+    sprites=SpriteLimits(
+        max_sprites_total=8,
+        max_sprites_per_scanline=8,
+        sprite_sizes=[(24, 21), (48, 21), (24, 42), (48, 42)],
+        oam_bytes_per_sprite=4,
+        oam_total_size=64,
+        priority_bits=1,
+    ),
+
+    backgrounds=BackgroundLimits(
+        screen_width=320,
+        screen_height=200,
+        visible_height=200,
+        nametable_width_tiles=40,
+        nametable_height_tiles=25,
+        nametable_size_bytes=1000,
+        scroll_x_bits=3,
+        scroll_y_bits=3,
+        supports_split_scroll=True,
+        background_layers=1,
+        supports_parallax=True,
+        parallax_method="raster_irq",
+        is_tile_based=True,
+        is_bitmap_capable=True,
+    ),
+
+    animations=AnimationLimits(
+        supports_chr_animation=True,
+        max_animation_frames=4,
+        animation_banks_available=0,
+        recommended_frames={
+            'idle': 2,
+            'walk': 4,
+            'run': 4,
+            'attack': 3,
+            'hurt': 2,
+            'death': 3,
+            'jump': 2,
+        },
+        vblank_cycles=0,
+        frame_rate=50.125,
+    ),
+
+    memory=MemoryLimits(
+        internal_ram=65536,
+        external_ram=0,
+        vram_size=16384,
+        oam_size=0,
+        max_prg_rom=65536,
+        max_chr_rom=0,
+        extended_prg_rom=524288,
+        extended_chr_rom=0,
+    ),
+
+    audio=AudioLimits(
+        pulse_channels=3,
+        triangle_channels=0,
+        noise_channels=0,
+        dpcm_channels=0,
+        total_channels=3,
+        supports_samples=False,
+        sample_rate=0,
+        sample_bits=0,
+        music_driver="sid",
+        sfx_slots=3,
+    ),
+
+    notes=[
+        "VIC-II exposes 16 fixed color indices; RGB appearance depends on model/palette",
+        "Multicolor characters share background and two global colors plus one per-cell color",
+        "Multicolor sprites share two global colors plus one per-sprite color",
+        "Eight hardware sprites total; raster multiplexing can reuse them vertically",
+        "PAL and NTSC timing must be profiled separately",
+    ],
+)
+
+
 GENESIS_LIMITS = PlatformLimits(
     name="Genesis",
     tier=PlatformTier.STANDARD,
@@ -1109,6 +1215,8 @@ MEGADRIVE_LIMITS = PlatformLimits(
 PLATFORM_LIMITS: Dict[str, PlatformLimits] = {
     # 8-bit
     'nes': NES_LIMITS,
+    'c64': C64_LIMITS,
+    'commodore64': C64_LIMITS,
     'gb': GAMEBOY_LIMITS,
     'gameboy': GAMEBOY_LIMITS,
     'sms': SMS_LIMITS,

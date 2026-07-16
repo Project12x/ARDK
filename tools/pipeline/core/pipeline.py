@@ -591,6 +591,12 @@ class Pipeline:
         if self.config.processing.forced_palette:
             return self.config.processing.forced_palette
 
+        if self.config.platform == 'c64':
+            from ..palette_converter import PaletteConverter
+            return PaletteConverter().extract_c64_indices_from_image(
+                img, max_colors=colors, reserve_transparent=True
+            )
+
         if self.config.processing.palette_name:
             from ..palettes import get_genesis_palette
             return get_genesis_palette(self.config.processing.palette_name)

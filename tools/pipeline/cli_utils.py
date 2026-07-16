@@ -91,7 +91,7 @@ def add_common_args(parser: argparse.ArgumentParser) -> argparse.ArgumentParser:
     )
     config_group.add_argument(
         '--platform', '-p',
-        choices=['nes', 'genesis', 'snes', 'gameboy', 'sms', 'pce', 'amiga'],
+        choices=['nes', 'c64', 'genesis', 'snes', 'gameboy', 'sms', 'pce', 'amiga'],
         help='Target platform (overrides config)'
     )
 

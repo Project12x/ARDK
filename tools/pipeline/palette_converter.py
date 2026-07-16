@@ -2,7 +2,8 @@
 Cross-Platform Palette Converter (Phase 2.0.4)
 
 Converts palettes between platform-specific formats while preserving visual intent.
-Supports Genesis (9-bit BGR), SNES (15-bit BGR), NES (fixed 64-color), and standard RGB.
+Supports Genesis (9-bit BGR), SNES (15-bit BGR), NES (fixed 64-color),
+C64 (fixed 16-color VIC-II), Game Boy, and standard RGB.
 
 Usage:
     from pipeline.palette_converter import PaletteConverter, PaletteFormat
@@ -23,6 +24,7 @@ from enum import Enum
 from dataclasses import dataclass
 from typing import List, Tuple, Optional, Dict
 from datetime import datetime
+from pathlib import Path
 import math
 
 
@@ -35,6 +37,7 @@ class PaletteFormat(Enum):
     GENESIS_9BIT = "genesis"    # 3-3-3 BGR (512 colors total)
     NES_6BIT = "nes"            # Fixed 64-color palette (2-2-2 emphasis)
     SNES_15BIT = "snes"         # 5-5-5 BGR (32768 colors)
+    C64_4BIT = "c64"            # Fixed 16-color VIC-II palette
     GAMEBOY_2BIT = "gameboy"    # 4 shades of green/gray
     RGB_24BIT = "rgb"           # Standard 8-8-8 RGB
 
@@ -54,6 +57,7 @@ class PaletteInfo:
             PaletteFormat.GENESIS_9BIT: 2,
             PaletteFormat.NES_6BIT: 1,
             PaletteFormat.SNES_15BIT: 2,
+            PaletteFormat.C64_4BIT: 1,
             PaletteFormat.GAMEBOY_2BIT: 1,
             PaletteFormat.RGB_24BIT: 3,
         }.get(self.format, 2)
@@ -138,6 +142,64 @@ NES_PALETTE = [
     (0, 0, 0),       # 0x3E - Black (mirror)
     (0, 0, 0),       # 0x3F - Black (mirror)
 ]
+
+
+# =============================================================================
+# C64 PALETTES (Fixed 16 VIC-II color indices)
+# =============================================================================
+
+# VICE 3.10's shipped Colodore (PAL) palette. VIC-II colors are analog and do
+# not have a single exact RGB representation, so the conversion target is named
+# and pinned rather than described as universal hardware RGB.
+C64_PALETTE_COLODORE = [
+    (0x00, 0x00, 0x00),  # 0: Black
+    (0xFF, 0xFF, 0xFF),  # 1: White
+    (0x96, 0x28, 0x2E),  # 2: Red
+    (0x5B, 0xD6, 0xCE),  # 3: Cyan
+    (0x9F, 0x2D, 0xAD),  # 4: Purple
+    (0x41, 0xB9, 0x36),  # 5: Green
+    (0x27, 0x24, 0xC4),  # 6: Blue
+    (0xEF, 0xF3, 0x47),  # 7: Yellow
+    (0x9F, 0x48, 0x15),  # 8: Orange
+    (0x5E, 0x35, 0x00),  # 9: Brown
+    (0xDA, 0x5F, 0x66),  # A: Light red
+    (0x47, 0x47, 0x47),  # B: Dark gray
+    (0x78, 0x78, 0x78),  # C: Medium gray
+    (0x91, 0xFF, 0x84),  # D: Light green
+    (0x68, 0x64, 0xFF),  # E: Light blue
+    (0xAE, 0xAE, 0xAE),  # F: Light gray
+]
+
+# Original VICE palette, also shipped with VICE 3.10. Callers can select it or
+# load any 16-entry .vpl file with load_vice_palette().
+C64_PALETTE_VICE = [
+    (0x00, 0x00, 0x00), (0xFD, 0xFE, 0xFC), (0xBE, 0x1A, 0x24), (0x30, 0xE6, 0xC6),
+    (0xB4, 0x1A, 0xE2), (0x1F, 0xD2, 0x1E), (0x21, 0x1B, 0xAE), (0xDF, 0xF6, 0x0A),
+    (0xB8, 0x41, 0x04), (0x6A, 0x33, 0x04), (0xFE, 0x4A, 0x57), (0x42, 0x45, 0x40),
+    (0x70, 0x74, 0x6F), (0x59, 0xFE, 0x59), (0x5F, 0x53, 0xFE), (0xA4, 0xA7, 0xA2),
+]
+
+C64_PALETTE = C64_PALETTE_COLODORE
+
+
+def load_vice_palette(path: str) -> List[Tuple[int, int, int]]:
+    """Load a 16-color VICE .vpl palette file."""
+    colors: List[Tuple[int, int, int]] = []
+    for line in Path(path).read_text(encoding="utf-8").splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        fields = stripped.split()
+        if len(fields) < 3:
+            continue
+        try:
+            colors.append(tuple(int(field, 16) for field in fields[:3]))
+        except ValueError as exc:
+            raise ValueError(f"Invalid VICE palette line: {line!r}") from exc
+
+    if len(colors) != 16:
+        raise ValueError(f"VICE palette must contain exactly 16 colors, found {len(colors)}")
+    return colors
 
 
 # =============================================================================
@@ -242,18 +304,26 @@ class PaletteConverter:
     Cross-platform palette converter.
 
     Converts between RGB, Genesis 9-bit, SNES 15-bit, NES fixed palette,
-    and GameBoy 2-bit formats.
+    C64 fixed palette, and GameBoy 2-bit formats.
     """
 
-    def __init__(self, use_perceptual: bool = True):
+    def __init__(self, use_perceptual: bool = True,
+                 c64_palette: Optional[List[Tuple[int, int, int]]] = None):
         """
         Initialize converter.
 
         Args:
             use_perceptual: Use LAB color space for matching (slower but better)
+            c64_palette: Optional 16-entry RGB palette, such as a loaded VICE .vpl
         """
         self.use_perceptual = use_perceptual
         self._distance_func = color_distance_lab if use_perceptual else color_distance_rgb
+        self.c64_palette = list(c64_palette or C64_PALETTE)
+        if len(self.c64_palette) != 16:
+            raise ValueError("C64 palette must contain exactly 16 colors")
+        if any(len(color) != 3 or any(channel < 0 or channel > 255 for channel in color)
+               for color in self.c64_palette):
+            raise ValueError("C64 palette colors must be RGB triples in the range 0-255")
 
     # =========================================================================
     # MAIN CONVERSION API
@@ -285,6 +355,9 @@ class PaletteConverter:
         if target == PaletteFormat.NES_6BIT:
             return [self._rgb_to_nes(c) for c in colors]
 
+        if target == PaletteFormat.C64_4BIT:
+            return [self._rgb_to_c64(c) for c in colors]
+
         if target == PaletteFormat.GAMEBOY_2BIT:
             return [self._rgb_to_gameboy(c) for c in colors]
 
@@ -311,6 +384,9 @@ class PaletteConverter:
         if target == PaletteFormat.NES_6BIT:
             return [self._find_nearest_nes(c) for c in colors]
 
+        if target == PaletteFormat.C64_4BIT:
+            return [self._find_nearest_c64(c) for c in colors]
+
         if target == PaletteFormat.GAMEBOY_2BIT:
             return [self._rgb_to_gameboy_index(c) for c in colors]
 
@@ -318,6 +394,28 @@ class PaletteConverter:
             return [(c[0] << 16) | (c[1] << 8) | c[2] for c in colors]
 
         raise ValueError(f"Unsupported target format: {target}")
+
+    def decode_raw(self, values: List[int], source: PaletteFormat) -> List[Tuple[int, int, int]]:
+        """Decode platform-native palette values into RGB tuples."""
+        if source == PaletteFormat.GENESIS_9BIT:
+            return [self.genesis_raw_to_rgb(value) for value in values]
+        if source == PaletteFormat.SNES_15BIT:
+            return [self.snes_raw_to_rgb(value) for value in values]
+        if source == PaletteFormat.NES_6BIT:
+            return [NES_PALETTE[value & 0x3F] for value in values]
+        if source == PaletteFormat.C64_4BIT:
+            return [self.c64_raw_to_rgb(value) for value in values]
+        if source == PaletteFormat.GAMEBOY_2BIT:
+            return [GAMEBOY_PALETTE_GRAY[value & 0x03] for value in values]
+        if source == PaletteFormat.RGB_24BIT:
+            return [((value >> 16) & 0xFF, (value >> 8) & 0xFF, value & 0xFF)
+                    for value in values]
+        raise ValueError(f"Unsupported source format: {source}")
+
+    def convert_raw(self, values: List[int], source: PaletteFormat,
+                    target: PaletteFormat) -> List[int]:
+        """Convert platform-native palette values directly to another format."""
+        return self.convert_to_raw(self.decode_raw(values, source), target)
 
     # =========================================================================
     # GENESIS (9-bit BGR)
@@ -432,6 +530,79 @@ class PaletteConverter:
     def find_nearest_nes(self, rgb: Tuple[int, int, int]) -> int:
         """Public API for finding nearest NES palette index."""
         return self._find_nearest_nes(rgb)
+
+    # =========================================================================
+    # C64 (Fixed 16-color VIC-II palette)
+    # =========================================================================
+
+    def _rgb_to_c64(self, rgb: Tuple[int, int, int]) -> Tuple[int, int, int]:
+        """Find the nearest configured C64 color and return its RGB value."""
+        return self.c64_palette[self._find_nearest_c64(rgb)]
+
+    def _find_nearest_c64(self, rgb: Tuple[int, int, int]) -> int:
+        """Return the nearest VIC-II color index (0-15)."""
+        best_idx = 0
+        best_dist = float('inf')
+        for idx, c64_color in enumerate(self.c64_palette):
+            dist = self._distance_func(rgb, c64_color)
+            if dist < best_dist:
+                best_dist = dist
+                best_idx = idx
+        return best_idx
+
+    def find_nearest_c64(self, rgb: Tuple[int, int, int]) -> int:
+        """Public API for finding the nearest configured C64 color index."""
+        return self._find_nearest_c64(rgb)
+
+    def c64_raw_to_rgb(self, color_index: int) -> Tuple[int, int, int]:
+        """Convert a VIC-II color index to the configured RGB representation."""
+        if not 0 <= color_index <= 0x0F:
+            raise ValueError(f"C64 color index out of range: {color_index}")
+        return self.c64_palette[color_index]
+
+    def extract_c64_indices_from_image(self, img, max_colors: int = 4,
+                                       reserve_transparent: bool = True) -> List[int]:
+        """Choose deterministic VIC-II indices for an RGBA sprite image.
+
+        When reserve_transparent is true, palette slot zero is reserved for the
+        transparent sprite code. Opaque black may still appear in another slot.
+        """
+        if not 1 <= max_colors <= 16:
+            raise ValueError("max_colors must be in the range 1-16")
+
+        rgba = img.convert("RGBA")
+        counts: Dict[int, int] = {}
+        has_transparency = False
+        pixel_data = (rgba.get_flattened_data() if hasattr(rgba, "get_flattened_data")
+                      else rgba.getdata())
+        for r, g, b, a in pixel_data:
+            if a < 128:
+                has_transparency = True
+                continue
+            idx = self._find_nearest_c64((r, g, b))
+            counts[idx] = counts.get(idx, 0) + 1
+
+        ranked = [idx for idx, _ in sorted(counts.items(), key=lambda item: (-item[1], item[0]))]
+        result: List[int] = []
+        if reserve_transparent or has_transparency:
+            result.append(0)
+
+        for idx in ranked:
+            if len(result) >= max_colors:
+                break
+            # Index zero may be repeated so opaque black can occupy a visible slot.
+            if idx == 0 and result == [0]:
+                result.append(0)
+            elif idx not in result:
+                result.append(idx)
+
+        for fallback in (1, 11, 12, 15, 2, 5, 6, 7, 8, 3, 4, 9, 10, 13, 14):
+            if len(result) >= max_colors:
+                break
+            if fallback not in result:
+                result.append(fallback)
+
+        return result[:max_colors]
 
     # =========================================================================
     # GAMEBOY (4 shades)
@@ -549,6 +720,41 @@ class PaletteConverter:
 
         return bytes(result)
 
+    def export_c64_palette(self, colors: List[Tuple[int, int, int]],
+                           pad_to: int = 4) -> bytes:
+        """Export RGB colors as VIC-II color indices (one byte per color)."""
+        result = bytearray()
+        for i in range(pad_to):
+            result.append(self._find_nearest_c64(colors[i]) if i < len(colors) else 0)
+        return bytes(result)
+
+    def export_c64_ca65(self, colors: List[Tuple[int, int, int]],
+                        name: str, pad_to: Optional[int] = None) -> str:
+        """Generate deterministic ca65 source containing VIC-II color indices."""
+        if pad_to is None:
+            pad_to = len(colors)
+        if pad_to < len(colors):
+            raise ValueError("pad_to cannot be smaller than the number of colors")
+
+        identifier = ''.join(c if c.isalnum() or c == '_' else '_' for c in name)
+        if not identifier:
+            raise ValueError("Palette name must contain at least one identifier character")
+        if identifier[0].isdigit():
+            identifier = f"_{identifier}"
+
+        raw_values = self.convert_to_raw(colors, PaletteFormat.C64_4BIT)
+        raw_values.extend([0] * (pad_to - len(raw_values)))
+        byte_list = ", ".join(f"${value:02X}" for value in raw_values)
+        return "\n".join([
+            "; Auto-generated by ARDK palette_converter.py",
+            "; Format: C64 VIC-II color indices (0-15)",
+            f".export pal_{identifier}",
+            "",
+            f"pal_{identifier}:",
+            f"    .byte {byte_list}",
+            "",
+        ])
+
     def export_c_header(self, colors: List[Tuple[int, int, int]],
                         name: str, target: PaletteFormat,
                         pad_to: Optional[int] = None) -> str:
@@ -573,6 +779,8 @@ class PaletteConverter:
             if target in (PaletteFormat.GENESIS_9BIT, PaletteFormat.SNES_15BIT):
                 pad_to = 16
             elif target == PaletteFormat.NES_6BIT:
+                pad_to = 4
+            elif target == PaletteFormat.C64_4BIT:
                 pad_to = 4
             elif target == PaletteFormat.GAMEBOY_2BIT:
                 pad_to = 4
@@ -604,6 +812,8 @@ class PaletteConverter:
             lines.append(f"#include <genesis.h>")
         elif target == PaletteFormat.SNES_15BIT:
             lines.append(f"// SNES/libsfc compatible")
+        elif target == PaletteFormat.C64_4BIT:
+            lines.append(f"// C64 VIC-II color indices")
         lines.append("")
 
         # Generate constant array
@@ -656,6 +866,18 @@ class PaletteConverter:
                     lines.append(f"    {val}, {comment}")
                 else:
                     lines.append(f"    {val}  {comment}")
+            lines.append(f"}};")
+
+        elif target == PaletteFormat.C64_4BIT:
+            lines.append(f"// C64 VIC-II color indices (0x0-0xF)")
+            lines.append(f"const unsigned char pal_{c_name}[PAL_{c_name_upper}_COUNT] = {{")
+            for i, val in enumerate(raw_values):
+                c64_rgb = self.c64_palette[val] if val < 16 else (0, 0, 0)
+                comment = f"// #{i:02d}: VIC ${val:01X} = RGB({c64_rgb[0]:3}, {c64_rgb[1]:3}, {c64_rgb[2]:3})"
+                if i < len(raw_values) - 1:
+                    lines.append(f"    0x{val:02X}, {comment}")
+                else:
+                    lines.append(f"    0x{val:02X}  {comment}")
             lines.append(f"}};")
 
         lines.append("")
@@ -788,11 +1010,15 @@ __all__ = [
     'PaletteInfo',
     # Constants
     'NES_PALETTE',
+    'C64_PALETTE',
+    'C64_PALETTE_COLODORE',
+    'C64_PALETTE_VICE',
     'GAMEBOY_PALETTE_GREEN',
     'GAMEBOY_PALETTE_GRAY',
     # Functions
     'convert_palette',
     'export_genesis_palette',
+    'load_vice_palette',
     'rgb_to_lab',
     'color_distance_lab',
     'color_distance_rgb',

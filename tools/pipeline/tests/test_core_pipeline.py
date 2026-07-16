@@ -45,6 +45,11 @@ class TestPipelineConfig:
         config = PipelineConfig(platform="nes")
         assert config.platform == "nes"
 
+    def test_c64_platform(self):
+        """C64 should be accepted by the canonical pipeline config."""
+        config = PipelineConfig(platform="c64")
+        assert config.platform == "c64"
+
     def test_custom_safeguards(self):
         """Custom safeguard config should be used."""
         safeguards = SafeguardConfig(

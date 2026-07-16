@@ -57,6 +57,7 @@ class Platform(Enum):
     MASTER_SYSTEM = "sms"
     PC_ENGINE = "pce"
     AMIGA = "amiga"
+    C64 = "c64"
 
 
 @dataclass
@@ -303,7 +304,7 @@ class PipelineConfig:
 
         # Validate platform
         valid_platforms = ['nes', 'genesis', 'megadrive', 'snes', 'gameboy',
-                          'gb', 'sms', 'pce', 'amiga']
+                          'gb', 'sms', 'pce', 'amiga', 'c64', 'commodore64']
         if self.platform.lower() not in valid_platforms:
             raise ValueError(f"Invalid platform: {self.platform}. "
                            f"Valid: {', '.join(valid_platforms)}")
@@ -313,6 +314,18 @@ class PipelineConfig:
             self.platform = 'genesis'
         elif self.platform.lower() == 'gb':
             self.platform = 'gameboy'
+        elif self.platform.lower() == 'commodore64':
+            self.platform = 'c64'
+
+        # Clamp palette size to the actual target hardware. The historical
+        # processing default is 16 (Genesis), which otherwise leaks into 4-color
+        # NES/C64/Game Boy pipelines.
+        from ..platforms import get_platform
+        platform_config = get_platform(self.platform)
+        self.processing.colors_per_palette = min(
+            self.processing.colors_per_palette,
+            platform_config.colors_per_palette,
+        )
 
     @classmethod
     def from_dict(cls, data: Dict[str, Any]) -> 'PipelineConfig':

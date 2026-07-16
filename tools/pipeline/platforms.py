@@ -868,6 +868,10 @@ class C64Config(PlatformConfig):
     """Commodore 64 - Fixed 16-color palette with multicolor mode"""
 
     name = "C64"
+    full_name = "Commodore 64"
+    manufacturer = "Commodore"
+    year = 1982
+    generation = 3
     tile_width = 8
     tile_height = 8
     bits_per_pixel = 2          # Multicolor mode: 4 colors per 4x8 cell
@@ -877,26 +881,48 @@ class C64Config(PlatformConfig):
     bytes_per_tile = 64         # 24x21 sprite = 63 bytes + 1 padding
     output_extension = ".spr"
     resample_mode = "NEAREST"   # Authentic pixel look
+    dither_method = "none"
+    sprite_transparent = True
+    screen_width = 320
+    screen_height = 200
+    video_chip = "VIC-II"
+    max_sprites_total = 8
+    max_sprites_per_line = 8
+    cpu_name = "MOS 6510"
+    cpu_family = "6502"
+    cpu_bits = 8
+    cpu_speed_mhz = 0.985
+    cpu_endian = "little"
+    ram_start = 0x0000
+    ram_size = 0x10000
+    vram_start = 0x0000
+    vram_size = 0x4000          # One VIC-II bank at a time
+    toolchain = "cc65"
+    assembler = "ca65"
+    linker = "ld65"
+    asm_flags = ["-t", "c64"]
+    audio_chip = "SID"
+    sound_channels = 3
 
-    # C64 fixed 16-color palette (VIC-II)
-    # These are the exact hardware colors
+    # VICE 3.10 Colodore (PAL) RGB representation of the fixed VIC-II indices.
+    # VIC-II output is analog, so other calibrated VICE palettes may differ.
     palette_rgb = {
         0x0: (0, 0, 0),         # Black
         0x1: (255, 255, 255),   # White
-        0x2: (136, 0, 0),       # Red
-        0x3: (170, 255, 238),   # Cyan
-        0x4: (204, 68, 204),    # Purple
-        0x5: (0, 204, 85),      # Green
-        0x6: (0, 0, 170),       # Blue
-        0x7: (238, 238, 119),   # Yellow
-        0x8: (221, 136, 85),    # Orange
-        0x9: (102, 68, 0),      # Brown
-        0xA: (255, 119, 119),   # Light Red
-        0xB: (51, 51, 51),      # Dark Grey
-        0xC: (119, 119, 119),   # Grey
-        0xD: (170, 255, 102),   # Light Green
-        0xE: (0, 136, 255),     # Light Blue
-        0xF: (187, 187, 187),   # Light Grey
+        0x2: (150, 40, 46),     # Red
+        0x3: (91, 214, 206),    # Cyan
+        0x4: (159, 45, 173),    # Purple
+        0x5: (65, 185, 54),     # Green
+        0x6: (39, 36, 196),     # Blue
+        0x7: (239, 243, 71),    # Yellow
+        0x8: (159, 72, 21),     # Orange
+        0x9: (94, 53, 0),       # Brown
+        0xA: (218, 95, 102),    # Light Red
+        0xB: (71, 71, 71),      # Dark Grey
+        0xC: (120, 120, 120),   # Grey
+        0xD: (145, 255, 132),   # Light Green
+        0xE: (104, 100, 255),   # Light Blue
+        0xF: (174, 174, 174),   # Light Grey
     }
     # Synthwave-ish C64 palette: Black, Purple, Cyan, White
     default_palette = [0x0, 0x4, 0x3, 0x1]
@@ -907,24 +933,30 @@ class C64Config(PlatformConfig):
 
     @classmethod
     def generate_tile_data(cls, indexed_img: Image.Image) -> bytes:
-        """C64 sprite format: 24x21 pixels, 3 bytes per row, MSB first"""
-        pixels = list(indexed_img.getdata())
+        """Generate a 64-byte C64 multicolor sprite block.
+
+        Input may be either 12x21 logical multicolor pixels or a 24x21 preview
+        with every logical pixel doubled horizontally. Palette indices 0-3 map
+        directly to the two-bit VIC-II sprite codes.
+        """
+        pixel_data = (indexed_img.get_flattened_data()
+                      if hasattr(indexed_img, "get_flattened_data")
+                      else indexed_img.getdata())
+        pixels = list(pixel_data)
         width, height = indexed_img.size
 
-        # C64 sprites are 24x21, pad/crop as needed
-        sprite_w, sprite_h = 24, 21
         sprite_data = bytearray()
 
-        for y in range(sprite_h):
-            for byte_x in range(3):  # 3 bytes per row (24 pixels)
+        for y in range(21):
+            for byte_x in range(3):
                 byte_val = 0
-                for bit in range(8):
-                    x = byte_x * 8 + bit
-                    if x < width and y < height:
-                        color = pixels[y * width + x] & 0x03
-                        # Multicolor mode: 2 bits per pixel, but we use hires for simplicity
-                        if color > 0:
-                            byte_val |= (0x80 >> bit)
+                for logical_pixel in range(4):
+                    logical_x = byte_x * 4 + logical_pixel
+                    source_x = logical_x if width <= 12 else logical_x * 2
+                    color = 0
+                    if source_x < width and y < height:
+                        color = pixels[y * width + source_x] & 0x03
+                    byte_val |= color << (6 - logical_pixel * 2)
                 sprite_data.append(byte_val)
 
         # Pad to 64 bytes (standard C64 sprite block)

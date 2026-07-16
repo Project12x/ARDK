@@ -1008,7 +1008,9 @@ class SpriteConverter:
                 # Find closest palette color
                 min_dist = float('inf')
                 best_idx = 0
-                for i, pal_rgb in enumerate(self.palette_rgb[:max_color]):
+                first_opaque_index = 1 if getattr(self.platform, 'sprite_transparent', False) else 0
+                for i, pal_rgb in enumerate(self.palette_rgb[first_opaque_index:max_color],
+                                            start=first_opaque_index):
                     dist = (r - pal_rgb[0])**2 + (g - pal_rgb[1])**2 + (b - pal_rgb[2])**2
                     if dist < min_dist:
                         min_dist = dist

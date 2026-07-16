@@ -21,6 +21,33 @@
         },
         "ai_prompt": "NES 8-bit pixel art style, strict 4-color palette (Black, White, plus two colors), 256x240 resolution, clean lines, no anti-aliasing, grid-aligned elements preferred"
     },
+    "c64": {
+        "name": "Commodore 64",
+        "resolution": {
+            "width": 320,
+            "height": 200
+        },
+        "tiles": {
+            "size": 8,
+            "logical_multicolor_width": 4,
+            "max_per_charset": 256,
+            "format": "vicii_multicolor"
+        },
+        "palettes": {
+            "count": 1,
+            "system_colors": 16,
+            "colors_per_multicolor_cell": 4,
+            "shared_background": true,
+            "shared_multicolor_registers": 2
+        },
+        "constraints": {
+            "max_sprites": 8,
+            "sprite_size_hires": [24, 21],
+            "sprite_size_multicolor_logical": [12, 21],
+            "sprite_size_multicolor_display": [24, 21]
+        },
+        "ai_prompt": "Commodore 64 VIC-II pixel art, fixed 16-color palette, 4-color multicolor cells, deliberate double-width pixels, no anti-aliasing"
+    },
     "gb": {
         "name": "Nintendo Game Boy",
         "resolution": {

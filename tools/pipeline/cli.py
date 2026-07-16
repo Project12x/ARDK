@@ -76,7 +76,7 @@ Examples:
     python -m tools.pipeline.cli --batch input/ -o output/ --max-gens 10 --max-cost 1.00
 
 Platforms:
-    nes, genesis, snes, gameboy, sms, pce, amiga
+    nes, c64, genesis, snes, gameboy, sms, pce, amiga
 
 Safety:
     - Dry-run is ON by default (use --no-dry-run to disable)
@@ -100,7 +100,7 @@ Safety:
 
     # Platform
     parser.add_argument('--platform', '-p', default='genesis',
-                       choices=['nes', 'genesis', 'megadrive', 'snes',
+                       choices=['nes', 'c64', 'commodore64', 'genesis', 'megadrive', 'snes',
                                'gameboy', 'gb', 'sms', 'pce', 'amiga'],
                        help='Target platform (default: genesis)')
 
@@ -150,6 +150,8 @@ Safety:
 
 def build_config(args) -> PipelineConfig:
     """Build PipelineConfig from parsed arguments."""
+    from pipeline.platforms import get_platform
+    platform_config = get_platform(args.platform)
     # Safeguards config
     safeguards = SafeguardConfig(
         dry_run=not args.no_dry_run,  # Dry-run ON by default!
@@ -169,6 +171,7 @@ def build_config(args) -> PipelineConfig:
     processing = ProcessingConfig(
         target_size=args.size,
         palette_name=args.palette,
+        colors_per_palette=platform_config.colors_per_palette,
         generate_collision=args.collision,
     )
 

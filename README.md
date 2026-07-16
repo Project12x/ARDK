@@ -46,6 +46,10 @@ python tools/ardk_generator.py character "neon cyborg knight" -o out/ --platform
 # Process an existing sprite through the pipeline (use --no-dry-run to actually write)
 python -m tools.pipeline.cli sprite.png -o ../epoch/res/sprites/ --platform genesis --no-dry-run
 
+# Convert raw NES palette indices to deterministic C64/VICE indices and ca65 source
+python tools/convert_palette.py --source nes --target c64 --values "0x0F,0x16,0x27,0x30" \
+  --output-format ca65 --name room --output room_palette.s --no-dry-run
+
 # Build a game for a platform
 python tools/ardk_build.py --platform genesis
 ```
@@ -57,6 +61,10 @@ files or spend on API calls.
 > **Deprecated:** `tools/unified_pipeline.py` and several older one-off scripts
 > are superseded by `tools/pipeline/` + `tools/asset_generators/`. See
 > `tools/DEPRECATED.md`.
+
+The C64 palette backend targets the 16 VIC-II indices using VICE 3.10's shipped
+Colodore PAL RGB values by default. Pass `--vice-palette path/to/palette.vpl` to
+match another VICE palette while preserving the same hardware indices.
 
 ## License
 

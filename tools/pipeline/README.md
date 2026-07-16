@@ -287,6 +287,7 @@ pipeline = Pipeline(config, event_emitter=emitter)
 |----------|--------|---------|--------|
 | Genesis/MD | `genesis` | 64 colors | SGDK |
 | NES | `nes` | 54 colors | CHR |
+| Commodore 64 | `c64` | 16 fixed colors / 4 per multicolor cell | `.spr` + palette indices |
 | SNES | `snes` | 256 colors | - |
 | Game Boy | `gameboy` | 4 colors | - |
 | SMS | `sms` | 64 colors | - |
