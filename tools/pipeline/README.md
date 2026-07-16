@@ -146,6 +146,7 @@ config = load_project_config("path/to/.ardk.yaml")
 | Tool | Purpose | Module |
 |------|---------|--------|
 | `python -m pipeline.cli` | Main pipeline | `cli.py` |
+| `python tools/convert_c64_charset.py` | C64 hires/multicolor charset export | `c64_export.py` |
 | `python optimize_tiles.py` | Tile optimization | `optimization/` |
 | `python watch_assets.py` | File watching | `watch/` |
 | `python make_spritesheet.py` | Sheet assembly | `sheet_assembler.py` |

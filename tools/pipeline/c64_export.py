@@ -1,0 +1,185 @@
+"""Deterministic VIC-II character-set export.
+
+The Commodore 64 stores both hires and multicolor character cells as eight
+bytes. Hires characters contain eight one-bit pixels per row. Multicolor
+characters contain four two-bit logical pixels per row and display each logical
+pixel at double width.
+"""
+
+from __future__ import annotations
+
+from enum import Enum
+import re
+from typing import Iterable, Sequence
+
+from PIL import Image
+
+
+C64_CHARACTER_BYTES = 8
+C64_MAX_CHARACTERS = 256
+
+
+class C64CharacterMode(Enum):
+    """VIC-II character pixel encodings."""
+
+    HIRES = "hires"
+    MULTICOLOR = "multicolor"
+
+
+def _coerce_mode(mode: C64CharacterMode | str) -> C64CharacterMode:
+    if isinstance(mode, C64CharacterMode):
+        return mode
+    try:
+        return C64CharacterMode(mode.lower())
+    except (AttributeError, ValueError) as exc:
+        raise ValueError(f"Unsupported C64 character mode: {mode!r}") from exc
+
+
+def _validate_codes(values: Iterable[int], maximum: int, context: str) -> list[int]:
+    result = [int(value) for value in values]
+    invalid = next((value for value in result if value < 0 or value > maximum), None)
+    if invalid is not None:
+        raise ValueError(f"{context} pixels must be in the range 0-{maximum}; got {invalid}")
+    return result
+
+
+def encode_hires_character(pixels: Sequence[int]) -> bytes:
+    """Encode one 8x8 one-bit character, leftmost pixel in bit 7."""
+    if len(pixels) != 64:
+        raise ValueError(f"C64 hires character requires 64 pixels, got {len(pixels)}")
+    codes = _validate_codes(pixels, 1, "C64 hires")
+    rows = bytearray()
+    for y in range(8):
+        value = 0
+        for x in range(8):
+            value |= codes[y * 8 + x] << (7 - x)
+        rows.append(value)
+    return bytes(rows)
+
+
+def encode_multicolor_character(pixels: Sequence[int]) -> bytes:
+    """Encode one logical 4x8 two-bit multicolor character."""
+    if len(pixels) != 32:
+        raise ValueError(f"C64 multicolor character requires 32 logical pixels, got {len(pixels)}")
+    codes = _validate_codes(pixels, 3, "C64 multicolor")
+    rows = bytearray()
+    for y in range(8):
+        value = 0
+        for x in range(4):
+            value |= codes[y * 4 + x] << (6 - x * 2)
+        rows.append(value)
+    return bytes(rows)
+
+
+def export_c64_charset(
+    indexed_image: Image.Image,
+    mode: C64CharacterMode | str = C64CharacterMode.HIRES,
+    *,
+    doubled_multicolor_preview: bool = True,
+) -> bytes:
+    """Export an indexed image as a row-major VIC-II character bank.
+
+    Hires input cells are 8x8 indexed pixels with codes 0-1. Multicolor input
+    cells are either 4x8 logical pixels or 8x8 previews whose horizontal pixel
+    pairs are identical. A single output bank is limited to 256 characters.
+    """
+    resolved_mode = _coerce_mode(mode)
+    if indexed_image.mode not in ("1", "L", "P"):
+        raise ValueError("C64 charset input must be a 1-bit or indexed image")
+
+    cell_width = 8
+    if resolved_mode is C64CharacterMode.MULTICOLOR and not doubled_multicolor_preview:
+        cell_width = 4
+    if indexed_image.width == 0 or indexed_image.height == 0:
+        raise ValueError("C64 charset input cannot be empty")
+    if indexed_image.width % cell_width != 0 or indexed_image.height % 8 != 0:
+        raise ValueError(
+            f"C64 {resolved_mode.value} charset dimensions must be multiples of "
+            f"{cell_width}x8; got {indexed_image.width}x{indexed_image.height}"
+        )
+
+    columns = indexed_image.width // cell_width
+    rows = indexed_image.height // 8
+    character_count = columns * rows
+    if character_count > C64_MAX_CHARACTERS:
+        raise ValueError(
+            f"C64 charset contains {character_count} characters; maximum is {C64_MAX_CHARACTERS}"
+        )
+
+    pixels = indexed_image.load()
+
+    def read_code(x: int, y: int) -> int:
+        value = int(pixels[x, y])
+        if indexed_image.mode == "1":
+            return 1 if value else 0
+        return value
+
+    output = bytearray()
+    for character_y in range(rows):
+        for character_x in range(columns):
+            origin_x = character_x * cell_width
+            origin_y = character_y * 8
+            if resolved_mode is C64CharacterMode.HIRES:
+                values = [
+                    read_code(origin_x + x, origin_y + y)
+                    for y in range(8)
+                    for x in range(8)
+                ]
+                output.extend(encode_hires_character(values))
+                continue
+
+            logical_values: list[int] = []
+            for y in range(8):
+                for logical_x in range(4):
+                    if doubled_multicolor_preview:
+                        left = read_code(origin_x + logical_x * 2, origin_y + y)
+                        right = read_code(origin_x + logical_x * 2 + 1, origin_y + y)
+                        if left != right:
+                            raise ValueError(
+                                "C64 doubled multicolor preview requires identical horizontal pixel pairs"
+                            )
+                        logical_values.append(left)
+                    else:
+                        logical_values.append(read_code(origin_x + logical_x, origin_y + y))
+            output.extend(encode_multicolor_character(logical_values))
+
+    return bytes(output)
+
+
+def export_c64_charset_ca65(charset_data: bytes, name: str) -> str:
+    """Export one VIC-II character bank as deterministic ca65 source."""
+    if not charset_data or len(charset_data) % C64_CHARACTER_BYTES != 0:
+        raise ValueError("C64 charset data must contain one or more complete 8-byte characters")
+    character_count = len(charset_data) // C64_CHARACTER_BYTES
+    if character_count > C64_MAX_CHARACTERS:
+        raise ValueError(f"C64 charset contains {character_count} characters; maximum is 256")
+
+    safe_name = re.sub(r"[^A-Za-z0-9_]", "_", name).strip("_")
+    if not safe_name:
+        raise ValueError("Charset name must contain at least one identifier character")
+    if safe_name[0].isdigit():
+        safe_name = f"_{safe_name}"
+    symbol = f"charset_{safe_name}"
+
+    lines = [
+        "; Auto-generated by ARDK c64_export.py",
+        f"; Format: C64 VIC-II character data ({character_count} character(s), 8 bytes each)",
+        f".export {symbol}",
+        "",
+        f"{symbol}:",
+    ]
+    for offset in range(0, len(charset_data), C64_CHARACTER_BYTES):
+        row = charset_data[offset:offset + C64_CHARACTER_BYTES]
+        lines.append("    .byte " + ", ".join(f"${value:02X}" for value in row))
+    return "\n".join(lines) + "\n"
+
+
+__all__ = [
+    "C64_CHARACTER_BYTES",
+    "C64_MAX_CHARACTERS",
+    "C64CharacterMode",
+    "encode_hires_character",
+    "encode_multicolor_character",
+    "export_c64_charset",
+    "export_c64_charset_ca65",
+]

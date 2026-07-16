@@ -79,6 +79,17 @@ from .palette_converter import (
     GAMEBOY_PALETTE_GRAY,
 )
 
+# Commodore 64 VIC-II character export
+from .c64_export import (
+    C64_CHARACTER_BYTES,
+    C64_MAX_CHARACTERS,
+    C64CharacterMode,
+    encode_hires_character,
+    encode_multicolor_character,
+    export_c64_charset,
+    export_c64_charset_ca65,
+)
+
 # Genesis export with tile mirroring (Phase 2.0.3) and VDP-ready export (Phase 2.1.2)
 from .genesis_export import (
     TileMatch,

@@ -50,6 +50,10 @@ python -m tools.pipeline.cli sprite.png -o ../epoch/res/sprites/ --platform gene
 python tools/convert_palette.py --source nes --target c64 --values "0x0F,0x16,0x27,0x30" \
   --output-format ca65 --name room --output room_palette.s --no-dry-run
 
+# Export deterministic C64 hires/multicolor character data
+python tools/convert_c64_charset.py --input characters.json --output-format ca65 \
+  --output characters.s --no-dry-run
+
 # Build a game for a platform
 python tools/ardk_build.py --platform genesis
 ```
@@ -65,6 +69,11 @@ files or spend on API calls.
 The C64 palette backend targets the 16 VIC-II indices using VICE 3.10's shipped
 Colodore PAL RGB values by default. Pass `--vice-palette path/to/palette.vpl` to
 match another VICE palette while preserving the same hardware indices.
+
+The C64 charset exporter accepts indexed images or JSON character grids. Hires
+cells use 8×8 pixels with codes 0-1; multicolor cells use logical 4×8 pixels or
+doubled 8×8 previews with codes 0-3. A VIC-II character bank is capped at 256
+characters / 2 KiB.
 
 ## License
 
