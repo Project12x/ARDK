@@ -15,6 +15,7 @@ from pipeline.c64_export import (
     export_c64_charset,
     export_c64_charset_ca65,
 )
+from pipeline.c64_screen import optimize_c64_multicolor_screen
 from pipeline.palette_converter import (
     C64_PALETTE_COLODORE,
     PaletteConverter,
@@ -162,6 +163,67 @@ def test_c64_charset_ca65_export_is_deterministic():
         "charset_bootstrap_wall:\n"
         "    .byte $FF, $81, $BD, $A5, $A5, $BD, $81, $FF\n"
     )
+
+
+def test_c64_screen_optimizer_respects_global_and_per_cell_constraints():
+    image = Image.new("RGB", (16, 8), C64_PALETTE_COLODORE[0])
+    pixels = image.load()
+    for y in range(8):
+        for x in range(8):
+            pixels[x, y] = C64_PALETTE_COLODORE[2]
+            pixels[x + 8, y] = C64_PALETTE_COLODORE[7]
+
+    result = optimize_c64_multicolor_screen(
+        image,
+        background_candidates=(0,),
+        shared_candidates=(1, 2, 7),
+        local_candidates=(0, 2, 7),
+    )
+
+    assert result.width_cells == 2
+    assert result.height_cells == 1
+    assert result.background == 0
+    assert len(result.shared_colors) == 2
+    assert len(set(result.global_colors)) == 3
+    assert all(0x08 <= value <= 0x0F for value in result.color_ram)
+    assert len(result.screen) == 2
+    assert result.character_count <= 2
+    assert result.render_preview().size == (16, 8)
+
+
+def test_c64_screen_optimizer_is_deterministic_and_deduplicates_characters():
+    image = Image.new("RGB", (16, 8), C64_PALETTE_COLODORE[5])
+    kwargs = {
+        "background_candidates": (0, 5),
+        "shared_candidates": (0, 1, 5),
+        "local_candidates": (0, 5),
+    }
+    first = optimize_c64_multicolor_screen(image, **kwargs)
+    second = optimize_c64_multicolor_screen(image, **kwargs)
+
+    assert first == second
+    assert first.screen == bytes((0, 0))
+    assert first.character_count == 1
+
+
+def test_c64_screen_optimizer_rejects_invalid_geometry_and_character_overflow():
+    with pytest.raises(ValueError, match="multiples of 8x8"):
+        optimize_c64_multicolor_screen(Image.new("RGB", (7, 8)))
+
+    image = Image.new("RGB", (16, 8), C64_PALETTE_COLODORE[0])
+    pixels = image.load()
+    pixels[0, 0] = C64_PALETTE_COLODORE[1]
+    pixels[1, 0] = C64_PALETTE_COLODORE[1]
+    pixels[8, 0] = C64_PALETTE_COLODORE[2]
+    pixels[9, 0] = C64_PALETTE_COLODORE[2]
+    with pytest.raises(ValueError, match="more than 1 unique characters"):
+        optimize_c64_multicolor_screen(
+            image,
+            background_candidates=(0,),
+            shared_candidates=(1, 2),
+            local_candidates=(0,),
+            max_characters=1,
+        )
 
 
 def test_c64_is_accepted_across_pipeline_registries():

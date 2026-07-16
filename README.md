@@ -54,6 +54,10 @@ python tools/convert_palette.py --source nes --target c64 --values "0x0F,0x16,0x
 python tools/convert_c64_charset.py --input characters.json --output-format ca65 \
   --output characters.s --no-dry-run
 
+# Jointly optimize a legal VIC-II multicolor character screen
+python tools/convert_c64_screen.py --input room.png --output-dir generated/room \
+  --no-dry-run
+
 # Convert pinned NES 2bpp frames to three exact C64 hires sprite layers
 python tools/convert_nes_c64_sprites.py --input synthetic_input.chr \
   --manifest synthetic_layout.json --manifest-sha256 <64-hex-sha256> \
@@ -79,6 +83,12 @@ The C64 charset exporter accepts indexed images or JSON character grids. Hires
 cells use 8×8 pixels with codes 0-1; multicolor cells use logical 4×8 pixels or
 doubled 8×8 previews with codes 0-3. A VIC-II character bank is capped at 256
 characters / 2 KiB.
+
+The [multicolor screen optimizer](docs/C64_MULTICOLOR_SCREENS.md) selects the
+three screen-wide VIC-II colors together with each cell's legal color-RAM
+color, measures the horizontal pair collapse using CIE Lab distance, then packs
+and deduplicates the resulting character bank. It emits screen RAM, color RAM,
+metadata, and a rendered preview with dry-run behavior by default.
 
 The [exact layered-sprite converter](docs/C64_LAYERED_SPRITES.md) decodes
 hash-pinned NES 2bpp tiles with explicit plane/bit order, assembles declarative
