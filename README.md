@@ -58,6 +58,10 @@ python tools/convert_c64_charset.py --input characters.json --output-format ca65
 python tools/convert_c64_screen.py --input room.png --output-dir generated/room \
   --no-dry-run
 
+# Arrange a neutral chip score for a 50 Hz SID player and emit MIDI/target data
+python tools/convert_c64_music.py --input title.json --frame-rate 50 \
+  --output-dir generated/title-pal --no-dry-run
+
 # Convert pinned NES 2bpp frames to three exact C64 hires sprite layers
 python tools/convert_nes_c64_sprites.py --input synthetic_input.chr \
   --manifest synthetic_layout.json --manifest-sha256 <64-hex-sha256> \
@@ -96,6 +100,11 @@ hash-pinned NES 2bpp tiles with explicit plane/bit order, assembles declarative
 per frame. Exact indexed reconstruction, palette mapping, allocation, pointer,
 padding, and reproducibility checks are mandatory; lossy operations and
 multicolor output are rejected.
+
+The [SID music pipeline](docs/C64_SID_MUSIC.md) preserves a richer neutral
+event score while emitting assigned MIDI and a compact frame-timed SID command
+stream. It deterministically reduces the common two-pulse/triangle/noise source
+shape to three SID voices and emits separate PAL or NTSC timing bundles.
 
 ## License
 
