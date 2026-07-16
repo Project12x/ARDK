@@ -3,6 +3,7 @@
 
 # Core image processing
 Pillow>=10.0.0
+PyYAML>=6.0
 
 # AI APIs (NEW google-genai package, not google-generativeai)
 google-genai>=0.1.0

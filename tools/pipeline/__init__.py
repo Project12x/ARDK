@@ -83,11 +83,35 @@ from .palette_converter import (
 from .c64_export import (
     C64_CHARACTER_BYTES,
     C64_MAX_CHARACTERS,
+    C64_SPRITE_WIDTH,
+    C64_SPRITE_HEIGHT,
+    C64_SPRITE_DATA_BYTES,
+    C64_SPRITE_BLOCK_BYTES,
     C64CharacterMode,
     encode_hires_character,
     encode_multicolor_character,
+    encode_hires_sprite,
+    decode_hires_sprite,
     export_c64_charset,
     export_c64_charset_ca65,
+)
+
+# Exact NES 2bpp to layered C64 hires sprite conversion
+from .c64_layered_sprite import (
+    MANIFEST_SCHEMA as C64_LAYERED_SPRITE_MANIFEST_SCHEMA,
+    LayeredSpriteError,
+    LayeredFrame,
+    LayeredSpriteBundle,
+    decode_nes_2bpp_tile,
+    decode_nes_2bpp_tiles,
+    assemble_16x16_frame,
+    split_indexed_frame,
+    reconstruct_indexed_frame,
+    c64_sprite_pointer,
+    load_pinned_manifest,
+    convert_nes_to_c64_layered,
+    convert_pinned_files,
+    write_bundle,
 )
 
 # Genesis export with tile mirroring (Phase 2.0.3) and VDP-ready export (Phase 2.1.2)
@@ -322,6 +346,35 @@ __all__ = [
     'NES_PALETTE',
     'GAMEBOY_PALETTE_GREEN',
     'GAMEBOY_PALETTE_GRAY',
+    # Commodore 64 character and hires sprite export
+    'C64_CHARACTER_BYTES',
+    'C64_MAX_CHARACTERS',
+    'C64_SPRITE_WIDTH',
+    'C64_SPRITE_HEIGHT',
+    'C64_SPRITE_DATA_BYTES',
+    'C64_SPRITE_BLOCK_BYTES',
+    'C64CharacterMode',
+    'encode_hires_character',
+    'encode_multicolor_character',
+    'encode_hires_sprite',
+    'decode_hires_sprite',
+    'export_c64_charset',
+    'export_c64_charset_ca65',
+    # Exact NES 2bpp to layered C64 hires sprite conversion
+    'C64_LAYERED_SPRITE_MANIFEST_SCHEMA',
+    'LayeredSpriteError',
+    'LayeredFrame',
+    'LayeredSpriteBundle',
+    'decode_nes_2bpp_tile',
+    'decode_nes_2bpp_tiles',
+    'assemble_16x16_frame',
+    'split_indexed_frame',
+    'reconstruct_indexed_frame',
+    'c64_sprite_pointer',
+    'load_pinned_manifest',
+    'convert_nes_to_c64_layered',
+    'convert_pinned_files',
+    'write_bundle',
     # Genesis export with tile mirroring (Phase 2.0.3)
     'TileMatch',
     'TileOptimizationStats',
@@ -468,4 +521,4 @@ __all__ = [
     'is_aseprite_available',
 ]
 
-__version__ = '3.4.0'
+__version__ = '3.5.0'

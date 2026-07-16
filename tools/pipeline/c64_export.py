@@ -17,6 +17,10 @@ from PIL import Image
 
 C64_CHARACTER_BYTES = 8
 C64_MAX_CHARACTERS = 256
+C64_SPRITE_WIDTH = 24
+C64_SPRITE_HEIGHT = 21
+C64_SPRITE_DATA_BYTES = 63
+C64_SPRITE_BLOCK_BYTES = 64
 
 
 class C64CharacterMode(Enum):
@@ -69,6 +73,49 @@ def encode_multicolor_character(pixels: Sequence[int]) -> bytes:
             value |= codes[y * 4 + x] << (6 - x * 2)
         rows.append(value)
     return bytes(rows)
+
+
+def encode_hires_sprite(pixels: Sequence[int]) -> bytes:
+    """Encode one 24x21 one-bit hires sprite, plus its zero padding byte.
+
+    VIC-II hires sprites store three bytes per row. As with hires character
+    cells, the leftmost pixel in each byte occupies bit 7. The 64th byte is
+    not displayed and is kept zero so the result is a complete pointer block.
+    """
+    expected_pixels = C64_SPRITE_WIDTH * C64_SPRITE_HEIGHT
+    if len(pixels) != expected_pixels:
+        raise ValueError(
+            f"C64 hires sprite requires {expected_pixels} pixels, got {len(pixels)}"
+        )
+    codes = _validate_codes(pixels, 1, "C64 hires sprite")
+    output = bytearray()
+    for y in range(C64_SPRITE_HEIGHT):
+        row_offset = y * C64_SPRITE_WIDTH
+        for byte_x in range(C64_SPRITE_WIDTH // 8):
+            value = 0
+            for bit_x in range(8):
+                pixel = codes[row_offset + byte_x * 8 + bit_x]
+                value |= pixel << (7 - bit_x)
+            output.append(value)
+    output.append(0)
+    return bytes(output)
+
+
+def decode_hires_sprite(sprite_data: bytes | bytearray | Sequence[int]) -> tuple[int, ...]:
+    """Decode and validate one 64-byte VIC-II hires sprite pointer block."""
+    data = bytes(sprite_data)
+    if len(data) != C64_SPRITE_BLOCK_BYTES:
+        raise ValueError(
+            f"C64 hires sprite block must contain {C64_SPRITE_BLOCK_BYTES} bytes, "
+            f"got {len(data)}"
+        )
+    if data[C64_SPRITE_DATA_BYTES] != 0:
+        raise ValueError("C64 hires sprite padding byte must be zero")
+
+    pixels: list[int] = []
+    for value in data[:C64_SPRITE_DATA_BYTES]:
+        pixels.extend((value >> (7 - bit_x)) & 1 for bit_x in range(8))
+    return tuple(pixels)
 
 
 def export_c64_charset(
@@ -177,9 +224,15 @@ def export_c64_charset_ca65(charset_data: bytes, name: str) -> str:
 __all__ = [
     "C64_CHARACTER_BYTES",
     "C64_MAX_CHARACTERS",
+    "C64_SPRITE_WIDTH",
+    "C64_SPRITE_HEIGHT",
+    "C64_SPRITE_DATA_BYTES",
+    "C64_SPRITE_BLOCK_BYTES",
     "C64CharacterMode",
     "encode_hires_character",
     "encode_multicolor_character",
+    "encode_hires_sprite",
+    "decode_hires_sprite",
     "export_c64_charset",
     "export_c64_charset_ca65",
 ]
