@@ -131,6 +131,38 @@ def sha256_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+def normalize_nes_ppu_tile_ids(
+    ppu_tile_ids: Sequence[int],
+    *,
+    pattern_base: int,
+    pattern_byte_length: int,
+) -> tuple[int, ...]:
+    """Translate NES PPU tile IDs to raw indexes in one transferred pattern block.
+
+    Descriptor tables name PPU tile IDs, while an extracted pattern block is a
+    zero-based byte stream.  Keeping this conversion here prevents callers from
+    silently treating one address space as the other.
+    """
+    if isinstance(pattern_base, bool) or not isinstance(pattern_base, int) or not 0 <= pattern_base <= 0xFF:
+        raise LayeredSpriteError("pattern_base must be an 8-bit PPU tile ID")
+    if isinstance(pattern_byte_length, bool) or not isinstance(pattern_byte_length, int) or pattern_byte_length <= 0:
+        raise LayeredSpriteError("pattern_byte_length must be a positive integer")
+    if pattern_byte_length % NES_TILE_BYTES:
+        raise LayeredSpriteError("pattern_byte_length must be a multiple of 16")
+    tile_count = pattern_byte_length // NES_TILE_BYTES
+    if pattern_base + tile_count > 0x100:
+        raise LayeredSpriteError("pattern block exceeds the NES PPU tile range")
+    normalized: list[int] = []
+    for index, tile_id in enumerate(ppu_tile_ids):
+        if isinstance(tile_id, bool) or not isinstance(tile_id, int) or not 0 <= tile_id <= 0xFF:
+            raise LayeredSpriteError(f"ppu_tile_ids[{index}] must be an 8-bit PPU tile ID")
+        raw_index = tile_id - pattern_base
+        if not 0 <= raw_index < tile_count:
+            raise LayeredSpriteError(f"ppu_tile_ids[{index}] is outside the transferred pattern block")
+        normalized.append(raw_index)
+    return tuple(normalized)
+
+
 def _canonical_json_bytes(value: Any) -> bytes:
     return (json.dumps(value, sort_keys=True, separators=(",", ":")) + "\n").encode("utf-8")
 

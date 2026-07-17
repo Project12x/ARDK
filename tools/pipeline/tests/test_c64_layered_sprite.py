@@ -27,11 +27,25 @@ from pipeline.c64_layered_sprite import (
     convert_pinned_files,
     decode_nes_2bpp_tile,
     decode_nes_2bpp_tiles,
+    normalize_nes_ppu_tile_ids,
     reconstruct_indexed_frame,
     sha256_bytes,
     split_indexed_frame,
     write_bundle,
 )
+
+
+def test_nes_ppu_tile_ids_normalize_against_transferred_pattern_base():
+    assert normalize_nes_ppu_tile_ids([0x9E, 0xA0, 0xB4], pattern_base=0x8E, pattern_byte_length=1824) == (16, 18, 38)
+
+
+@pytest.mark.parametrize(
+    ("tile_ids", "base", "length", "message"),
+    [([0x8D], 0x8E, 16, "outside"), ([0x8E], 0x8E, 17, "multiple"), ([0x100], 0x8E, 16, "8-bit")],
+)
+def test_nes_ppu_tile_normalization_rejects_invalid_address_spaces(tile_ids, base, length, message):
+    with pytest.raises(LayeredSpriteError, match=message):
+        normalize_nes_ppu_tile_ids(tile_ids, pattern_base=base, pattern_byte_length=length)
 
 
 def _encode_nes_tile(pixels: list[int]) -> bytes:
