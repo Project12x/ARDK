@@ -26,7 +26,8 @@ from .palette_converter import PaletteConverter, PaletteFormat
 
 
 MANIFEST_SCHEMA = "ardk.nes2bpp-c64-layered-hires.v2"
-GENERATOR_VERSION = "1.1.0"
+MANIFEST_SCHEMA_V3 = "ardk.nes2bpp-c64-layered-hires.v3"
+GENERATOR_VERSION = "1.2.0"
 NES_TILE_BYTES = 16
 NES_TILE_WIDTH = 8
 NES_TILE_HEIGHT = 8
@@ -338,14 +339,62 @@ def assemble_16x16_frame(
     return tuple(frame)
 
 
+def assemble_nes_frame(
+    decoded_tiles: Sequence[Sequence[int]],
+    tile_indices: Sequence[int],
+    *,
+    frame_height: int,
+    flip_horizontal: bool = False,
+    max_tile_index: int = DEFAULT_MAX_TILE_INDEX,
+) -> tuple[int, ...]:
+    """Assemble an exact 16x8 or 16x16 NES frame without resampling it."""
+    if frame_height not in (8, FRAME_HEIGHT):
+        raise LayeredSpriteError("frame_height must be 8 or 16")
+    expected_tiles = (frame_height // NES_TILE_HEIGHT) * 2
+    if len(tile_indices) != expected_tiles:
+        raise LayeredSpriteError(f"A 16x{frame_height} frame requires exactly {expected_tiles} tile indices")
+    if frame_height == FRAME_HEIGHT:
+        return assemble_16x16_frame(
+            decoded_tiles, tile_indices, flip_horizontal=flip_horizontal, max_tile_index=max_tile_index
+        )
+    if not isinstance(flip_horizontal, bool):
+        raise LayeredSpriteError("flip_horizontal must be true or false")
+    frame = [0] * (FRAME_WIDTH * frame_height)
+    for quadrant, tile_index in enumerate(tile_indices):
+        if isinstance(tile_index, bool) or not isinstance(tile_index, int):
+            raise LayeredSpriteError("Frame tile indices must be integers")
+        if tile_index > max_tile_index:
+            raise LayeredSpriteError("Frame tile index exceeds the configured index limit")
+        if tile_index < 0 or tile_index >= len(decoded_tiles):
+            raise LayeredSpriteError("Frame tile index is outside the decoded tile range")
+        tile = decoded_tiles[tile_index]
+        if len(tile) != NES_TILE_WIDTH * NES_TILE_HEIGHT:
+            raise LayeredSpriteError("Decoded tile is not 8x8")
+        origin_x = quadrant * NES_TILE_WIDTH
+        for y in range(NES_TILE_HEIGHT):
+            for x in range(NES_TILE_WIDTH):
+                frame[y * FRAME_WIDTH + origin_x + x] = int(tile[y * NES_TILE_WIDTH + x])
+    if flip_horizontal:
+        frame = [
+            frame[y * FRAME_WIDTH + (FRAME_WIDTH - 1 - x)]
+            for y in range(frame_height)
+            for x in range(FRAME_WIDTH)
+        ]
+    return tuple(frame)
+
+
 def split_indexed_frame(
     indexed_pixels: Sequence[int],
     transparent_index: int,
     opaque_indices: Sequence[int],
+    *,
+    frame_height: int = FRAME_HEIGHT,
 ) -> tuple[tuple[int, ...], tuple[int, ...], tuple[int, ...]]:
-    """Split an exact 16x16 indexed frame into three top-left-padded masks."""
-    if len(indexed_pixels) != FRAME_WIDTH * FRAME_HEIGHT:
-        raise LayeredSpriteError("Indexed frame must contain exactly 16x16 pixels")
+    """Split an exact 16x8 or 16x16 indexed frame into top-left-padded masks."""
+    if frame_height not in (8, FRAME_HEIGHT):
+        raise LayeredSpriteError("frame_height must be 8 or 16")
+    if len(indexed_pixels) != FRAME_WIDTH * frame_height:
+        raise LayeredSpriteError(f"Indexed frame must contain exactly 16x{frame_height} pixels")
     if len(opaque_indices) != OPAQUE_LAYER_COUNT or len(set(opaque_indices)) != OPAQUE_LAYER_COUNT:
         raise LayeredSpriteError("Exactly three distinct opaque indices are required")
     if transparent_index in opaque_indices:
@@ -361,7 +410,7 @@ def split_indexed_frame(
 
     masks = [[0] * (C64_SPRITE_WIDTH * C64_SPRITE_HEIGHT) for _ in opaque_indices]
     layer_for_index = {source_index: layer for layer, source_index in enumerate(opaque_indices)}
-    for y in range(FRAME_HEIGHT):
+    for y in range(frame_height):
         for x in range(FRAME_WIDTH):
             source_index = int(indexed_pixels[y * FRAME_WIDTH + x])
             if source_index != transparent_index:
@@ -373,8 +422,12 @@ def reconstruct_indexed_frame(
     blocks: Sequence[bytes],
     transparent_index: int,
     opaque_indices: Sequence[int],
+    *,
+    frame_height: int = FRAME_HEIGHT,
 ) -> tuple[int, ...]:
-    """Reconstruct a 16x16 indexed frame and reject overlap or nonzero target padding."""
+    """Reconstruct a 16x8 or 16x16 indexed frame and reject nonzero target padding."""
+    if frame_height not in (8, FRAME_HEIGHT):
+        raise LayeredSpriteError("frame_height must be 8 or 16")
     if len(blocks) != OPAQUE_LAYER_COUNT or len(opaque_indices) != OPAQUE_LAYER_COUNT:
         raise LayeredSpriteError("Reconstruction requires exactly three layer blocks and indices")
     decoded = [decode_hires_sprite(block) for block in blocks]
@@ -385,7 +438,7 @@ def reconstruct_indexed_frame(
             occupied_layers = [layer for layer, pixels in enumerate(decoded) if pixels[offset]]
             if len(occupied_layers) > 1:
                 raise LayeredSpriteError("Layer planes overlap in the target sprite")
-            if x >= FRAME_WIDTH or y >= FRAME_HEIGHT:
+            if x >= FRAME_WIDTH or y >= frame_height:
                 if occupied_layers:
                     raise LayeredSpriteError("Target padding must be transparent")
                 continue
@@ -531,7 +584,9 @@ def load_pinned_manifest(
     return _parse_manifest_bytes(data, path.suffix, limits=limits), manifest_hash
 
 
-def _validate_conversion_policy(conversion: Mapping[str, Any]) -> tuple[int, tuple[int, int, int]]:
+def _validate_conversion_policy(
+    conversion: Mapping[str, Any], *, manifest_schema: str
+) -> tuple[int, tuple[int, int, int], int]:
     expected_keys = {
         "tile_width", "tile_height", "frame_width", "frame_height",
         "transparent_index", "opaque_indices", "bit_order", "plane_order",
@@ -542,7 +597,6 @@ def _validate_conversion_policy(conversion: Mapping[str, Any]) -> tuple[int, tup
         "tile_width": NES_TILE_WIDTH,
         "tile_height": NES_TILE_HEIGHT,
         "frame_width": FRAME_WIDTH,
-        "frame_height": FRAME_HEIGHT,
         "bit_order": "msb-left",
         "plane_order": "low-then-high",
         "resize": False,
@@ -557,6 +611,10 @@ def _validate_conversion_policy(conversion: Mapping[str, Any]) -> tuple[int, tup
             conversion[field], bool
         ):
             raise LayeredSpriteError(f"conversion.{field} must be {required!r}")
+    frame_height = conversion["frame_height"]
+    permitted_heights = (FRAME_HEIGHT,) if manifest_schema == MANIFEST_SCHEMA else (8, FRAME_HEIGHT)
+    if frame_height not in permitted_heights:
+        raise LayeredSpriteError(f"conversion.frame_height must be one of {permitted_heights!r}")
 
     transparent_index = _integer(conversion["transparent_index"], "conversion.transparent_index")
     opaque = _integer_list(
@@ -568,7 +626,7 @@ def _validate_conversion_policy(conversion: Mapping[str, Any]) -> tuple[int, tup
         raise LayeredSpriteError(
             "NES 2bpp conversion must declare one transparent and three opaque indices covering 0-3"
         )
-    return transparent_index, tuple(opaque)
+    return transparent_index, tuple(opaque), frame_height
 
 
 def _validate_palette(
@@ -795,8 +853,11 @@ def convert_nes_to_c64_layered(
         },
         "manifest",
     )
-    if manifest["schema"] != MANIFEST_SCHEMA:
-        raise LayeredSpriteError(f"manifest.schema must be {MANIFEST_SCHEMA!r}")
+    manifest_schema = manifest["schema"]
+    if manifest_schema not in (MANIFEST_SCHEMA, MANIFEST_SCHEMA_V3):
+        raise LayeredSpriteError(
+            f"manifest.schema must be {MANIFEST_SCHEMA!r} or {MANIFEST_SCHEMA_V3!r}"
+        )
     asset_name = _identifier(manifest["asset"], "manifest.asset")
     normalized_manifest_hash = _normalize_sha256(manifest_sha256, "manifest SHA-256")
 
@@ -816,7 +877,9 @@ def convert_nes_to_c64_layered(
         raise LayeredSpriteError("requirements.exact_frame_count exceeds the configured frame limit")
 
     conversion = _mapping(manifest["conversion"], "conversion")
-    transparent_index, opaque_indices = _validate_conversion_policy(conversion)
+    transparent_index, opaque_indices, frame_height = _validate_conversion_policy(
+        conversion, manifest_schema=manifest_schema
+    )
     palette_variants = _validate_palette(
         _mapping(manifest["palette"], "palette"), opaque_indices, limits
     )
@@ -842,7 +905,9 @@ def convert_nes_to_c64_layered(
         if normalized_name in seen_names:
             raise LayeredSpriteError("Frame names collide case-insensitively")
         seen_names.add(normalized_name)
-        tile_indices = _integer_list(frame["tiles"], 4, f"frames[{frame_index}].tiles")
+        tile_indices = _integer_list(
+            frame["tiles"], (frame_height // NES_TILE_HEIGHT) * 2, f"frames[{frame_index}].tiles"
+        )
         if any(tile_index > limits.max_tile_index for tile_index in tile_indices):
             raise LayeredSpriteError("Frame tile index exceeds the configured index limit")
         flip_horizontal = frame["flip_horizontal"]
@@ -872,9 +937,10 @@ def convert_nes_to_c64_layered(
     for frame_index, (name, tile_indices, flip_horizontal, reference_hash) in enumerate(
         validated_frame_definitions
     ):
-        indexed = assemble_16x16_frame(
+        indexed = assemble_nes_frame(
             decoded_tiles,
             tile_indices,
+            frame_height=frame_height,
             flip_horizontal=flip_horizontal,
             max_tile_index=limits.max_tile_index,
         )
@@ -882,9 +948,13 @@ def convert_nes_to_c64_layered(
             bytes(indexed), reference_hash, f"frames[{frame_index}].indexed_sha256"
         )
         verified_reference_hashes.append(assembled_hash)
-        masks = split_indexed_frame(indexed, transparent_index, opaque_indices)
+        masks = split_indexed_frame(
+            indexed, transparent_index, opaque_indices, frame_height=frame_height
+        )
         blocks = tuple(encode_hires_sprite(mask) for mask in masks)
-        reconstructed = reconstruct_indexed_frame(blocks, transparent_index, opaque_indices)
+        reconstructed = reconstruct_indexed_frame(
+            blocks, transparent_index, opaque_indices, frame_height=frame_height
+        )
         reconstruction_hash = _verify_sha256(
             bytes(reconstructed), reference_hash,
             f"frames[{frame_index}] reconstructed indexed SHA-256",
@@ -907,7 +977,7 @@ def convert_nes_to_c64_layered(
     ca65_bytes = ca65_include.encode("utf-8")
     provenance = {
         "generator": f"ardk-c64-layered-sprite/{GENERATOR_VERSION}",
-        "manifest_schema": MANIFEST_SCHEMA,
+        "manifest_schema": manifest_schema,
         "manifest_sha256": normalized_manifest_hash,
         "source_format": "nes-2bpp",
         "source_sha256": source_hash,
@@ -940,7 +1010,7 @@ def convert_nes_to_c64_layered(
         },
         "indexed_format": {
             "frame_width": FRAME_WIDTH,
-            "frame_height": FRAME_HEIGHT,
+            "frame_height": frame_height,
             "transparent_index": transparent_index,
             "opaque_indices": list(opaque_indices),
         },
@@ -971,7 +1041,7 @@ def convert_nes_to_c64_layered(
                 "reference_indexed_sha256": verified_reference_hashes[frame_index],
                 "assembled_indexed_sha256": sha256_bytes(bytes(frame.indexed_pixels)),
                 "reconstructed_indexed_sha256": sha256_bytes(bytes(reconstruct_indexed_frame(
-                    frame.blocks, transparent_index, opaque_indices
+                    frame.blocks, transparent_index, opaque_indices, frame_height=frame_height
                 ))),
                 "independent_reference_verified": True,
                 "layers": [
@@ -1052,6 +1122,7 @@ def write_bundle(bundle: LayeredSpriteBundle, output_directory: Path) -> dict[st
 
 __all__ = [
     "MANIFEST_SCHEMA",
+    "MANIFEST_SCHEMA_V3",
     "GENERATOR_VERSION",
     "NES_TILE_BYTES",
     "NES_TILE_WIDTH",
@@ -1080,6 +1151,7 @@ __all__ = [
     "decode_nes_2bpp_tile",
     "decode_nes_2bpp_tiles",
     "assemble_16x16_frame",
+    "assemble_nes_frame",
     "split_indexed_frame",
     "reconstruct_indexed_frame",
     "c64_sprite_pointer",

@@ -17,9 +17,11 @@ sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 from pipeline.c64_export import decode_hires_sprite, encode_hires_sprite
 from pipeline.c64_layered_sprite import (
     MANIFEST_SCHEMA,
+    MANIFEST_SCHEMA_V3,
     LayeredSpriteError,
     LayeredSpriteLimits,
     assemble_16x16_frame,
+    assemble_nes_frame,
     c64_sprite_pointer,
     convert_nes_to_c64_layered,
     convert_pinned_files,
@@ -174,6 +176,35 @@ def test_four_tile_assembly_is_row_major_and_horizontal_flip_is_whole_frame():
     assert normal[-16:] == (2,) * 8 + (3,) * 8
     assert flipped[:16] == (1,) * 8 + (0,) * 8
     assert flipped[-16:] == (3,) * 8 + (2,) * 8
+
+
+def test_two_tile_16x8_frame_preserves_geometry_and_requires_transparent_c64_padding():
+    decoded = tuple(tuple([value] * 64) for value in range(4))
+    normal = assemble_nes_frame(decoded, [1, 2], frame_height=8)
+    flipped = assemble_nes_frame(decoded, [1, 2], frame_height=8, flip_horizontal=True)
+    assert normal == (1,) * 8 + (2,) * 8 + (1,) * 8 + (2,) * 8 + (1,) * 8 + (2,) * 8 + (1,) * 8 + (2,) * 8 + (1,) * 8 + (2,) * 8 + (1,) * 8 + (2,) * 8 + (1,) * 8 + (2,) * 8 + (1,) * 8 + (2,) * 8
+    assert flipped[:16] == (2,) * 8 + (1,) * 8
+    uses_all_colours = tuple((x % 3) + 1 for _ in range(8) for x in range(16))
+    masks = split_indexed_frame(uses_all_colours, 0, [1, 2, 3], frame_height=8)
+    blocks = tuple(encode_hires_sprite(mask) for mask in masks)
+    assert reconstruct_indexed_frame(blocks, 0, [1, 2, 3], frame_height=8) == uses_all_colours
+    assert all(not pixel for mask in masks for pixel in mask[8 * 24:])
+
+
+def test_v3_manifest_allows_16x8_frames_while_v2_remains_fixed_to_16x16():
+    source_data = _synthetic_source()
+    manifest = _manifest(source_data, frame_count=1)
+    manifest["schema"] = MANIFEST_SCHEMA_V3
+    manifest["conversion"]["frame_height"] = 8
+    manifest["frames"][0]["tiles"] = [0, 1]
+    indexed = assemble_nes_frame(decode_nes_2bpp_tiles(source_data), [0, 1], frame_height=8)
+    manifest["frames"][0]["indexed_sha256"] = sha256_bytes(bytes(indexed))
+    manifest["target"]["allocation_end"] = "$58BF"
+    bundle = convert_nes_to_c64_layered(source_data, manifest, manifest_sha256="00" * 32)
+    assert json.loads(bundle.metadata_json)["indexed_format"]["frame_height"] == 8
+    manifest["schema"] = MANIFEST_SCHEMA
+    with pytest.raises(LayeredSpriteError, match="frame_height"):
+        convert_nes_to_c64_layered(source_data, manifest, manifest_sha256="00" * 32)
 
 
 def test_hires_sprite_encoder_packs_leftmost_bit_and_zero_padding_byte():
