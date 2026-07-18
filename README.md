@@ -62,7 +62,8 @@ python tools/convert_c64_screen.py --input room.png --output-dir generated/room 
 python tools/convert_c64_role_screen.py --input room.png --role-map roles.png \
   --role-target 0=0 --role-target 1=5 --role-target 2=8,1,1,1 \
   --background-candidates 0 --shared-candidates 5,8 \
-  --local-candidates 1,6 --output-dir generated/room-role --no-dry-run
+  --local-candidates 1,6 --local-role-priority 3=6 \
+  --output-dir generated/room-role --no-dry-run
 
 # Arrange a neutral chip score for a 50 Hz SID player and emit MIDI/target data
 python tools/convert_c64_music.py --input title.json --frame-rate 50 \

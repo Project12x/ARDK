@@ -4,8 +4,9 @@
 
 - Added an opt-in C64 role-aware screen bakeoff with full-resolution indexed
   role maps, solid or pair-aligned ordered target patterns, explicit split-pair
-  admission, neutral/per-role fidelity metrics, deterministic hashes, and a
-  dry-run-by-default CLI. The proven RGB optimizer remains unchanged.
+  admission, optional role-prioritized per-cell local colors, neutral/per-role
+  fidelity metrics, deterministic hashes, and a dry-run-by-default CLI. The
+  proven RGB optimizer remains unchanged.
 - Corrected custom VICE-palette screen previews to render through the same
   palette used during optimization.
 - Generalized the exact layered-hires split/reconstruction helpers to accept

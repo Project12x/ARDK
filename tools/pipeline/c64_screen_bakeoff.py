@@ -21,7 +21,7 @@ from typing import Iterable, Mapping, Sequence
 
 from PIL import Image
 
-from .c64_export import C64_MAX_CHARACTERS
+from .c64_export import C64_MAX_CHARACTERS, encode_multicolor_character
 from .c64_screen import C64MulticolorScreen, optimize_c64_multicolor_screen
 from .palette_converter import C64_PALETTE, color_distance_lab, rgb_to_lab
 
@@ -110,6 +110,7 @@ class C64RoleScreenCandidate:
     mapped_fidelity: C64ScreenFidelity
     roles: tuple[C64RoleFidelity, ...]
     split_role_pairs: int
+    forced_local_cells: tuple[tuple[int, int], ...]
 
     def render_mapped_target(self) -> Image.Image:
         """Reconstruct the deterministic target image used for optimization."""
@@ -266,6 +267,112 @@ def _measure_roles(
     )
 
 
+def _force_role_local_colors(
+    mapped: Image.Image,
+    role_map: Image.Image,
+    result: C64MulticolorScreen,
+    priorities: Sequence[tuple[int, int]],
+    *,
+    palette: Sequence[RGB],
+    max_characters: int,
+) -> tuple[C64MulticolorScreen, tuple[tuple[int, int], ...]]:
+    """Repack cells so a present high-priority role owns the local color."""
+    if not priorities:
+        return result, ()
+    seen_roles: set[int] = set()
+    for role, color in priorities:
+        if role < 0 or role > 255:
+            raise ValueError("local-priority role identifiers must be in the range 0-255")
+        if role in seen_roles:
+            raise ValueError(f"duplicate local-priority role: {role}")
+        if color < 0 or color > 7:
+            raise ValueError("forced local C64 colors must be in the range 0-7")
+        seen_roles.add(role)
+
+    target_palette = _validate_palette(palette)
+    mapped_pixels = mapped.load()
+    roles = _role_pixels(role_map)
+    width_cells = result.width_cells
+    height_cells = result.height_cells
+    charset = bytearray()
+    screen = bytearray()
+    color_ram = bytearray()
+    character_indices: dict[bytes, int] = {}
+    forced_counts: Counter[int] = Counter()
+    distance_cache: dict[tuple[RGB, int], float] = {}
+    final_error = 0.0
+
+    def distance(source_color: RGB, target_index: int) -> float:
+        key = (source_color, target_index)
+        value = distance_cache.get(key)
+        if value is None:
+            value = color_distance_lab(source_color, target_palette[target_index])
+            distance_cache[key] = value
+        return value
+
+    for cell_y in range(height_cells):
+        for cell_x in range(width_cells):
+            offset = cell_y * width_cells + cell_x
+            observed = {
+                roles[(cell_y * 8 + y) * role_map.width + cell_x * 8 + x]
+                for y in range(8)
+                for x in range(8)
+            }
+            local = result.color_ram[offset] & 0x07
+            for role, forced_color in priorities:
+                if role in observed:
+                    local = forced_color
+                    forced_counts[role] += 1
+                    break
+
+            choices = (*result.global_colors, local)
+            codes: list[int] = []
+            for y in range(8):
+                source_y = cell_y * 8 + y
+                for logical_x in range(4):
+                    source_x = cell_x * 8 + logical_x * 2
+                    left = tuple(mapped_pixels[source_x, source_y])
+                    right = tuple(mapped_pixels[source_x + 1, source_y])
+                    code, pair_error = min(
+                        (
+                            (
+                                code,
+                                distance(left, target_index) + distance(right, target_index),
+                            )
+                            for code, target_index in enumerate(choices)
+                        ),
+                        key=lambda item: (item[1], item[0]),
+                    )
+                    codes.append(code)
+                    final_error += pair_error
+            packed = encode_multicolor_character(codes)
+            character = character_indices.get(packed)
+            if character is None:
+                character = len(character_indices)
+                if character >= max_characters:
+                    raise ValueError(
+                        f"role-forced screen requires more than {max_characters} unique characters"
+                    )
+                character_indices[packed] = character
+                charset.extend(packed)
+            screen.append(character)
+            color_ram.append(0x08 | local)
+
+    return (
+        C64MulticolorScreen(
+            width_cells=width_cells,
+            height_cells=height_cells,
+            background=result.background,
+            shared_colors=result.shared_colors,
+            charset=bytes(charset),
+            screen=bytes(screen),
+            color_ram=bytes(color_ram),
+            error=final_error,
+        ),
+        tuple((role, forced_counts[role]) for role, _ in priorities),
+    )
+
+
 def optimize_c64_role_screen(
     image: Image.Image,
     role_map: Image.Image,
@@ -277,6 +384,7 @@ def optimize_c64_role_screen(
     local_candidates: Iterable[int] = range(8),
     max_characters: int = C64_MAX_CHARACTERS,
     allow_split_role_pairs: bool = False,
+    local_role_priorities: Sequence[tuple[int, int]] = (),
 ) -> C64RoleScreenCandidate:
     """Optimize an explicit role-mapped candidate through the base backend.
 
@@ -306,6 +414,14 @@ def optimize_c64_role_screen(
         local_candidates=local_candidates,
         max_characters=max_characters,
     )
+    result, forced_local_cells = _force_role_local_colors(
+        mapped,
+        role_map,
+        result,
+        local_role_priorities,
+        palette=palette,
+        max_characters=max_characters,
+    )
     preview = result.render_preview(palette=palette)
     return C64RoleScreenCandidate(
         screen=result,
@@ -314,6 +430,7 @@ def optimize_c64_role_screen(
         mapped_fidelity=measure_c64_screen_fidelity(mapped, preview),
         roles=_measure_roles(image, preview, role_map),
         split_role_pairs=split_role_pairs,
+        forced_local_cells=forced_local_cells,
     )
 
 

@@ -1,6 +1,7 @@
 """Role-aware C64 multicolor-screen bakeoff coverage."""
 
 from pathlib import Path
+import json
 import sys
 
 import pytest
@@ -79,6 +80,62 @@ def test_role_optimizer_requires_explicit_split_pair_resolution():
     assert candidate.mapped_fidelity.cie76_total > 0.0
 
 
+def test_role_optimizer_can_force_a_rare_role_to_own_the_cell_local_color():
+    role_map = Image.new("L", (8, 8), color=2)
+    for y in range(2):
+        role_map.putpixel((0, y), 3)
+        role_map.putpixel((1, y), 3)
+    patterns = {
+        2: C64RolePattern.solid(1),
+        3: C64RolePattern.solid(6),
+    }
+    source = render_c64_role_target(role_map, patterns)
+    common = {
+        "background_candidates": (0,),
+        "shared_candidates": (5, 8),
+        "local_candidates": (1, 6),
+    }
+
+    ordinary = optimize_c64_role_screen(source, role_map, patterns, **common)
+    forced = optimize_c64_role_screen(
+        source,
+        role_map,
+        patterns,
+        local_role_priorities=((3, 6),),
+        **common,
+    )
+
+    assert ordinary.screen.color_ram == bytes((0x09,))
+    assert C64_PALETTE_COLODORE[6] not in set(ordinary.screen.render_preview().getdata())
+    assert forced.screen.color_ram == bytes((0x0E,))
+    assert C64_PALETTE_COLODORE[6] in set(forced.screen.render_preview().getdata())
+    assert forced.forced_local_cells == ((3, 1),)
+    assert forced.roles[1].cie76_total == 0.0
+    assert ordinary.roles[1].cie76_total > 0.0
+    assert forced.mapped_fidelity.cie76_total > ordinary.mapped_fidelity.cie76_total
+
+
+def test_role_optimizer_validates_local_role_priorities():
+    source = Image.new("RGB", (8, 8), C64_PALETTE_COLODORE[0])
+    roles = Image.new("L", (8, 8), color=0)
+    patterns = {0: C64RolePattern.solid(0)}
+
+    with pytest.raises(ValueError, match="duplicate local-priority role"):
+        optimize_c64_role_screen(
+            source,
+            roles,
+            patterns,
+            local_role_priorities=((0, 1), (0, 2)),
+        )
+    with pytest.raises(ValueError, match="range 0-7"):
+        optimize_c64_role_screen(
+            source,
+            roles,
+            patterns,
+            local_role_priorities=((0, 8),),
+        )
+
+
 def test_role_optimizer_preserves_an_exact_legal_four_role_target():
     role_map = Image.new("L", (8, 8), color=0)
     roles = role_map.load()
@@ -121,6 +178,7 @@ def test_role_optimizer_preserves_an_exact_legal_four_role_target():
     assert first.fidelity.cie76_total == 0.0
     assert first.mapped_fidelity.cie76_total == 0.0
     assert first.split_role_pairs == 0
+    assert first.forced_local_cells == ()
     assert [role.pixel_count for role in first.roles] == [16, 16, 16, 16]
     assert all(role.cie76_total == 0.0 for role in first.roles)
 
@@ -196,6 +254,7 @@ def test_role_screen_cli_is_dry_by_default_and_writes_deterministic_assets(tmp_p
         "--background-candidates", "0",
         "--shared-candidates", "1,2",
         "--local-candidates", "0",
+        "--local-role-priority", "0=0",
         "--vice-palette", str(palette_path),
         "--output-dir", str(output),
     ]
@@ -206,6 +265,8 @@ def test_role_screen_cli_is_dry_by_default_and_writes_deterministic_assets(tmp_p
     assert (output / "source.charset.bin").read_bytes() == bytes(8)
     assert (output / "source.screen.bin").read_bytes() == bytes((0,))
     assert Image.open(output / "source.preview.png").getpixel((0, 0)) == (17, 34, 51)
+    metadata = json.loads((output / "source.metadata.json").read_text(encoding="utf-8"))
+    assert metadata["result"]["forced_local_cells"] == [[0, 1]]
 
 
 def test_existing_screen_cli_previews_with_the_selected_custom_palette(tmp_path):

@@ -64,7 +64,8 @@ python tools/convert_c64_role_screen.py \
   --role-target 3=6 \
   --background-candidates 0 \
   --shared-candidates 5,8 \
-  --local-candidates 1,6
+  --local-candidates 1,6 \
+  --local-role-priority 3=6
 ```
 
 The role map must be a full-resolution 8-bit `L` or `P` image. Every observed
@@ -78,6 +79,17 @@ pixel. That is a real hardware loss, not a palette detail. The role-aware API
 rejects such maps by default. `--allow-split-role-pairs` explicitly delegates
 their resolution to the base optimizer and records the exact split-pair count
 and nonzero mapped-target error in metadata.
+
+One VIC-II color-RAM value is shared by every pixel in an 8×8 cell. A rare but
+important role can otherwise lose that slot to a larger dither or terrain
+region. Repeated `--local-role-priority ROLE=COLOR` declarations make this
+tradeoff explicit: the first listed role present in a cell forces its legal
+0–7 local color, the cell is repacked and deduplicated, and metadata records
+the number of cells forced for each role. This preserves semantic accents such
+as water at the expected cost of higher neutral error elsewhere in those
+cells. Constrain the global candidates when using this post-selection rule;
+the unchanged base optimizer still selects globals before forced local colors
+are applied.
 
 Each report contains:
 

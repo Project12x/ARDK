@@ -56,6 +56,16 @@ def _role_patterns(values: list[str]) -> dict[int, C64RolePattern]:
     return patterns
 
 
+def _local_role_priorities(values: list[str]) -> tuple[tuple[int, int], ...]:
+    result: list[tuple[int, int]] = []
+    for value in values:
+        role_text, separator, color_text = value.partition("=")
+        if not separator:
+            raise ValueError(f"local role priority must use ROLE=COLOR: {value!r}")
+        result.append((_integer(role_text.strip()), _integer(color_text.strip())))
+    return tuple(result)
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="Pack an explicit indexed-role candidate as a C64 multicolor screen"
@@ -84,6 +94,13 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Explicitly let the base optimizer resolve source-role boundaries inside a doubled pixel",
     )
+    parser.add_argument(
+        "--local-role-priority",
+        action="append",
+        default=[],
+        metavar="ROLE=COLOR",
+        help="In priority order, force cells containing ROLE to use local VIC COLOR",
+    )
     parser.add_argument("--vice-palette", type=Path, help="Optional 16-color VICE .vpl file")
     parser.add_argument("--output-dir", type=Path, help="Directory for generated assets")
     parser.add_argument("--name", help="Output basename; defaults to input stem")
@@ -102,6 +119,7 @@ def _sha256(data: bytes) -> str:
 def convert(args: argparse.Namespace):
     palette = load_vice_palette(str(args.vice_palette)) if args.vice_palette else C64_PALETTE
     patterns = _role_patterns(args.role_target)
+    local_priorities = _local_role_priorities(args.local_role_priority)
     with Image.open(args.input) as loaded_source, Image.open(args.role_map) as loaded_roles:
         source = loaded_source.convert("RGB")
         role_map = loaded_roles.copy()
@@ -114,6 +132,7 @@ def convert(args: argparse.Namespace):
         shared_candidates=args.shared_candidates,
         local_candidates=args.local_candidates,
         allow_split_role_pairs=args.allow_split_role_pairs,
+        local_role_priorities=local_priorities,
     )
     screen = candidate.screen
     report = {
@@ -138,6 +157,7 @@ def convert(args: argparse.Namespace):
             "shared_candidates": list(args.shared_candidates),
             "local_candidates": list(args.local_candidates),
             "allow_split_role_pairs": args.allow_split_role_pairs,
+            "local_role_priorities": [list(item) for item in local_priorities],
             "palette": str(args.vice_palette) if args.vice_palette else "vice-3.10-colodore-pal",
         },
         "result": {
@@ -146,6 +166,7 @@ def convert(args: argparse.Namespace):
             "global_colors": list(screen.global_colors),
             "characters": screen.character_count,
             "split_role_pairs": candidate.split_role_pairs,
+            "forced_local_cells": [list(item) for item in candidate.forced_local_cells],
             "selection_error": screen.error,
             "source_fidelity": asdict(candidate.fidelity),
             "mapped_fidelity": asdict(candidate.mapped_fidelity),
