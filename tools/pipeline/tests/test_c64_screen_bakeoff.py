@@ -16,6 +16,8 @@ from pipeline.c64_screen_bakeoff import (
     render_c64_role_target,
 )
 from pipeline.palette_converter import C64_PALETTE_COLODORE
+from convert_c64_role_screen import main as role_screen_main
+from convert_c64_screen import main as screen_main
 
 
 def test_role_pattern_rejects_invalid_geometry_and_colors():
@@ -165,3 +167,58 @@ def test_role_target_and_preview_honor_a_custom_c64_palette():
     assert candidate.render_mapped_target().getpixel((0, 0)) == (17, 34, 51)
     assert candidate.screen.render_preview(palette=palette).getpixel((0, 0)) == (17, 34, 51)
     assert candidate.mapped_fidelity.cie76_total == 0.0
+
+
+def _write_custom_palette(path: Path) -> None:
+    colors = [(17, 34, 51)] + [
+        ((index * 13) & 0xFF, (index * 29) & 0xFF, (index * 47) & 0xFF)
+        for index in range(1, 16)
+    ]
+    path.write_text(
+        "\n".join(f"{red:02x} {green:02x} {blue:02x}" for red, green, blue in colors)
+        + "\n",
+        encoding="utf-8",
+    )
+
+
+def test_role_screen_cli_is_dry_by_default_and_writes_deterministic_assets(tmp_path):
+    source_path = tmp_path / "source.png"
+    role_path = tmp_path / "roles.png"
+    palette_path = tmp_path / "custom.vpl"
+    output = tmp_path / "output"
+    Image.new("RGB", (8, 8), color=(17, 34, 51)).save(source_path)
+    Image.new("L", (8, 8), color=0).save(role_path)
+    _write_custom_palette(palette_path)
+    arguments = [
+        "--input", str(source_path),
+        "--role-map", str(role_path),
+        "--role-target", "0=0",
+        "--background-candidates", "0",
+        "--shared-candidates", "1,2",
+        "--local-candidates", "0",
+        "--vice-palette", str(palette_path),
+        "--output-dir", str(output),
+    ]
+
+    assert role_screen_main(arguments) == 0
+    assert not output.exists()
+    assert role_screen_main([*arguments, "--no-dry-run"]) == 0
+    assert (output / "source.charset.bin").read_bytes() == bytes(8)
+    assert (output / "source.screen.bin").read_bytes() == bytes((0,))
+    assert Image.open(output / "source.preview.png").getpixel((0, 0)) == (17, 34, 51)
+
+
+def test_existing_screen_cli_previews_with_the_selected_custom_palette(tmp_path):
+    source_path = tmp_path / "source.png"
+    palette_path = tmp_path / "custom.vpl"
+    output = tmp_path / "output"
+    Image.new("RGB", (8, 8), color=(17, 34, 51)).save(source_path)
+    _write_custom_palette(palette_path)
+
+    assert screen_main([
+        "--input", str(source_path),
+        "--vice-palette", str(palette_path),
+        "--output-dir", str(output),
+        "--no-dry-run",
+    ]) == 0
+    assert Image.open(output / "source.preview.png").getpixel((0, 0)) == (17, 34, 51)

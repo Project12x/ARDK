@@ -46,6 +46,53 @@ The input dimensions must be exact multiples of 8×8. The output files are:
 Use `--vice-palette` to optimize and preview against another 16-entry VICE
 `.vpl` file while preserving the same hardware indices.
 
+## Role-aware bakeoffs for indexed art
+
+RGB distance alone cannot know that two source palette indices represent
+different semantic roles, or that a pale source terrain color should retain a
+warm hue even when a gray VIC-II color has lower neutral CIE76 error. Keep the
+ordinary optimizer as the control, then use
+`tools/convert_c64_role_screen.py` for explicit alternatives:
+
+```bash
+python tools/convert_c64_role_screen.py \
+  --input room.png \
+  --role-map room-roles.png \
+  --role-target 0=0 \
+  --role-target 1=5 \
+  --role-target 2=8,1,1,1 \
+  --role-target 3=6 \
+  --background-candidates 0 \
+  --shared-candidates 5,8 \
+  --local-candidates 1,6
+```
+
+The role map must be a full-resolution 8-bit `L` or `P` image. Every observed
+role ID requires one `--role-target`. A single target value is solid. Four
+values describe a two-logical-pixel by two-scanline ordered pattern; each
+logical pixel is written to both physical pixels so its dither survives VIC-II
+pair collapse. The example's `8,1,1,1` mapping is 25% orange and 75% white.
+
+Source artwork can still place two different roles inside one doubled VIC-II
+pixel. That is a real hardware loss, not a palette detail. The role-aware API
+rejects such maps by default. `--allow-split-role-pairs` explicitly delegates
+their resolution to the base optimizer and records the exact split-pair count
+and nonzero mapped-target error in metadata.
+
+Each report contains:
+
+- source and role-map SHA-256 values;
+- declared solid/dither patterns and legal hardware candidate sets;
+- selected globals, character count, split-pair count, and packed-data hashes;
+- neutral whole-image and per-role CIE76 error;
+- source/preview mean chroma, signed mean-chroma delta, and per-pixel chroma
+  mean absolute error.
+
+These measures describe tradeoffs; they do not collapse them into a subjective
+winner. Always retain the ordinary RGB result as a control and visually inspect
+immutable previews. Role-aware conversion is dry-run-only unless
+`--no-dry-run` and `--output-dir` are both supplied.
+
 ## Scope and provenance
 
 This is an extension of ARDK's existing C64 backend at commit
@@ -53,3 +100,9 @@ This is an extension of ARDK's existing C64 backend at commit
 VIC-II packing, Colodore palette, VICE palette loader, and CIE Lab distance
 implementation. No external palette-optimization source was copied. Reuse mode:
 direct internal extension.
+
+The role-aware bakeoff module is a direct internal extension of that optimizer
+at parent commit `b8f1c1102d92cb25953aa0f762b9faa9009409f2`. It delegates packing
+unchanged and adds only explicit role remapping and neutral measurement. No
+external role-remapping or dithering source was copied. Reuse mode: direct
+internal extension.

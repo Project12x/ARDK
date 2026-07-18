@@ -58,6 +58,12 @@ python tools/convert_c64_charset.py --input characters.json --output-format ca65
 python tools/convert_c64_screen.py --input room.png --output-dir generated/room \
   --no-dry-run
 
+# Bake off an indexed semantic-role mapping without changing the base optimizer
+python tools/convert_c64_role_screen.py --input room.png --role-map roles.png \
+  --role-target 0=0 --role-target 1=5 --role-target 2=8,1,1,1 \
+  --background-candidates 0 --shared-candidates 5,8 \
+  --local-candidates 1,6 --output-dir generated/room-role --no-dry-run
+
 # Arrange a neutral chip score for a 50 Hz SID player and emit MIDI/target data
 python tools/convert_c64_music.py --input title.json --frame-rate 50 \
   --output-dir generated/title-pal --no-dry-run
@@ -93,6 +99,13 @@ three screen-wide VIC-II colors together with each cell's legal color-RAM
 color, measures the horizontal pair collapse using CIE Lab distance, then packs
 and deduplicates the resulting character bank. It emits screen RAM, color RAM,
 metadata, and a rendered preview with dry-run behavior by default.
+
+Indexed retro art can use the same backend through an explicit full-resolution
+role-map sidecar. Solid or pair-aligned 2×2 target patterns preserve declared
+background, terrain, water, and accent intent while the original optimizer
+continues to own legal VIC-II packing. Neutral source error, per-role error,
+chroma delta, split-pair loss, and exact hashes make aesthetic candidates
+comparable instead of silently replacing the ordinary RGB optimum.
 
 The [exact layered-sprite converter](docs/C64_LAYERED_SPRITES.md) decodes
 hash-pinned NES 2bpp tiles with explicit plane/bit order, assembles declarative

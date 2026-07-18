@@ -30,8 +30,9 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def convert(args: argparse.Namespace):
-    palette = load_vice_palette(str(args.vice_palette)) if args.vice_palette else C64_PALETTE
+def convert(args: argparse.Namespace, *, palette=None):
+    if palette is None:
+        palette = load_vice_palette(str(args.vice_palette)) if args.vice_palette else C64_PALETTE
     with Image.open(args.input) as loaded:
         result = optimize_c64_multicolor_screen(loaded, palette=palette)
     report = {
@@ -53,7 +54,8 @@ def convert(args: argparse.Namespace):
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
-        report, result = convert(args)
+        palette = load_vice_palette(str(args.vice_palette)) if args.vice_palette else C64_PALETTE
+        report, result = convert(args, palette=palette)
     except (OSError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
@@ -74,7 +76,7 @@ def main(argv: list[str] | None = None) -> int:
     (args.output_dir / f"{name}.metadata.json").write_text(
         json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n"
     )
-    result.render_preview().save(args.output_dir / f"{name}.preview.png")
+    result.render_preview(palette=palette).save(args.output_dir / f"{name}.preview.png")
     print(f"Wrote {args.output_dir}")
     return 0
 
