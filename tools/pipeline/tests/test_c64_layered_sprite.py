@@ -21,6 +21,7 @@ from pipeline.c64_layered_sprite import (
     LayeredSpriteError,
     LayeredSpriteLimits,
     assemble_16x16_frame,
+    assemble_nes_8x16_oam_records,
     assemble_nes_frame,
     c64_sprite_pointer,
     convert_nes_to_c64_layered,
@@ -203,6 +204,39 @@ def test_two_tile_16x8_frame_preserves_geometry_and_requires_transparent_c64_pad
     blocks = tuple(encode_hires_sprite(mask) for mask in masks)
     assert reconstruct_indexed_frame(blocks, 0, [1, 2, 3], frame_height=8) == uses_all_colours
     assert all(not pixel for mask in masks for pixel in mask[8 * 24:])
+
+
+def test_nes_8x16_oam_records_apply_record_and_whole_object_flips_in_source_order():
+    decoded = []
+    for tile_index in range(4):
+        decoded.append(tuple((tile_index * 2 + (x >= 4)) & 3 for _y in range(8) for x in range(8)))
+
+    normal = assemble_nes_8x16_oam_records(decoded, [0, 2])
+    mirrored = assemble_nes_8x16_oam_records(
+        decoded,
+        [0, 0],
+        record_flip_horizontal=[False, True],
+    )
+    whole_flipped = assemble_nes_8x16_oam_records(decoded, [0, 2], flip_horizontal=True, flip_vertical=True)
+
+    assert normal[:16] == (0,) * 4 + (1,) * 4 + (0,) * 4 + (1,) * 4
+    assert normal[-16:] == (2,) * 4 + (3,) * 4 + (2,) * 4 + (3,) * 4
+    assert mirrored[:16] == (0,) * 4 + (1,) * 8 + (0,) * 4
+    assert whole_flipped[:16] == tuple(reversed(normal[-16:]))
+
+
+@pytest.mark.parametrize(
+    "kwargs,message",
+    [
+        ({"top_tile_indices": []}, "one or two"),
+        ({"top_tile_indices": [0], "record_flip_horizontal": [False, True]}, "one boolean"),
+        ({"top_tile_indices": [3]}, "outside the decoded"),
+    ],
+)
+def test_nes_8x16_oam_records_reject_invalid_record_layout(kwargs, message):
+    decoded = tuple(tuple([index] * 64) for index in range(4))
+    with pytest.raises(LayeredSpriteError, match=message):
+        assemble_nes_8x16_oam_records(decoded, **kwargs)
 
 
 def test_v3_manifest_allows_16x8_frames_while_v2_remains_fixed_to_16x16():

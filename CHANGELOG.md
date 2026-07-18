@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-07-18
+
+- Added an exact NES 8x16 OAM-record assembler with per-record and whole-object
+  flips for source renderers that mirror or reverse sprite pairs.
+- Added semantic VIC-II multicolor-sprite codes so shared colors and the
+  sprite-local color are not confused at asset-generation boundaries.
+
 All notable user-visible changes to ARDK are recorded here.
 
 ## 3.5.1 - 2026-07-16

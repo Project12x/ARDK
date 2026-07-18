@@ -8,7 +8,7 @@ pixel at double width.
 
 from __future__ import annotations
 
-from enum import Enum
+from enum import Enum, IntEnum
 import re
 from typing import Iterable, Sequence
 
@@ -28,6 +28,15 @@ class C64CharacterMode(Enum):
 
     HIRES = "hires"
     MULTICOLOR = "multicolor"
+
+
+class C64SpriteMulticolorCode(IntEnum):
+    """Semantic VIC-II multicolor-sprite bit-pair values."""
+
+    TRANSPARENT = 0
+    SHARED_0 = 1       # $D025
+    LOCAL = 2          # $D027 + sprite index
+    SHARED_1 = 3       # $D026
 
 
 def _coerce_mode(mode: C64CharacterMode | str) -> C64CharacterMode:
@@ -229,6 +238,7 @@ __all__ = [
     "C64_SPRITE_DATA_BYTES",
     "C64_SPRITE_BLOCK_BYTES",
     "C64CharacterMode",
+    "C64SpriteMulticolorCode",
     "encode_hires_character",
     "encode_multicolor_character",
     "encode_hires_sprite",

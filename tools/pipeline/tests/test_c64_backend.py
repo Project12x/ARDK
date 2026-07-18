@@ -10,6 +10,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
 from pipeline.core import PipelineConfig
 from pipeline.c64_export import (
+    C64SpriteMulticolorCode,
     encode_hires_character,
     encode_multicolor_character,
     export_c64_charset,
@@ -87,6 +88,13 @@ def test_c64_multicolor_sprite_packs_two_bit_logical_pixels():
     assert len(data) == 64
     assert data[:3] == bytes((0x1B, 0xE4, 0xFF))
     assert data[3:] == bytes(61)
+
+
+def test_c64_multicolor_sprite_codes_name_the_vic_register_semantics():
+    assert int(C64SpriteMulticolorCode.TRANSPARENT) == 0
+    assert int(C64SpriteMulticolorCode.SHARED_0) == 1
+    assert int(C64SpriteMulticolorCode.LOCAL) == 2
+    assert int(C64SpriteMulticolorCode.SHARED_1) == 3
 
 
 def test_c64_hires_character_packs_leftmost_pixel_into_high_bit():

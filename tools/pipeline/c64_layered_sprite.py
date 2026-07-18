@@ -27,7 +27,7 @@ from .palette_converter import PaletteConverter, PaletteFormat
 
 MANIFEST_SCHEMA = "ardk.nes2bpp-c64-layered-hires.v2"
 MANIFEST_SCHEMA_V3 = "ardk.nes2bpp-c64-layered-hires.v3"
-GENERATOR_VERSION = "1.2.0"
+GENERATOR_VERSION = "1.3.0"
 NES_TILE_BYTES = 16
 NES_TILE_WIDTH = 8
 NES_TILE_HEIGHT = 8
@@ -410,6 +410,75 @@ def assemble_nes_frame(
         frame = [
             frame[y * FRAME_WIDTH + (FRAME_WIDTH - 1 - x)]
             for y in range(frame_height)
+            for x in range(FRAME_WIDTH)
+        ]
+    return tuple(frame)
+
+
+def assemble_nes_8x16_oam_records(
+    decoded_tiles: Sequence[Sequence[int]],
+    top_tile_indices: Sequence[int],
+    *,
+    record_flip_horizontal: Sequence[bool] | None = None,
+    record_flip_vertical: Sequence[bool] | None = None,
+    flip_horizontal: bool = False,
+    flip_vertical: bool = False,
+    max_tile_index: int = DEFAULT_MAX_TILE_INDEX,
+) -> tuple[int, ...]:
+    """Assemble one or two normalized NES 8x16 OAM records into 16x16 pixels.
+
+    Each record names its top 8x8 tile; the following tile supplies its lower
+    half, matching NES 8x16 sprite semantics after callers normalize the PPU
+    tile IDs into one extracted pattern block. Per-record flips model OAM
+    attributes before optional whole-object flips model a renderer that swaps
+    and flips a sprite pair. A single record is left-aligned and the unused
+    right half remains transparent.
+    """
+    record_count = len(top_tile_indices)
+    if record_count not in (1, 2):
+        raise LayeredSpriteError("An NES 8x16 OAM frame requires one or two top tile indices")
+    if not isinstance(flip_horizontal, bool) or not isinstance(flip_vertical, bool):
+        raise LayeredSpriteError("whole-object flips must be true or false")
+
+    def normalize_flips(values: Sequence[bool] | None, field: str) -> tuple[bool, ...]:
+        if values is None:
+            return (False,) * record_count
+        if len(values) != record_count or any(not isinstance(value, bool) for value in values):
+            raise LayeredSpriteError(f"{field} must contain one boolean per OAM record")
+        return tuple(values)
+
+    record_hflips = normalize_flips(record_flip_horizontal, "record_flip_horizontal")
+    record_vflips = normalize_flips(record_flip_vertical, "record_flip_vertical")
+    frame = [0] * (FRAME_WIDTH * FRAME_HEIGHT)
+    for record_index, top_tile_index in enumerate(top_tile_indices):
+        if isinstance(top_tile_index, bool) or not isinstance(top_tile_index, int):
+            raise LayeredSpriteError("OAM top tile indices must be integers")
+        if top_tile_index < 0 or top_tile_index + 1 > max_tile_index:
+            raise LayeredSpriteError("OAM 8x16 tile pair exceeds the configured index limit")
+        if top_tile_index + 1 >= len(decoded_tiles):
+            raise LayeredSpriteError("OAM 8x16 tile pair is outside the decoded tile range")
+        for destination_y in range(FRAME_HEIGHT):
+            source_y = FRAME_HEIGHT - 1 - destination_y if record_vflips[record_index] else destination_y
+            tile = decoded_tiles[top_tile_index + (source_y // NES_TILE_HEIGHT)]
+            if len(tile) != NES_TILE_WIDTH * NES_TILE_HEIGHT:
+                raise LayeredSpriteError("Decoded tile is not 8x8")
+            tile_y = source_y % NES_TILE_HEIGHT
+            for destination_x in range(NES_TILE_WIDTH):
+                source_x = NES_TILE_WIDTH - 1 - destination_x if record_hflips[record_index] else destination_x
+                frame[destination_y * FRAME_WIDTH + record_index * NES_TILE_WIDTH + destination_x] = int(
+                    tile[tile_y * NES_TILE_WIDTH + source_x]
+                )
+
+    if flip_horizontal:
+        frame = [
+            frame[y * FRAME_WIDTH + (FRAME_WIDTH - 1 - x)]
+            for y in range(FRAME_HEIGHT)
+            for x in range(FRAME_WIDTH)
+        ]
+    if flip_vertical:
+        frame = [
+            frame[(FRAME_HEIGHT - 1 - y) * FRAME_WIDTH + x]
+            for y in range(FRAME_HEIGHT)
             for x in range(FRAME_WIDTH)
         ]
     return tuple(frame)
@@ -1184,6 +1253,7 @@ __all__ = [
     "decode_nes_2bpp_tiles",
     "assemble_16x16_frame",
     "assemble_nes_frame",
+    "assemble_nes_8x16_oam_records",
     "split_indexed_frame",
     "reconstruct_indexed_frame",
     "c64_sprite_pointer",
