@@ -181,6 +181,12 @@ bundle = convert_pinned_files(
 write_bundle(bundle, Path("generated/synthetic_actor"))
 ```
 
+The low-level `split_indexed_frame` and `reconstruct_indexed_frame` helpers
+also support exact 8×8, 8×16, 16×8, and 16×16 frames with one to three opaque
+source indices. The manifest converter deliberately retains its stricter
+three-layer 16×16 contract; narrow or sparse objects can use the helpers to
+avoid C64 multicolor width doubling and omit empty hardware-sprite planes.
+
 ## Provenance and privacy
 
 Reports and metadata contain hashes, sizes, target addresses, frame names,

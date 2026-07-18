@@ -206,6 +206,37 @@ def test_two_tile_16x8_frame_preserves_geometry_and_requires_transparent_c64_pad
     assert all(not pixel for mask in masks for pixel in mask[8 * 24:])
 
 
+def test_sparse_narrow_8x8_frame_uses_only_present_source_layers_at_exact_width():
+    indexed = tuple(
+        0 if x < 2 else 2 if x < 5 else 3
+        for _y in range(8)
+        for x in range(8)
+    )
+    masks = split_indexed_frame(
+        indexed,
+        0,
+        [2, 3],
+        frame_width=8,
+        frame_height=8,
+    )
+    blocks = tuple(encode_hires_sprite(mask) for mask in masks)
+
+    assert len(blocks) == 2
+    assert reconstruct_indexed_frame(
+        blocks,
+        0,
+        [2, 3],
+        frame_width=8,
+        frame_height=8,
+    ) == indexed
+    assert all(
+        not pixel
+        for mask in masks
+        for y in range(21)
+        for pixel in mask[y * 24 + 8:(y + 1) * 24]
+    )
+
+
 def test_nes_8x16_oam_records_apply_record_and_whole_object_flips_in_source_order():
     decoded = []
     for tile_index in range(4):
@@ -289,11 +320,11 @@ def test_plane_split_is_disjoint_top_left_padded_and_reconstructs_exactly():
     assert reconstruct_indexed_frame(blocks, 0, [1, 2, 3]) == indexed
 
 
-def test_plane_split_rejects_wrong_opaque_color_count():
+def test_plane_split_rejects_declared_but_absent_opaque_index():
     indexed = [0] * 256
     indexed[0] = 1
     indexed[1] = 2
-    with pytest.raises(LayeredSpriteError, match="exactly the three"):
+    with pytest.raises(LayeredSpriteError, match="exactly the declared"):
         split_indexed_frame(indexed, 0, [1, 2, 3])
 
 

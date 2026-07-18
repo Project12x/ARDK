@@ -27,7 +27,7 @@ from .palette_converter import PaletteConverter, PaletteFormat
 
 MANIFEST_SCHEMA = "ardk.nes2bpp-c64-layered-hires.v2"
 MANIFEST_SCHEMA_V3 = "ardk.nes2bpp-c64-layered-hires.v3"
-GENERATOR_VERSION = "1.3.0"
+GENERATOR_VERSION = "1.3.1"
 NES_TILE_BYTES = 16
 NES_TILE_WIDTH = 8
 NES_TILE_HEIGHT = 8
@@ -489,15 +489,22 @@ def split_indexed_frame(
     transparent_index: int,
     opaque_indices: Sequence[int],
     *,
+    frame_width: int = FRAME_WIDTH,
     frame_height: int = FRAME_HEIGHT,
-) -> tuple[tuple[int, ...], tuple[int, ...], tuple[int, ...]]:
-    """Split an exact 16x8 or 16x16 indexed frame into top-left-padded masks."""
+) -> tuple[tuple[int, ...], ...]:
+    """Split an exact 8/16-wide indexed frame into one to three hires masks."""
+    if frame_width not in (NES_TILE_WIDTH, FRAME_WIDTH):
+        raise LayeredSpriteError("frame_width must be 8 or 16")
     if frame_height not in (8, FRAME_HEIGHT):
         raise LayeredSpriteError("frame_height must be 8 or 16")
-    if len(indexed_pixels) != FRAME_WIDTH * frame_height:
-        raise LayeredSpriteError(f"Indexed frame must contain exactly 16x{frame_height} pixels")
-    if len(opaque_indices) != OPAQUE_LAYER_COUNT or len(set(opaque_indices)) != OPAQUE_LAYER_COUNT:
-        raise LayeredSpriteError("Exactly three distinct opaque indices are required")
+    if len(indexed_pixels) != frame_width * frame_height:
+        raise LayeredSpriteError(
+            f"Indexed frame must contain exactly {frame_width}x{frame_height} pixels"
+        )
+    if not 1 <= len(opaque_indices) <= OPAQUE_LAYER_COUNT:
+        raise LayeredSpriteError("One to three opaque indices are required")
+    if len(set(opaque_indices)) != len(opaque_indices):
+        raise LayeredSpriteError("Opaque indices must be distinct")
     if transparent_index in opaque_indices:
         raise LayeredSpriteError("Transparent index cannot also be an opaque index")
 
@@ -507,16 +514,16 @@ def split_indexed_frame(
         raise LayeredSpriteError("Indexed frame contains undeclared source indices")
     actual_opaque = actual - {transparent_index}
     if actual_opaque != set(opaque_indices):
-        raise LayeredSpriteError("Indexed frame must use exactly the three declared opaque indices")
+        raise LayeredSpriteError("Indexed frame must use exactly the declared opaque indices")
 
     masks = [[0] * (C64_SPRITE_WIDTH * C64_SPRITE_HEIGHT) for _ in opaque_indices]
     layer_for_index = {source_index: layer for layer, source_index in enumerate(opaque_indices)}
     for y in range(frame_height):
-        for x in range(FRAME_WIDTH):
-            source_index = int(indexed_pixels[y * FRAME_WIDTH + x])
+        for x in range(frame_width):
+            source_index = int(indexed_pixels[y * frame_width + x])
             if source_index != transparent_index:
                 masks[layer_for_index[source_index]][y * C64_SPRITE_WIDTH + x] = 1
-    return tuple(tuple(mask) for mask in masks)  # type: ignore[return-value]
+    return tuple(tuple(mask) for mask in masks)
 
 
 def reconstruct_indexed_frame(
@@ -524,13 +531,16 @@ def reconstruct_indexed_frame(
     transparent_index: int,
     opaque_indices: Sequence[int],
     *,
+    frame_width: int = FRAME_WIDTH,
     frame_height: int = FRAME_HEIGHT,
 ) -> tuple[int, ...]:
-    """Reconstruct a 16x8 or 16x16 indexed frame and reject nonzero target padding."""
+    """Reconstruct an 8/16-wide indexed frame and reject nonzero target padding."""
+    if frame_width not in (NES_TILE_WIDTH, FRAME_WIDTH):
+        raise LayeredSpriteError("frame_width must be 8 or 16")
     if frame_height not in (8, FRAME_HEIGHT):
         raise LayeredSpriteError("frame_height must be 8 or 16")
-    if len(blocks) != OPAQUE_LAYER_COUNT or len(opaque_indices) != OPAQUE_LAYER_COUNT:
-        raise LayeredSpriteError("Reconstruction requires exactly three layer blocks and indices")
+    if not 1 <= len(blocks) <= OPAQUE_LAYER_COUNT or len(blocks) != len(opaque_indices):
+        raise LayeredSpriteError("Reconstruction requires one to three matching layer blocks and indices")
     decoded = [decode_hires_sprite(block) for block in blocks]
     reconstructed: list[int] = []
     for y in range(C64_SPRITE_HEIGHT):
@@ -539,7 +549,7 @@ def reconstruct_indexed_frame(
             occupied_layers = [layer for layer, pixels in enumerate(decoded) if pixels[offset]]
             if len(occupied_layers) > 1:
                 raise LayeredSpriteError("Layer planes overlap in the target sprite")
-            if x >= FRAME_WIDTH or y >= frame_height:
+            if x >= frame_width or y >= frame_height:
                 if occupied_layers:
                     raise LayeredSpriteError("Target padding must be transparent")
                 continue

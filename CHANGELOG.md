@@ -2,6 +2,10 @@
 
 ## 2026-07-18
 
+- Generalized the exact layered-hires split/reconstruction helpers to accept
+  8- or 16-pixel-wide source frames and only the one to three opaque indices
+  actually present. This preserves narrow NES objects without multicolor width
+  doubling or empty VIC-II planes.
 - Added an exact NES 8x16 OAM-record assembler with per-record and whole-object
   flips for source renderers that mirror or reverse sprite pairs.
 - Added semantic VIC-II multicolor-sprite codes so shared colors and the
