@@ -4,7 +4,7 @@ The base screen optimizer deliberately treats source RGB pixels as anonymous.
 That is the right default for photographs and unlabelled artwork, but indexed
 retro art often carries stronger information: palette indices name semantic
 roles such as background, terrain, water, and accent.  This module keeps that
-role map explicit, applies deterministic target-native solid or ordered-dither
+role map explicit, applies deterministic solid or ordered-dither target
 patterns, and then delegates all hardware packing to the proven optimizer.
 
 Nothing here changes :func:`optimize_c64_multicolor_screen`; callers opt into
@@ -86,7 +86,8 @@ class C64ScreenFidelity:
     cie76_mean: float
     source_chroma_mean: float
     preview_chroma_mean: float
-    chroma_similarity: float
+    mean_chroma_delta: float
+    chroma_mae: float
 
 
 @dataclass(frozen=True)
@@ -108,6 +109,7 @@ class C64RoleScreenCandidate:
     fidelity: C64ScreenFidelity
     mapped_fidelity: C64ScreenFidelity
     roles: tuple[C64RoleFidelity, ...]
+    split_role_pairs: int
 
     def render_mapped_target(self) -> Image.Image:
         """Reconstruct the deterministic target image used for optimization."""
@@ -136,6 +138,19 @@ def _role_pixels(role_map: Image.Image) -> tuple[int, ...]:
     return tuple(int(value) for value in role_map.getdata())
 
 
+def count_split_role_pairs(role_map: Image.Image) -> int:
+    """Count horizontal VIC-II logical pixels containing two source roles."""
+    roles = _role_pixels(role_map)
+    if role_map.width % 2:
+        raise ValueError("role-map width must be even for multicolor pair analysis")
+    return sum(
+        roles[row + x] != roles[row + x + 1]
+        for y in range(role_map.height)
+        for row in (y * role_map.width,)
+        for x in range(0, role_map.width, 2)
+    )
+
+
 def render_c64_role_target(
     role_map: Image.Image,
     role_patterns: Mapping[int, C64RolePattern],
@@ -146,7 +161,9 @@ def render_c64_role_target(
 
     Every role observed in the full-resolution map must have an explicit
     pattern.  Extra declarations are accepted so one stable configuration may
-    cover several screens whose observed role subsets differ.
+    cover several screens whose observed role subsets differ.  This renders a
+    desired target; use :func:`optimize_c64_role_screen` to require or
+    explicitly admit source-role boundaries inside a doubled pixel.
     """
     if role_map.width == 0 or role_map.height == 0:
         raise ValueError("role map cannot be empty")
@@ -192,31 +209,28 @@ def measure_c64_screen_fidelity(
     total = 0.0
     source_chroma_total = 0.0
     preview_chroma_total = 0.0
+    chroma_absolute_error = 0.0
     for (source_color, preview_color), count in pairs.items():
         total += count * color_distance_lab(source_color, preview_color)
         source_lab = lab(source_color)
         preview_lab = lab(preview_color)
-        source_chroma_total += count * math.hypot(source_lab[1], source_lab[2])
-        preview_chroma_total += count * math.hypot(preview_lab[1], preview_lab[2])
+        source_pixel_chroma = math.hypot(source_lab[1], source_lab[2])
+        preview_pixel_chroma = math.hypot(preview_lab[1], preview_lab[2])
+        source_chroma_total += count * source_pixel_chroma
+        preview_chroma_total += count * preview_pixel_chroma
+        chroma_absolute_error += count * abs(source_pixel_chroma - preview_pixel_chroma)
 
     pixel_count = source.width * source.height
     source_chroma = source_chroma_total / pixel_count
     preview_chroma = preview_chroma_total / pixel_count
-    if source_chroma == 0.0 and preview_chroma == 0.0:
-        chroma_similarity = 1.0
-    elif source_chroma == 0.0 or preview_chroma == 0.0:
-        chroma_similarity = 0.0
-    else:
-        chroma_similarity = min(source_chroma, preview_chroma) / max(
-            source_chroma, preview_chroma
-        )
     return C64ScreenFidelity(
         pixel_count=pixel_count,
         cie76_total=total,
         cie76_mean=total / pixel_count,
         source_chroma_mean=source_chroma,
         preview_chroma_mean=preview_chroma,
-        chroma_similarity=chroma_similarity,
+        mean_chroma_delta=preview_chroma - source_chroma,
+        chroma_mae=chroma_absolute_error / pixel_count,
     )
 
 
@@ -262,10 +276,23 @@ def optimize_c64_role_screen(
     shared_candidates: Iterable[int] = range(16),
     local_candidates: Iterable[int] = range(8),
     max_characters: int = C64_MAX_CHARACTERS,
+    allow_split_role_pairs: bool = False,
 ) -> C64RoleScreenCandidate:
-    """Optimize an explicit role-mapped candidate through the base backend."""
+    """Optimize an explicit role-mapped candidate through the base backend.
+
+    By default a desired target is rejected when the two physical pixels that
+    become one VIC-II multicolor pixel have different source roles.  Callers
+    may opt into deterministic base-optimizer resolution, but the returned
+    split count must then remain visible in bakeoff reports.
+    """
     if image.size != role_map.size:
         raise ValueError("source image and role map dimensions must match")
+    split_role_pairs = count_split_role_pairs(role_map)
+    if split_role_pairs and not allow_split_role_pairs:
+        raise ValueError(
+            f"role map contains {split_role_pairs} split multicolor pixel pair(s); "
+            "set allow_split_role_pairs=True to resolve them through the base optimizer"
+        )
     mapped = render_c64_role_target(
         role_map,
         role_patterns,
@@ -286,6 +313,7 @@ def optimize_c64_role_screen(
         fidelity=measure_c64_screen_fidelity(image, preview),
         mapped_fidelity=measure_c64_screen_fidelity(mapped, preview),
         roles=_measure_roles(image, preview, role_map),
+        split_role_pairs=split_role_pairs,
     )
 
 
@@ -294,6 +322,7 @@ __all__ = [
     "C64RolePattern",
     "C64RoleScreenCandidate",
     "C64ScreenFidelity",
+    "count_split_role_pairs",
     "measure_c64_screen_fidelity",
     "optimize_c64_role_screen",
     "render_c64_role_target",

@@ -10,6 +10,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
 from pipeline.c64_screen_bakeoff import (
     C64RolePattern,
+    count_split_role_pairs,
     measure_c64_screen_fidelity,
     optimize_c64_role_screen,
     render_c64_role_target,
@@ -53,6 +54,29 @@ def test_role_target_requires_indexed_map_and_every_observed_role():
         render_c64_role_target(role_map, {0: C64RolePattern.solid(0)})
 
 
+def test_role_optimizer_requires_explicit_split_pair_resolution():
+    role_map = Image.new("L", (8, 8), color=0)
+    role_map.putpixel((1, 0), 1)
+    patterns = {0: C64RolePattern.solid(0), 1: C64RolePattern.solid(5)}
+    source = render_c64_role_target(role_map, patterns)
+
+    assert count_split_role_pairs(role_map) == 1
+    with pytest.raises(ValueError, match="1 split multicolor pixel pair"):
+        optimize_c64_role_screen(source, role_map, patterns)
+
+    candidate = optimize_c64_role_screen(
+        source,
+        role_map,
+        patterns,
+        background_candidates=(0,),
+        shared_candidates=(1, 5),
+        local_candidates=(0,),
+        allow_split_role_pairs=True,
+    )
+    assert candidate.split_role_pairs == 1
+    assert candidate.mapped_fidelity.cie76_total > 0.0
+
+
 def test_role_optimizer_preserves_an_exact_legal_four_role_target():
     role_map = Image.new("L", (8, 8), color=0)
     roles = role_map.load()
@@ -94,6 +118,7 @@ def test_role_optimizer_preserves_an_exact_legal_four_role_target():
     assert first.render_mapped_target().tobytes() == source.tobytes()
     assert first.fidelity.cie76_total == 0.0
     assert first.mapped_fidelity.cie76_total == 0.0
+    assert first.split_role_pairs == 0
     assert [role.pixel_count for role in first.roles] == [16, 16, 16, 16]
     assert all(role.cie76_total == 0.0 for role in first.roles)
 
@@ -113,7 +138,8 @@ def test_fidelity_is_zero_for_identical_images_and_rejects_mismatch():
     assert result.pixel_count == 64
     assert result.cie76_total == 0.0
     assert result.cie76_mean == 0.0
-    assert result.chroma_similarity == 1.0
+    assert result.mean_chroma_delta == 0.0
+    assert result.chroma_mae == 0.0
 
     with pytest.raises(ValueError, match="dimensions must match"):
         measure_c64_screen_fidelity(image, Image.new("RGB", (16, 8)))
