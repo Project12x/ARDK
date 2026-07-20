@@ -319,6 +319,12 @@ from .integrations import (
 )
 
 __all__ = [
+    # Art optimization profile contracts
+    'ArtProfileError',
+    'SystemCapabilityProfile',
+    'GameArtDirectionProfile',
+    'ArtOptimizationContract',
+    'load_art_optimization_contract',
     # Animation (Phase 1.1)
     'AnimationPattern',
     'AnimationFrame',

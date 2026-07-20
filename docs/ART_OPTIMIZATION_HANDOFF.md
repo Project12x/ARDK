@@ -1,10 +1,27 @@
 # Art Optimization Handoff
 
-Last updated: 2026-07-01
+Last updated: 2026-07-20
+
+## Current Integration Status
+
+- The original `codex/art-optimization-contract` line was fetched at
+  `e6f9c40` and merged into local canonical `master` by merge commit `b827c18`.
+- The merge preserves the independently developed C64 palette, charset,
+  layered-sprite, SID, and role-aware screen tooling.
+- The profile contract types are part of the declared `tools.pipeline` public
+  API. The optimizer module remains deliberately lazy and is still invoked as
+  `tools.pipeline.art_optimizer`.
+- `tools/pipeline/tests/test_art_optimizer_integration.py` covers the merged
+  public API, example profiles, scene path resolution, deterministic analysis,
+  and byte-for-byte source asset preservation.
+- This integration is local only. It has not been pushed and no preservation
+  branch or worktree has been deleted.
 
 ## Branch
 
-- Branch: `codex/art-optimization-contract`
+- Original branch: `codex/art-optimization-contract`
+- Merged local tip: `e6f9c40`
+- Local merge commit: `b827c18`
 - Base branch at time of work: `master`
 - First pushed commit: `d95d357 Add art optimization contracts`
 - PR URL helper: <https://github.com/Project12x/ARDK/pull/new/codex/art-optimization-contract>

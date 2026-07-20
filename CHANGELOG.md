@@ -1,5 +1,24 @@
 # Changelog
 
+## 2026-07-20
+
+- Merged `origin/codex/art-optimization-contract` into the complete local C64
+  feature line on canonical `master` with merge commit `b827c18`. The result
+  retains the C64 palette, charset, layered-sprite, SID, and role-aware screen
+  tooling alongside the art/scene optimizer, capability profiles, and palette
+  planning contracts.
+- Completed the semantic `tools.pipeline` integration by declaring the art
+  profile contract types in the public export list and added regression tests
+  for public imports, profile loading, scene path resolution, deterministic
+  reporting, and read-only source asset handling.
+- Retained local safety tags `c64-collapse-safety-b40b328`,
+  `ardk-pre-all-branch-merge-f47cd6d`, and
+  `ardk-art-optimization-e6f9c40`. No branch, tag, or worktree was deleted or
+  pushed. Historical `origin/legacy-pre-split` remains deliberately excluded.
+- Verified 113 focused C64 tests and the 445-test canonical non-interactive
+  suite (445 passed, 1 skipped), including the new art optimizer integration
+  coverage.
+
 ## 2026-07-19
 
 - Fast-forwarded local `master` through the complete C64 feature line as a
