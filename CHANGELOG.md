@@ -2,11 +2,13 @@
 
 ## 2026-07-19
 
-- Reconciled the complete C64 feature line onto canonical local `master` by
-  fast-forwarding through `b40b328` and retaining the handoff documentation
-  commit above it.
+- Fast-forwarded local `master` through the complete C64 feature line as a
+  reversible holding step and retained the handoff documentation above it.
+  This is not the final reconciliation: the separate art-optimization line and
+  another branch being recovered from a different PC still need to be merged.
 - Retained local safety tag `c64-collapse-safety-b40b328` at the complete C64
-  commit; it is intentionally local and must not be pushed.
+  commit; it is intentionally local and must not be pushed. No duplicate branch
+  or worktree cleanup is authorized until every ARDK line is present.
 
 ## 2026-07-18
 
