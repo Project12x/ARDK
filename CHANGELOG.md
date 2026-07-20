@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-07-19
+
+- Reconciled the complete C64 feature line onto canonical local `master` by
+  fast-forwarding through `b40b328` and retaining the handoff documentation
+  commit above it.
+- Retained local safety tag `c64-collapse-safety-b40b328` at the complete C64
+  commit; it is intentionally local and must not be pushed.
+
 ## 2026-07-18
 
 - Added an opt-in C64 role-aware screen bakeoff with full-resolution indexed
