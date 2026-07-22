@@ -1,5 +1,26 @@
 # Changelog
 
+## 3.7.0 - 2026-07-21
+
+- Added deterministic, non-mutating scene-level palette reduction proposals to
+  the art optimizer. Over-budget PAL slots now report exact raw/scene-weighted
+  usage, before/after unions, affected assets, ordered Genesis-valid merges,
+  CIELab cost, target reuse, and constraint-blocked outcomes.
+- Added hard protected-color handling and explicit protected-ramp colors,
+  role binding, endpoint preservation, and minimum-step floors. Legacy
+  semantic-only ramps are reported as unresolved instead of being guessed.
+- Added an incremental, stale-safe candidate queue with cached CIELab distances
+  so the reducer remains practical across the full 512-color Genesis CRAM
+  space; scene results remain identical to full candidate rescoring.
+- Fixed duplicate-path scene instances to retain their positional roles and
+  multiplicity during palette planning; added exhaustive snapped-color counts
+  to human/JSON analysis data.
+- Hardened system and game profile validation for usable palette budgets and
+  finite, non-boolean scoring weights.
+- Added focused read-only, determinism, multiplicity, shared-color, ramp,
+  profile, and CLI tests plus pinned MIT provenance for the Porytiles patterns
+  used alongside SuperFamiconv research.
+
 ## 3.6.0 - 2026-07-21
 
 - Added a strict, hash-pinned SNES 2/3/4bpp and BGR555 CGRAM to Genesis scene

@@ -116,17 +116,36 @@
     {
       "name": "player_skin_or_face",
       "role": "player_readability",
-      "minimum_steps": 3
+      "minimum_steps": 3,
+      "asset_roles": ["player"],
+      "colors": [
+        [255, 218, 182],
+        [218, 182, 145],
+        [182, 109, 72]
+      ]
     },
     {
       "name": "enemy_warning_red",
       "role": "threat_readability",
-      "minimum_steps": 3
+      "minimum_steps": 3,
+      "asset_roles": ["enemies"],
+      "colors": [
+        [255, 72, 72],
+        [182, 36, 36],
+        [109, 0, 0]
+      ]
     },
     {
       "name": "background_purple_shadow",
       "role": "mood",
-      "minimum_steps": 4
+      "minimum_steps": 4,
+      "asset_roles": ["world_background"],
+      "colors": [
+        [182, 72, 182],
+        [145, 36, 145],
+        [109, 36, 109],
+        [72, 0, 72]
+      ]
     }
   ],
   "scoring_weights": {

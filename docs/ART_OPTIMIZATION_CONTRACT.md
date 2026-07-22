@@ -168,6 +168,39 @@ It reports for each slot:
 This is still not a final solver. It is the bridge between "palette pressure exists"
 and "here is the first PAL0-PAL3 assignment ARDK recommends."
 
+## Palette Reduction Proposal
+
+For every over-budget slot, the report also includes a deterministic
+`palette_reduction_proposals` record. It operates on the complete scene union,
+counts a shared RGB once, weights merge damage by exact pixels and scene
+`max_simultaneous`, and proposes only source-to-existing-target merges. Source
+art is never changed.
+
+Protected colors are snapped through the target system policy and may not be
+removed. Protected ramps become hard constraints when they declare ordered
+`colors`, an optional `asset_roles` list, and `minimum_steps`. Their first and
+last present colors are endpoints. A semantic name/role-only ramp is allowed
+but reported as `unresolved`; the optimizer will not infer colors from prose.
+
+Example:
+
+```json
+{
+  "protected_ramps": [
+    {
+      "name": "player_skin",
+      "role": "readability",
+      "asset_roles": ["player"],
+      "minimum_steps": 3,
+      "colors": [[255, 218, 182], [218, 182, 145], [182, 109, 72]]
+    }
+  ]
+}
+```
+
+See `docs/PALETTE_REDUCTION_PROPOSALS.md` for scoring, determinism, report
+fields, pinned source research, and current limitations.
+
 ## Genesis First
 
 Genesis is the first proving ground because it forces useful constraints:

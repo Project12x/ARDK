@@ -7,6 +7,7 @@ project wants to look like inside that envelope.
 """
 
 from dataclasses import asdict, dataclass, field
+from math import isfinite
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 import json
@@ -19,6 +20,30 @@ except ImportError:
 
 
 ProfileData = Dict[str, Any]
+
+
+def _is_rgb_triplet(value: Any) -> bool:
+    """Return whether a value is a strict 8-bit RGB triplet."""
+    return (
+        isinstance(value, (list, tuple))
+        and len(value) == 3
+        and all(
+            not isinstance(channel, bool)
+            and isinstance(channel, int)
+            and 0 <= channel <= 255
+            for channel in value
+        )
+    )
+
+
+def _is_finite_non_negative_number(value: Any) -> bool:
+    """Return whether a scoring weight is finite, numeric, and non-negative."""
+    return (
+        not isinstance(value, bool)
+        and isinstance(value, (int, float))
+        and isfinite(float(value))
+        and value >= 0
+    )
 
 
 class ArtProfileError(ValueError):
@@ -142,12 +167,41 @@ class SystemCapabilityProfile:
             warnings.append("display_name is required")
 
         colors_per_palette = self.palettes.get("colors_per_palette")
-        if not isinstance(colors_per_palette, int) or colors_per_palette <= 0:
+        if (
+            isinstance(colors_per_palette, bool)
+            or not isinstance(colors_per_palette, int)
+            or colors_per_palette <= 0
+        ):
             warnings.append("palettes.colors_per_palette should be a positive integer")
 
         palette_count = self.palettes.get("count")
-        if not isinstance(palette_count, int) or palette_count <= 0:
+        if (
+            isinstance(palette_count, bool)
+            or not isinstance(palette_count, int)
+            or palette_count <= 0
+        ):
             warnings.append("palettes.count should be a positive integer")
+
+        usable_colors = self.palettes.get("usable_colors_per_palette")
+        if usable_colors is not None:
+            if (
+                isinstance(usable_colors, bool)
+                or not isinstance(usable_colors, int)
+                or usable_colors <= 0
+            ):
+                warnings.append(
+                    "palettes.usable_colors_per_palette should be a positive integer"
+                )
+            elif (
+                isinstance(colors_per_palette, int)
+                and not isinstance(colors_per_palette, bool)
+                and colors_per_palette > 0
+                and usable_colors > colors_per_palette
+            ):
+                warnings.append(
+                    "palettes.usable_colors_per_palette should not exceed "
+                    "palettes.colors_per_palette"
+                )
 
         transparent_index = self.palettes.get("transparent_index")
         if isinstance(transparent_index, int) and isinstance(colors_per_palette, int):
@@ -161,6 +215,17 @@ class SystemCapabilityProfile:
         sprites_per_scanline = self.sprites.get("sprites_per_scanline")
         if sprites_per_scanline is not None and int(sprites_per_scanline) <= 0:
             warnings.append("sprites.sprites_per_scanline should be positive")
+
+        scoring_weights = self.optimization_defaults.get("scoring_weights", {})
+        if not isinstance(scoring_weights, dict):
+            warnings.append("optimization_defaults.scoring_weights should be a mapping")
+        else:
+            for name, weight in scoring_weights.items():
+                if not _is_finite_non_negative_number(weight):
+                    warnings.append(
+                        "optimization_defaults.scoring_weights."
+                        f"{name} should be a finite non-negative number"
+                    )
 
         return warnings
 
@@ -238,8 +303,48 @@ class GameArtDirectionProfile:
             warnings.append("target_system is required")
 
         for name, weight in self.scoring_weights.items():
-            if not isinstance(weight, (int, float)) or weight < 0:
-                warnings.append(f"scoring_weights.{name} should be a non-negative number")
+            if not _is_finite_non_negative_number(weight):
+                warnings.append(
+                    f"scoring_weights.{name} should be a finite non-negative number"
+                )
+
+        for index, protected in enumerate(self.protected_colors):
+            prefix = f"protected_colors[{index}]"
+            if not isinstance(protected, dict):
+                warnings.append(f"{prefix} should be a mapping")
+                continue
+            if not _is_rgb_triplet(protected.get("rgb")):
+                warnings.append(f"{prefix}.rgb should be three integers in the range 0..255")
+
+        for index, ramp in enumerate(self.protected_ramps):
+            prefix = f"protected_ramps[{index}]"
+            if not isinstance(ramp, dict):
+                warnings.append(f"{prefix} should be a mapping")
+                continue
+            minimum_steps = ramp.get("minimum_steps", 1)
+            if (
+                isinstance(minimum_steps, bool)
+                or not isinstance(minimum_steps, int)
+                or minimum_steps <= 0
+            ):
+                warnings.append(f"{prefix}.minimum_steps should be a positive integer")
+            if "colors" in ramp:
+                colors = ramp["colors"]
+                if not isinstance(colors, list) or not colors:
+                    warnings.append(f"{prefix}.colors should be a non-empty list")
+                elif any(not _is_rgb_triplet(color) for color in colors):
+                    warnings.append(
+                        f"{prefix}.colors entries should be RGB integer triplets"
+                    )
+                elif isinstance(minimum_steps, int) and minimum_steps > len(colors):
+                    warnings.append(
+                        f"{prefix}.minimum_steps should not exceed its declared colors"
+                    )
+            if "asset_roles" in ramp and (
+                not isinstance(ramp["asset_roles"], list)
+                or any(not isinstance(role, str) or not role for role in ramp["asset_roles"])
+            ):
+                warnings.append(f"{prefix}.asset_roles should be a list of names")
 
         return warnings
 

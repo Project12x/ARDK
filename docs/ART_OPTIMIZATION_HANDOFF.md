@@ -1,6 +1,6 @@
 # Art Optimization Handoff
 
-Last updated: 2026-07-20
+Last updated: 2026-07-21
 
 ## Current Integration Status
 
@@ -14,6 +14,11 @@ Last updated: 2026-07-20
 - `tools/pipeline/tests/test_art_optimizer_integration.py` covers the merged
   public API, example profiles, scene path resolution, deterministic analysis,
   and byte-for-byte source asset preservation.
+- The active `codex/palette-reduction-proposals` line adds deterministic,
+  scene-weighted palette reduction proposals to the existing dry-run report.
+- `tools/pipeline/tests/test_palette_reduction_proposals.py` covers protected
+  colors, hard ramp floors, multiplicity, shared colors, stable output, and CLI
+  source preservation.
 - This integration is local only. It has not been pushed and no preservation
   branch or worktree has been deleted.
 
@@ -114,7 +119,12 @@ It currently reports:
 - metasprite pressure,
 - scene-level sprite scanline pressure,
 - PAL0-PAL3 first-pass assignments,
-- over-budget palette slot warnings.
+- over-budget palette slot warnings,
+- exhaustive snapped-color usage counts,
+- scene-level palette reduction proposals for each over-budget slot,
+- CIELab merge cost weighted by pixels and `max_simultaneous`,
+- protected-color and protected-ramp assessments,
+- explicit `proposed` or constraint-`blocked` outcomes in human and JSON reports.
 
 Example result from the sample scene:
 
@@ -130,8 +140,13 @@ This is expected: the sample files are useful because they create obvious pressu
 - JSON examples are used because PyYAML was not installed locally.
 - YAML profiles/manifests are supported only when PyYAML is installed.
 - Scene manifest paths are resolved relative to the manifest file.
-- The palette planner is not yet an optimizer; it is a deterministic explainer.
-- The palette planner counts unique Genesis-snapped RGB colors, not semantic ramps.
+- The reducer is still a deterministic explainer: it proposes changes but never
+  recolors or overwrites source art.
+- Protected ramps are machine-enforced only when the profile declares ordered
+  `colors`; semantic name-only ramps are reported as unresolved rather than guessed.
+- The current reducer works inside existing slot assignments. Cross-slot moves,
+  palette mutation/improvement, asset splitting, and a persistent global
+  `PalettePlan` remain future work.
 - Shadow/highlight mode is represented as a scoring concern, not yet simulated.
 - `AGENTS.md` remains untracked and was intentionally excluded from commits.
 - Git emits a warning about `C:\Users\estee/.config/git/ignore` permission denial; it
@@ -143,28 +158,29 @@ This is expected: the sample files are useful because they create obvious pressu
 python -m py_compile tools\pipeline\art_profiles.py tools\pipeline\art_optimizer.py
 python -m tools.pipeline.art_optimizer --system-profile profiles\systems\genesis.json --art-direction profiles\games\example_genesis_style.json --scene-manifest profiles\scenes\example_genesis_scene.json
 python -c "from tools.pipeline.art_optimizer import load_and_analyze_scene; r=load_and_analyze_scene('profiles/systems/genesis.json','profiles/games/example_genesis_style.json','profiles/scenes/example_genesis_scene.json'); print(r.scene_summary['scene_id'], len(r.assets), r.verdict['palette_fit'])"
+python -m pytest tools/pipeline/tests/test_palette_reduction_proposals.py tools/pipeline/tests/test_art_optimizer_integration.py -q
+python -m pytest tools/pipeline/tests tools/tests tools/test_premade_to_sgdk.py -q
 ```
+
+Current result: 20 focused tests passed; the canonical non-interactive suite
+passed 520 tests with 1 skipped test. The only warning is an existing Pillow
+deprecation in `tools/premade_to_sgdk.py`.
+
+## Completed Slice: Reduction Proposals
+
+Each over-budget PAL slot now receives a non-mutating proposal containing exact
+scene usage, protected colors and ramps, ordered merge candidates, perceptual
+costs, affected assets, and before/after union colors. See
+`docs/PALETTE_REDUCTION_PROPOSALS.md` for the report and profile contract.
+
+The implementation uses pattern-only guidance from pinned MIT revisions of
+SuperFamiconv and Porytiles. ARDK's reducer remains purpose-built because those
+upstreams solve exact palette packing rather than semantic scene color merging.
 
 ## Next Slice
 
-Add palette reduction proposals.
-
-For each over-budget palette slot, the next report should propose:
-
-- which colors are safest to merge,
-- which colors are likely protected by art direction,
-- which ramps should be preserved,
-- which assets should move to another slot,
-- whether the asset should split into multiple palette-backed variants,
-- what tradeoff the user is accepting.
-
-Suggested next implementation shape:
-
-- add `PaletteReductionProposal` dataclass,
-- group snapped colors into crude ramps by hue/value,
-- mark protected colors/ramps from the game profile,
-- propose merges by nearest Genesis-valid color,
-- output proposals without mutating source art.
-
-That turns “PAL1 is 21 colors over budget” into “merge these neutrals, preserve this
-skin ramp, and keep the hero accent.”
+Create the stable, hashable `PalettePlan` artifact and a dedicated
+`plan-palettes` command. It should preserve the current reduction proposal as a
+reviewable input, add cross-slot assignment/move candidates, and establish the
+contract later used by palette improvement and exporters. Do not apply recolors
+until the plan has an explicit approval boundary and indexed preview proof.

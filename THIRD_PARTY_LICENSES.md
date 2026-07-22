@@ -1,7 +1,7 @@
 # Third-Party Licenses and Provenance
 
 ARDK is licensed under the MIT License. This file records the pinned upstream
-code references used while implementing its SNES-to-Genesis conversion path.
+code references used while implementing its conversion and palette tooling.
 The notices below apply to the identified upstream material; they do not grant
 rights to user-supplied ROMs, artwork, audio, or other game assets.
 
@@ -50,7 +50,8 @@ because ARDK does not reuse the upstream Opus component.
 - Pinned commit: `d903daf1b74c9ec6db7949fe62af2f0b58bdc23b`
 - SPDX license identifier: `MIT`
 - Files inspected: `src/Mode.h`, `src/Map.h`, `src/Tiles.cpp`,
-  `src/Palette.cpp`, and `src/Map.cpp`
+  `src/Palette.cpp`, `src/Palette.h`, `src/Common.h`, `src/Color.h`, and
+  `src/Map.cpp`
 - Reuse mode: pattern-only reference and output verification; no source copied
 
 Upstream license notice:
@@ -75,6 +76,58 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
+```
+
+## grunt-lucas/porytiles
+
+- Repository: <https://github.com/grunt-lucas/porytiles>
+- Pinned commit: `ba9a4d7cf1ff087901a97a15f39d302b8ffa0cc2`
+- SPDX license identifier: `MIT`
+- Files inspected:
+  `porytiles/lib/domain/packing/services/best_fusion_strategy.cpp`,
+  `porytiles/include/porytiles/domain/packing/services/best_fusion_strategy.hpp`,
+  `porytiles/lib/domain/packing/algorithms/packing_metrics.cpp`,
+  `porytiles/include/porytiles/domain/packing/algorithms/packing_metrics.hpp`,
+  `porytiles/lib/domain/packing/services/backtracking_strategy.cpp`,
+  `porytiles/include/porytiles/domain/packing/services/backtracking_strategy.hpp`,
+  `porytiles/lib/domain/packing/services/palette_packer.cpp`,
+  `porytiles/include/porytiles/domain/packing/models/palette_hint.hpp`,
+  `porytiles/include/porytiles/domain/packing/models/prefilled_palette.hpp`,
+  `porytiles/include/porytiles/domain/packing/models/packable_tile.hpp`,
+  `porytiles/include/porytiles/domain/packing/models/packed_palette.hpp`, and
+  `porytiles/lib/domain/services/anim_key_frame_mangler.cpp`; corroborating
+  tests inspected:
+  `porytiles/tests/unit/domain/packing/services/backtracking_strategy_test.cpp`
+  and `porytiles/tests/unit/domain/services/anim_key_frame_mangler_test.cpp`
+- Reuse mode: pattern-only reference for multiplicity-aware palette reuse,
+  protected/locked entries, atomic palette/color hints adapted as ARDK ramp
+  constraints, deterministic candidate order, and explicit change records; no
+  source copied
+
+Upstream license notice:
+
+```text
+MIT License
+
+Copyright (c) 2026 grunt-lucas
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 ```
 
 ## Stephane-D/SGDK

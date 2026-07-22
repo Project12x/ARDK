@@ -1,6 +1,6 @@
 # Palette Intelligence and Cross-System Asset Roadmap
 
-Last updated: 2026-06-24
+Last updated: 2026-07-21
 
 ## North Star
 
@@ -87,22 +87,22 @@ of external tools around as comparison oracles:
 ### Palette Intelligence
 
 1. **Project palette registry** — **Partial**. `PaletteManager` can save/load palette definitions; next step is a canonical project-level manifest schema.
-2. **Scene-level palette planning** — **Proposed**. Need a planner that considers all visible sprites, backgrounds, UI, and effects together.
+2. **Scene-level palette planning** — **Partial**. Scene manifests now drive slot-union analysis and reduction proposals; global assignment and approved plan artifacts remain.
 3. **Asset-group palette planning** — **Partial**. Palette purposes exist; need group manifests such as `player`, `enemies`, `terrain`, `ui`, `fx`.
 4. **Semantic color roles** — **Partial**. Palette slots have purpose metadata; individual colors need roles like skin, metal, outline, shadow, highlight.
-5. **Locked colors and protected ramps** — **Partial**. Palette slots can be locked; need per-color and per-ramp locks.
-6. **Palette reuse scoring** — **Proposed**. Score whether an asset should reuse an existing palette or justify a new one.
+5. **Locked colors and protected ramps** — **Partial**. Reduction proposals enforce protected colors plus explicit ramp endpoints/minimum steps; exporters do not yet consume these locks.
+6. **Palette reuse scoring** — **Partial**. Reduction candidates score scene-weighted target reuse; cross-slot reuse scoring remains.
 7. **Perceptual color distance** — **Built**. Lab and perceptual matching exist in quantization and palette conversion modules.
 8. **HSV/value/ramp scoring** — **Proposed**. Need scoring that preserves readable ramps, not just nearest individual colors.
 9. **Contrast/readability scoring** — **Partial**. Palette image text contrast exists; asset-level readability scoring does not.
-10. **Palette budget reports** — **Partial**. Usage reports exist; need per-scene/per-platform budget summaries.
+10. **Palette budget reports** — **Built for Genesis scenes**. Human and JSON reports include per-slot union usage, weighted counts, reductions, and blocked constraints.
 
 ### Genesis Proving Ground
 
 11. **Genesis 4 x 16 palette model** — **Built**. Platform configs and palette manager both model Genesis palette limits.
 12. **Transparency/index-zero handling** — **Partial**. Several modules reserve index 0; this needs consistent validation across all exporters.
 13. **CRAM quantization and preview** — **Partial**. CRAM export and Genesis snapping exist; preview/reporting should be unified.
-14. **Sprite/background palette assignment** — **Proposed**. Need a solver that assigns assets to PAL0-PAL3 by scene.
+14. **Sprite/background palette assignment** — **Partial**. Deterministic role/manifest assignment exists; optimization and cross-slot moves remain.
 15. **Palette conflict detection** — **Partial**. Sprite validation exists; cross-scene conflict detection is the missing step.
 16. **Shadow/highlight simulation** — **Proposed**. Need Genesis VDP shadow/highlight mode preview, not just drop-shadow sprite effects.
 17. **Shadow/highlight-safe suggestions** — **Proposed**. Planner should identify colors that survive or benefit from shadow/highlight mode.
@@ -125,8 +125,8 @@ of external tools around as comparison oracles:
 
 ### Agentic Conversion
 
-31. **Explain tradeoffs output** — **Proposed**. Every conversion should explain what changed and why.
-32. **Palette sacrifice proposals** — **Proposed**. The agent should suggest mergers, ramp cuts, or palette reallocations before applying them.
+31. **Explain tradeoffs output** — **Partial**. Palette reductions now explain merges, cost, reuse, protections, and affected assets in dry-run reports.
+32. **Palette sacrifice proposals** — **Built for in-slot reduction**. Scene reports suggest deterministic merges and report when protected constraints block them; reallocations remain.
 33. **Art-direction preference prompts** — **Proposed**. Ask when choices are genuinely aesthetic: contrast vs fidelity, smoother ramps vs bolder silhouettes.
 34. **Before/after/contact-sheet previews** — **Partial**. Palette images exist; need generated contact sheets for assets and scenes.
 35. **Multi-target comparison sheets** — **Proposed**. Show Genesis/NES/GB/C64/etc. side by side from the same source set.
@@ -140,8 +140,8 @@ of external tools around as comparison oracles:
 
 41. **Platform-aware default palette extraction** — **In Flight**. Multiple extractors exist; the canonical `Pipeline` path should stop falling back to NES-centric behavior for Genesis.
 42. **Global planning before per-asset export** — **Proposed**. Add a planning phase before quantization/export.
-43. **Project and scene manifests** — **Proposed**. Define manifests that list assets, roles, scene groups, target platforms, and palette policies.
-44. **Palette reports on every export** — **Partial**. Some reports exist; require consistent machine-readable and human-readable reports.
+43. **Project and scene manifests** — **Partial**. Scene manifests list assets, roles, multiplicity, target, and palette overrides; the project-level plan is still missing.
+44. **Palette reports on every export** — **Partial**. The optimizer has consistent human/JSON reports; exporters do not yet require or consume them.
 45. **Cross-platform regression tests** — **Partial**. Perceptual and dither tests exist; add Genesis/NES/C64/GB scene-level fixtures.
 46. **Golden sample assets** — **Proposed**. Add tiny committed fixtures that expose palette sharing, ramps, gradients, transparency, and conflicts.
 47. **Visual diff tooling** — **Proposed**. Add quantization/recolor diffs with palette and perceptual error summaries.
@@ -194,19 +194,19 @@ of external tools around as comparison oracles:
 - Build a flagship demo from one source asset family to Genesis + NES first.
 - Expand the demo to GB/C64/SMS once the planner interfaces stabilize.
 
-## First Implementation Slice
+## First Implementation Slice Status
 
 The first useful slice should avoid rewriting existing systems. It should connect them:
 
-1. Define a `PalettePlan` artifact that references existing `PaletteManager` slots.
-2. Add a dry-run `plan-palettes` CLI command that reads a list of assets and target platform.
-3. For Genesis, extract candidate palettes from all assets, snap them to CRAM, and score reuse pressure.
-4. Emit a human report: palette slots, colors used, conflicts, likely sacrifices, and suggested assignments.
-5. Emit a machine report: JSON with palette assignments and warnings.
+1. Define a `PalettePlan` artifact that references existing `PaletteManager` slots. **Next.**
+2. Add a dry-run `plan-palettes` CLI command that reads a list of assets and target platform. **Next; the existing optimizer CLI is the current entry point.**
+3. For Genesis, extract candidate palettes from all assets, snap them to CRAM, and score reuse pressure. **Built for visible-together scene manifests.**
+4. Emit a human report: palette slots, colors used, conflicts, likely sacrifices, and suggested assignments. **Built, including reduction proposals.**
+5. Emit a machine report: JSON with palette assignments and warnings. **Built, including deterministic proposal records.**
 6. Run optional external comparisons against SuperFamiconv/Rilden-style workflows when configured.
 7. Add fixtures and tests for one player sprite, one enemy sprite, one background tile sample, and one UI sample.
 8. Wire the existing Genesis exporter to optionally consume the generated plan.
-8. Only after that, add preview/contact-sheet generation.
+9. Only after that, add preview/contact-sheet generation.
 
 This keeps ARDK's broader cross-system ambition intact while making Genesis the first
 place where the palette planner becomes real, testable, and useful.

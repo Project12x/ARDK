@@ -80,6 +80,12 @@ python tools/convert_snes_genesis_scene.py \
   --manifest scenes/title.json --manifest-sha256 <64-hex-sha256> \
   --output-dir generated/title --no-dry-run
 
+# Analyze a visible-together Genesis scene and propose palette reductions
+python -m tools.pipeline.art_optimizer \
+  --system-profile profiles/systems/genesis.json \
+  --art-direction profiles/games/example_genesis_style.json \
+  --scene-manifest profiles/scenes/example_genesis_scene.json
+
 # Build a game for a platform
 python tools/ardk_build.py --platform genesis
 ```
@@ -127,6 +133,12 @@ tile order, and emits Genesis tile, CRAM, map, SAT, metadata, and preview
 artifacts. Its preview is reconstructed from the emitted target bytes so color,
 endianness, flips, transparency, and vertical-first hardware sprite ordering
 are exercised before emulator integration.
+
+The [scene palette reducer](docs/PALETTE_REDUCTION_PROPOSALS.md) analyzes each
+PAL slot's full visible color union, weights perceptual merge cost by scene
+multiplicity, preserves declared colors and ramp floors, and emits deterministic
+human/JSON proposals. It is dry-run only: no source image is recolored or
+overwritten.
 
 The [SID music pipeline](docs/C64_SID_MUSIC.md) preserves a richer neutral
 event score while emitting assigned MIDI and a compact frame-timed SID command
