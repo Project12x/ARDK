@@ -25,11 +25,14 @@ from configs.console_registry import (  # noqa: E402
     ConsoleTarget,
     DisplayDomain,
     InvalidConsoleTargetError,
+    PlaneMapCapabilities,
+    PlaneMapFragmentLayout,
     UnknownConsoleError,
     canonical_json,
     compose_console_target,
     get_console_registry,
     get_console_target,
+    get_plane_map_capabilities,
     normalize_console_token,
 )
 
@@ -63,6 +66,104 @@ def _mutable_registry_graphics(data, component_id: str = "genesis"):
 
 def _mutable_component(data, component_id: str):
     return next(item for item in data["components"] if item["id"] == component_id)
+
+
+def test_genesis_plane_map_capabilities_are_shared_by_base_and_addon_workflows():
+    base = get_plane_map_capabilities("genesis")
+    sega_cd = get_plane_map_capabilities("Sega CD", "genesis.vdp")
+    sega_32x = get_plane_map_capabilities("32X", "genesis.vdp")
+
+    assert isinstance(base, PlaneMapCapabilities)
+    assert base == sega_cd == sega_32x
+    assert base.domain_id == "genesis.vdp"
+    assert base.scrolling_planes == 2
+    assert base.window_planes == 1
+    assert base.plane_names == ("plane_a", "plane_b", "window")
+    assert base.legal_cell_geometries == (
+        (32, 32),
+        (64, 32),
+        (32, 64),
+        (64, 64),
+        (128, 32),
+        (32, 128),
+    )
+    assert base.max_cells == 4096
+    assert base.name_word_bits == 16
+    assert base.name_word_bytes == 2
+    assert base.name_word_byte_order == "big"
+    assert base.name_word_encoding == "genesis_vdp_name_word"
+    assert get_console_target("genesis").plane_map_capabilities() == base
+
+
+def test_plane_map_fragment_layout_derives_hardware_geometry_and_byte_strides():
+    capabilities = get_plane_map_capabilities("genesis")
+    layout = capabilities.fragment_layout(40, 28)
+
+    assert isinstance(layout, PlaneMapFragmentLayout)
+    assert capabilities.smallest_geometry_for(40, 28) == (64, 32)
+    assert layout.to_dict() == {
+        "fragment_columns": 40,
+        "fragment_rows": 28,
+        "fragment_bytes": 2240,
+        "plane_columns": 64,
+        "plane_rows": 32,
+        "plane_bytes": 4096,
+        "name_word_bytes": 2,
+        "source_row_stride_bytes": 80,
+        "destination_row_stride_bytes": 128,
+        "row_copy_bytes": 80,
+        "requires_row_stride_copy": True,
+        "upload_contract": "row-stride-aware-rectangular-copy-required",
+    }
+    assert capabilities.smallest_geometry_for(32, 33) == (32, 64)
+    assert capabilities.smallest_geometry_for(80, 20) == (128, 32)
+    assert capabilities.fragment_layout(64, 20).requires_row_stride_copy is False
+
+    with pytest.raises(InvalidConsoleTargetError) as caught:
+        capabilities.fragment_layout(40, 28, plane_geometry=(32, 64))
+    assert caught.value.code == "plane_fragment_overflow"
+
+    with pytest.raises(InvalidConsoleTargetError) as caught:
+        capabilities.fragment_layout(80, 40)
+    assert caught.value.code == "plane_fragment_overflow"
+
+
+@pytest.mark.parametrize(
+    ("mutate", "expected_code"),
+    [
+        (
+            lambda plane_map: plane_map["legal_cell_geometries"].append([32, 32]),
+            "duplicate_plane_geometry",
+        ),
+        (
+            lambda plane_map: plane_map.__setitem__("max_cells", 2048),
+            "plane_cell_limit_mismatch",
+        ),
+        (
+            lambda plane_map: plane_map["name_word"].__setitem__(
+                "byte_order", "middle"
+            ),
+            "invalid_plane_name_word_byte_order",
+        ),
+        (
+            lambda plane_map: plane_map["rectangular_fragments"].__setitem__(
+                "destination_row_stride", "fragment_columns"
+            ),
+            "invalid_plane_fragment_contract",
+        ),
+    ],
+)
+def test_registry_validation_rejects_invalid_plane_map_contracts(
+    mutate, expected_code
+):
+    data = deepcopy(get_console_registry().to_dict())
+    plane_map = _mutable_registry_graphics(data)["planes"]["map"]
+    mutate(plane_map)
+
+    with pytest.raises(ConsoleRegistryError) as caught:
+        ConsoleRegistry.from_dict(data)
+
+    assert caught.value.code == expected_code
 
 
 @pytest.mark.parametrize(
@@ -1084,6 +1185,30 @@ def test_checked_in_and_generated_genesis_art_profiles_match_canonical_core_limi
         assert {key: checked_values[key] for key in keys} == {
             key: generated_values[key] for key in keys
         }
+    expected_planes = get_plane_map_capabilities("genesis").to_dict()
+    assert generated.planes == expected_planes
+    assert {
+        key: checked_in.planes[key] for key in expected_planes
+    } == expected_planes
+    assert checked_in.planes["plane_sizes_tiles"] == expected_planes["map"][
+        "legal_cell_geometries"
+    ]
+
+
+def test_registry_backed_system_profile_projects_and_validates_plane_map_limits():
+    from pipeline.art_profiles import SystemCapabilityProfile
+
+    profile = SystemCapabilityProfile.from_console_registry(
+        "genesis+sega_cd", display_domain="genesis.vdp"
+    )
+
+    assert profile.planes == get_plane_map_capabilities(
+        "genesis+sega_cd", "genesis.vdp"
+    ).to_dict()
+    profile.planes["map"]["name_word"]["byte_order"] = "little"
+    warnings = profile.validate()
+    assert len(warnings) == 1
+    assert warnings[0].startswith("planes.canonical drifts from canonical capability")
 
 
 @pytest.mark.parametrize(
@@ -1555,12 +1680,15 @@ def test_console_registry_is_exposed_by_the_public_pipeline_api():
         "ConsoleRegistry",
         "ConsoleTarget",
         "DisplayDomain",
+        "PlaneMapCapabilities",
+        "PlaneMapFragmentLayout",
         "UnknownConsoleError",
         "InvalidConsoleTargetError",
         "AmbiguousDisplayDomainError",
         "get_console_registry",
         "get_console_target",
         "compose_console_target",
+        "get_plane_map_capabilities",
         "normalize_console_token",
         "canonical_console_json",
     }
@@ -1569,6 +1697,8 @@ def test_console_registry_is_exposed_by_the_public_pipeline_api():
     assert pipeline.ConsoleRegistry is ConsoleRegistry
     assert pipeline.ConsoleTarget is ConsoleTarget
     assert pipeline.get_console_target is get_console_target
+    assert pipeline.PlaneMapCapabilities is PlaneMapCapabilities
+    assert pipeline.get_plane_map_capabilities is get_plane_map_capabilities
     assert pipeline.canonical_console_json is canonical_json
 
 

@@ -13,8 +13,11 @@ Reference/reuse record
 This is an internal direct reuse of ARDK's MIT-licensed Genesis helpers:
 ``genesis_export.find_tile_match`` (including its packed-tile flip functions)
 and ``snes_genesis_scene.genesis_name_word``.  No external source is copied.
-The preview proof itself records the pinned SGDK and SuperFamiconv sources used
-pattern-only by ARDK's target-byte implementation.
+Plane geometries and rectangular row/stride behavior were checked facts-only
+against MIT-licensed SGDK commit
+``9c26b394f100744814863e44ecf8ec065aafb279`` in ``inc/vdp.h``,
+``src/vdp.c``, ``inc/vdp_tile.h``, and ``src/vdp_tile.c``. The preview proof
+records ARDK's other pinned SGDK and SuperFamiconv pattern-only references.
 """
 
 from __future__ import annotations
@@ -26,6 +29,19 @@ import os
 from pathlib import Path
 import tempfile
 from typing import Any, Mapping
+
+if __package__.startswith("tools."):
+    from ..configs.console_registry import (
+        ConsoleRegistryError,
+        PlaneMapCapabilities,
+        get_plane_map_capabilities,
+    )
+else:
+    from configs.console_registry import (
+        ConsoleRegistryError,
+        PlaneMapCapabilities,
+        get_plane_map_capabilities,
+    )
 
 from .genesis_export import find_tile_match, flip_tile_h, flip_tile_v
 from .palette_preview import PalettePreviewBundle, PalettePreviewError, PalettePreviewProof
@@ -41,10 +57,18 @@ GENESIS_PLANE_MAP_SUFFIX = ".plane-map.bin"
 GENESIS_PLANE_METADATA_SUFFIX = ".plane-compaction.json"
 
 _MAX_VDP_TILE_INDEX = 0x7FF
-_MAX_PLANE_CELLS = 4096
 
 
 GenesisPlaneError = PalettePreviewError
+
+
+def _genesis_plane_map_capabilities() -> PlaneMapCapabilities:
+    try:
+        return get_plane_map_capabilities("genesis", "genesis.vdp")
+    except ConsoleRegistryError as error:
+        raise GenesisPlaneError(
+            f"canonical Genesis plane-map capabilities are invalid: {error}"
+        ) from None
 
 
 def _sha256_bytes(data: bytes) -> str:
@@ -92,7 +116,8 @@ class GenesisPlaneCompactionStats:
     hv_flip_matches: int
 
     def __post_init__(self) -> None:
-        _integer(self.total_tiles, "stats.total_tiles", 0, _MAX_PLANE_CELLS)
+        max_plane_cells = _genesis_plane_map_capabilities().max_cells
+        _integer(self.total_tiles, "stats.total_tiles", 0, max_plane_cells)
         _integer(
             self.unique_tiles,
             "stats.unique_tiles",
@@ -105,7 +130,7 @@ class GenesisPlaneCompactionStats:
             "v_flip_matches",
             "hv_flip_matches",
         ):
-            _integer(getattr(self, field), f"stats.{field}", 0, _MAX_PLANE_CELLS)
+            _integer(getattr(self, field), f"stats.{field}", 0, max_plane_cells)
         if self.total_tiles <= 0 or self.unique_tiles <= 0:
             raise GenesisPlaneError("plane compaction must contain at least one tile")
         matches = (
@@ -151,6 +176,7 @@ class GenesisPlaneCompaction:
     stats: GenesisPlaneCompactionStats
 
     def __post_init__(self) -> None:
+        plane_capabilities = _genesis_plane_map_capabilities()
         _digest(self.proof_sha256, "proof_sha256")
         _digest(
             self.assignment_cropped_indices_sha256,
@@ -161,8 +187,22 @@ class GenesisPlaneCompaction:
             raise GenesisPlaneError("assignment_id must be a non-empty string")
         _integer(self.width, "width", 1, 1 << 20)
         _integer(self.height, "height", 1, 1 << 20)
-        _integer(self.tile_columns, "tile_columns", 1, 128)
-        _integer(self.tile_rows, "tile_rows", 1, 128)
+        _integer(
+            self.tile_columns,
+            "tile_columns",
+            1,
+            max(columns for columns, _rows in plane_capabilities.legal_cell_geometries),
+        )
+        _integer(
+            self.tile_rows,
+            "tile_rows",
+            1,
+            max(rows for _columns, rows in plane_capabilities.legal_cell_geometries),
+        )
+        try:
+            plane_capabilities.fragment_layout(self.tile_columns, self.tile_rows)
+        except ConsoleRegistryError as error:
+            raise GenesisPlaneError(str(error)) from None
         _integer(
             self.source_tiled_indices_bytes,
             "source_tiled_indices_bytes",
@@ -185,7 +225,9 @@ class GenesisPlaneCompaction:
             raise GenesisPlaneError("source tile payload length is inconsistent")
         if len(self.tile_data) != self.stats.unique_tiles * GENESIS_TILE_BYTES:
             raise GenesisPlaneError("unique tile payload length is inconsistent")
-        if len(self.name_table) != self.stats.total_tiles * 2:
+        if len(self.name_table) != (
+            self.stats.total_tiles * plane_capabilities.name_word_bytes
+        ):
             raise GenesisPlaneError("name-table payload length is inconsistent")
         if self.base_tile + self.stats.unique_tiles - 1 > _MAX_VDP_TILE_INDEX:
             raise GenesisPlaneError("unique tiles exceed the Genesis VDP tile-index range")
@@ -195,8 +237,12 @@ class GenesisPlaneCompaction:
         ]
         reconstructed = bytearray(self.width * self.height)
         reconstructed_tiled = bytearray()
-        for offset in range(0, len(self.name_table), 2):
-            word = int.from_bytes(self.name_table[offset:offset + 2], "big")
+        word_bytes = plane_capabilities.name_word_bytes
+        for offset in range(0, len(self.name_table), word_bytes):
+            word = int.from_bytes(
+                self.name_table[offset:offset + word_bytes],
+                plane_capabilities.name_word_byte_order,
+            )
             if bool(word & 0x8000) != self.priority:
                 raise GenesisPlaneError("name-table priority differs from placement metadata")
             if ((word >> 13) & 3) != self.palette_bank:
@@ -238,6 +284,16 @@ class GenesisPlaneCompaction:
     def metadata(self) -> Mapping[str, Any]:
         """Return canonical, path-free metadata for the two target artifacts."""
 
+        plane_capabilities = _genesis_plane_map_capabilities()
+        layout = plane_capabilities.fragment_layout(self.tile_columns, self.tile_rows)
+        byte_order_abbreviation = (
+            "be" if plane_capabilities.name_word_byte_order == "big" else "le"
+        )
+        name_table_format = (
+            "genesis-plane-name-word-"
+            f"{byte_order_abbreviation}{plane_capabilities.name_word_bits}"
+            "-row-major-fragment"
+        )
         return {
             "schema": GENESIS_PLANE_COMPACTION_SCHEMA,
             "generator": {
@@ -259,18 +315,32 @@ class GenesisPlaneCompaction:
             "target": {
                 "display_domain_id": "genesis.vdp",
                 "tile_format": "genesis-4bpp-packed-8x8-row-major",
-                "name_table_format": "genesis-plane-name-word-be16-row-major-fragment",
+                "name_table_format": name_table_format,
+                "name_word_encoding": plane_capabilities.name_word_encoding,
+                "name_word_bits": plane_capabilities.name_word_bits,
+                "name_word_byte_order": plane_capabilities.name_word_byte_order,
                 "tile_width": 8,
                 "tile_height": 8,
                 "bytes_per_tile": GENESIS_TILE_BYTES,
-                "storage": "tightly-packed-visible-rectangle",
-                "upload_contract": "row-stride-aware-rectangular-copy-required",
+                "storage": plane_capabilities.fragment_storage,
+                "upload_contract": plane_capabilities.fragment_upload_contract,
+                "legal_plane_cell_geometries": [
+                    list(geometry)
+                    for geometry in plane_capabilities.legal_cell_geometries
+                ],
+                "max_plane_cells": plane_capabilities.max_cells,
             },
             "geometry": {
                 "width": self.width,
                 "height": self.height,
                 "tile_columns": self.tile_columns,
                 "tile_rows": self.tile_rows,
+                "selected_plane_columns": layout.plane_columns,
+                "selected_plane_rows": layout.plane_rows,
+                "source_row_stride_bytes": layout.source_row_stride_bytes,
+                "destination_row_stride_bytes": layout.destination_row_stride_bytes,
+                "row_copy_bytes": layout.row_copy_bytes,
+                "requires_row_stride_copy": layout.requires_row_stride_copy,
             },
             "placement": {
                 "source_palette_bank": self.source_palette_bank,
@@ -286,7 +356,7 @@ class GenesisPlaneCompaction:
                     "sha256": _sha256_bytes(self.tile_data),
                 },
                 "name_table": {
-                    "format": "genesis-plane-name-word-be16-row-major-fragment",
+                    "format": name_table_format,
                     "bytes": len(self.name_table),
                     "sha256": _sha256_bytes(self.name_table),
                 },
@@ -449,6 +519,7 @@ def compact_palette_preview_assignment(
         int(assignment["indices_offset"]):
         int(assignment["indices_offset"]) + int(assignment["indices_bytes"])
     ]
+    plane_capabilities = _genesis_plane_map_capabilities()
     return GenesisPlaneCompaction(
         proof_sha256=proof.digest,
         assignment_id=str(assignment["assignment_id"]),
@@ -466,7 +537,13 @@ def compact_palette_preview_assignment(
         base_tile=base_tile,
         priority=priority,
         tile_data=b"".join(unique_tiles),
-        name_table=b"".join(word.to_bytes(2, "big") for word in name_words),
+        name_table=b"".join(
+            word.to_bytes(
+                plane_capabilities.name_word_bytes,
+                plane_capabilities.name_word_byte_order,
+            )
+            for word in name_words
+        ),
         stats=stats,
     )
 

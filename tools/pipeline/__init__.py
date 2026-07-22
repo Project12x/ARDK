@@ -105,6 +105,8 @@ if __package__.startswith("tools."):
         InvalidConsoleTargetError,
         AmbiguousDisplayDomainError,
         DisplayDomain,
+        PlaneMapFragmentLayout,
+        PlaneMapCapabilities,
         ConsoleTarget,
         ConsoleRegistry,
         normalize_console_token,
@@ -112,6 +114,7 @@ if __package__.startswith("tools."):
         get_console_registry,
         get_console_target,
         compose_console_target,
+        get_plane_map_capabilities,
     )
 else:
     from configs.console_registry import (
@@ -120,6 +123,8 @@ else:
         InvalidConsoleTargetError,
         AmbiguousDisplayDomainError,
         DisplayDomain,
+        PlaneMapFragmentLayout,
+        PlaneMapCapabilities,
         ConsoleTarget,
         ConsoleRegistry,
         normalize_console_token,
@@ -127,6 +132,7 @@ else:
         get_console_registry,
         get_console_target,
         compose_console_target,
+        get_plane_map_capabilities,
     )
 
 
@@ -444,6 +450,9 @@ __all__ = [
     'get_console_registry',
     'get_console_target',
     'compose_console_target',
+    'get_plane_map_capabilities',
+    'PlaneMapFragmentLayout',
+    'PlaneMapCapabilities',
     # Art optimization profile contracts
     'ArtProfileError',
     'SystemCapabilityProfile',

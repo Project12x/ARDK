@@ -32,6 +32,8 @@ from .console_registry import (
     AmbiguousDisplayDomainError,
     CapabilityDomain,
     DisplayDomain,
+    PlaneMapFragmentLayout,
+    PlaneMapCapabilities,
     LegacyTileGraphics,
     ConsoleComponent,
     ConsoleTarget,
@@ -41,6 +43,7 @@ from .console_registry import (
     get_console_registry,
     get_console_target,
     compose_console_target,
+    get_plane_map_capabilities,
 )
 from .platform_registry import (
     get_platform_config,
@@ -66,6 +69,8 @@ __all__ = [
     'AmbiguousDisplayDomainError',
     'CapabilityDomain',
     'DisplayDomain',
+    'PlaneMapFragmentLayout',
+    'PlaneMapCapabilities',
     'LegacyTileGraphics',
     'ConsoleComponent',
     'ConsoleTarget',
@@ -75,6 +80,7 @@ __all__ = [
     'get_console_registry',
     'get_console_target',
     'compose_console_target',
+    'get_plane_map_capabilities',
     # Registry
     'get_platform_config',
     'get_asset_config',

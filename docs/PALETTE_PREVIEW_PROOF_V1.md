@@ -201,9 +201,10 @@ The writer emits `.plane-tiles.bin`, `.plane-map.bin`, and
 artifacts before installation. Because Genesis hardware plane rows are 32, 64,
 or 128 cells, a 40-cell H40 fragment is not a bulk-uploadable complete plane;
 the consumer must copy each row using the selected hardware-plane stride. The
-compactor does not copy CRAM, allocate a VDP plane, or claim runtime/emulator
-validation. Multi-assignment compositing remains a separate scene-export
-problem.
+compactor obtains these facts from the canonical console registry and records
+the selected containing plane plus source/destination byte strides. It does not
+copy CRAM, allocate a VDP plane, or claim runtime/emulator validation.
+Multi-assignment compositing remains a separate scene-export problem.
 
 ## Contact Sheet
 
@@ -383,7 +384,9 @@ The schema and approval boundary are ARDK-native. Reuse mode is
   `tools/rescomp/src/sgdk/rescomp/resource/Tileset.java`,
   `tools/rescomp/src/sgdk/rescomp/resource/Palette.java`, and `inc/pal.h` for
   Genesis high-nibble-left tile payload conventions and CRAM-oriented resource
-  flow.
+  flow. Also inspected `inc/vdp.h`, `src/vdp.c`, `inc/vdp_tile.h`, and
+  `src/vdp_tile.c` facts-only for legal plane geometries and rectangular
+  source/destination row-stride behavior.
 
 ARDK directly reuses its own public `pack_genesis_tile`,
 `decode_genesis_tile`, and `decode_genesis_cram_word` primitives from

@@ -144,6 +144,38 @@ JSON-native copy so a consumer cannot mutate shared process state.
 Unknown target names raise `UnknownConsoleError`. Invalid component sets raise
 `InvalidConsoleTargetError`. There is no fallback target.
 
+### Plane-map limits and fragment layout
+
+Genesis plane maps are now canonical display-domain data rather than a
+workflow-local constant. The registry records the six legal complete-plane
+cell geometries, the 4,096-cell maximum, 16-bit big-endian name words, and the
+tightly packed row-major rectangular-fragment upload contract. Sega CD and 32X
+workflows selecting `genesis.vdp` therefore receive the same limits.
+
+Consumers should use the typed projection rather than parse nested JSON:
+
+```python
+from tools.configs.console_registry import get_plane_map_capabilities
+
+planes = get_plane_map_capabilities("Sega CD", "genesis.vdp")
+layout = planes.fragment_layout(40, 28)
+
+assert layout.plane_columns == 64
+assert layout.plane_rows == 32
+assert layout.source_row_stride_bytes == 80
+assert layout.destination_row_stride_bytes == 128
+assert layout.requires_row_stride_copy
+```
+
+`smallest_geometry_for()` derives the smallest legal containing plane;
+`require_geometry()` validates an explicitly selected complete plane; and
+`fragment_layout()` reports byte counts and source/destination row strides.
+Fragments that fit within 4,096 cells but cannot fit any legal VDP geometry are
+rejected. `SystemCapabilityProfile.from_console_registry()` projects the same
+mapping through its `planes` field. The checked-in Genesis profile temporarily
+retains its older `scroll_planes`, `fixed_planes`, `plane_sizes_tiles`, and
+`tile_attributes` keys as read-only migration aliases.
+
 ## Legacy Adapters
 
 `ConsoleTarget.legacy_tile_graphics()` is a one-way adapter for old workflows
@@ -234,6 +266,8 @@ The loader enforces the following invariants before exposing data:
   color-space geometry;
 - exact framebuffer bank, line-table, payload, pixel-format, direct-color, and
   RLE record geometry;
+- unique legal plane geometries, a consistent maximum cell count, byte-aligned
+  name words, and the supported row-major rectangular-fragment stride contract;
 - format-contract IDs matching the display formats they describe;
 - policy tiers and budgets that are valid for the effective target display;
 - complete pinned source records and provenance references;
@@ -270,8 +304,9 @@ structures, an architecture mismatch that would make composition harder.
 - Repository: <https://github.com/Stephane-D/SGDK>
 - Pinned commit: `9c26b394f100744814863e44ecf8ec065aafb279`
 - License: MIT
-- Inspected: `inc/sprite_eng.h`, `inc/vdp_spr.h`, `inc/pal.h`, ImageUtil,
-  `Tile.java`, `Tileset.java`, and `Palette.java` resource compiler sources.
+- Inspected: `inc/sprite_eng.h`, `inc/vdp_spr.h`, `inc/pal.h`, `inc/vdp.h`,
+  `src/vdp.c`, `inc/vdp_tile.h`, `src/vdp_tile.c`, ImageUtil, `Tile.java`,
+  `Tileset.java`, and `Palette.java` resource compiler sources.
 - Reuse mode: facts/format oracle; no new source copied for this layer.
 
 ### SuperFamiconv

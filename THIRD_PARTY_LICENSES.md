@@ -179,12 +179,15 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
   `tools/rescomp/src/sgdk/rescomp/type/Tile.java`,
   `tools/rescomp/src/sgdk/rescomp/resource/Tileset.java`,
   `tools/rescomp/src/sgdk/rescomp/resource/Palette.java`, `inc/pal.h`,
-  `inc/sprite_eng.h`, and `inc/vdp_spr.h`
+  `inc/sprite_eng.h`, `inc/vdp_spr.h`, `inc/vdp.h`, `src/vdp.c`,
+  `inc/vdp_tile.h`, and `src/vdp_tile.c`
 - Reuse mode: the earlier SNES-scene bridge close-ports and pattern-verifies
   high-nibble-left 4bpp packing, vertical/column-major sprite tile order, and
   H32/H40 sprite limits; PalettePreviewProof uses these files pattern-only for
-  palette-index assignment and row-major resource-flow verification. No new
-  upstream source was copied for the preview slice.
+  palette-index assignment and row-major resource-flow verification. The
+  canonical plane-map limits use the added VDP files facts-only for complete
+  plane geometries and rectangular source/destination row strides. No new
+  upstream source was copied for the preview or plane-limit slices.
 
 Upstream license notice:
 

@@ -14,7 +14,7 @@
       "revision": "9c26b394f100744814863e44ecf8ec065aafb279",
       "license": "MIT",
       "reuse_mode": "facts-only/pattern-only",
-      "files": ["inc/sprite_eng.h", "inc/vdp_spr.h", "inc/pal.h", "tools/commons/src/sgdk/tool/ImageUtil.java", "tools/rescomp/src/sgdk/rescomp/type/Tile.java", "tools/rescomp/src/sgdk/rescomp/resource/Tileset.java", "tools/rescomp/src/sgdk/rescomp/resource/Palette.java"]
+      "files": ["inc/sprite_eng.h", "inc/vdp_spr.h", "inc/pal.h", "inc/vdp.h", "src/vdp.c", "inc/vdp_tile.h", "src/vdp_tile.c", "tools/commons/src/sgdk/tool/ImageUtil.java", "tools/rescomp/src/sgdk/rescomp/type/Tile.java", "tools/rescomp/src/sgdk/rescomp/resource/Tileset.java", "tools/rescomp/src/sgdk/rescomp/resource/Palette.java"]
     },
     "superfamiconv-d903daf": {
       "repository": "https://github.com/Optiroc/SuperFamiconv",
@@ -49,7 +49,23 @@
             "tiles": {"width": 8, "height": 8, "bits_per_pixel": 4, "bytes_per_tile": 32, "addressable_tiles": 2048, "supports_h_flip": true, "supports_v_flip": true},
             "palettes": {"resource": "genesis.cram", "entries": 64, "banks": 4, "colors_per_bank": 16, "usable_colors_per_bank": 15, "master_colors": 512, "channel_bits": [3, 3, 3], "encoding": "bgr333", "transparent_index": 0, "access_groups": [{"id": "background", "roles": ["background"], "bank_indices": [0, 1, 2, 3], "colors_per_bank": 16, "usable_colors_per_bank": 15, "transparent_index": 0, "index_zero_behavior": "exposes_lower_layer"}, {"id": "sprite", "roles": ["sprite"], "bank_indices": [0, 1, 2, 3], "colors_per_bank": 16, "usable_colors_per_bank": 15, "transparent_index": 0, "index_zero_behavior": "transparent"}], "transparency": {"plane_pixels": "bank index 0 exposes the layer below", "sprite_pixels": "bank index 0 is transparent", "backdrop": "final uncovered pixels resolve through the CRAM entry selected by VDP background-color register 7"}},
             "sprites": {"max_width": 32, "max_height": 32, "width_steps": [8, 16, 24, 32], "height_steps": [8, 16, 24, 32], "default": {"max_on_screen": 80, "max_per_scanline": 20, "max_pixels_per_scanline": 320}, "modes": {"h40_224": {"max_on_screen": 80, "max_per_scanline": 20, "max_pixels_per_scanline": 320}, "h32_224": {"max_on_screen": 64, "max_per_scanline": 16, "max_pixels_per_scanline": 256}, "pal_h32_240": {"max_on_screen": 64, "max_per_scanline": 16, "max_pixels_per_scanline": 256}, "pal_h40_240": {"max_on_screen": 80, "max_per_scanline": 20, "max_pixels_per_scanline": 320}}},
-            "planes": {"scrolling": 2, "window": 1, "names": ["plane_a", "plane_b", "window"]}
+            "planes": {
+              "scrolling": 2,
+              "window": 1,
+              "names": ["plane_a", "plane_b", "window"],
+              "map": {
+                "legal_cell_geometries": [[32, 32], [64, 32], [32, 64], [64, 64], [128, 32], [32, 128]],
+                "max_cells": 4096,
+                "name_word": {"bits": 16, "byte_order": "big", "encoding": "genesis_vdp_name_word"},
+                "storage_order": "row_major",
+                "rectangular_fragments": {
+                  "storage": "tightly-packed-visible-rectangle",
+                  "upload_contract": "row-stride-aware-rectangular-copy-required",
+                  "source_row_stride": "fragment_columns",
+                  "destination_row_stride": "selected_plane_columns"
+                }
+              }
+            }
           }}
         }],
         "resource_domains": [

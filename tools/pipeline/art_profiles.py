@@ -204,6 +204,12 @@ class SystemCapabilityProfile:
             "supports_v_flip": limits.supports_v_flip,
         }
         transfer = {"vram_kb": limits.vram_bytes // 1024}
+        canonical_planes = domain.capabilities["graphics"].get("planes")
+        planes = (
+            target.plane_map_capabilities(domain.domain_id).to_dict()
+            if canonical_planes is not None
+            else {}
+        )
         legacy_sections = {"tiles": tiles, "transfer": transfer}
         for policy_key, (section_name, legacy_key) in _LEGACY_POLICY_PROJECTIONS.items():
             if policy_key in policy_defaults:
@@ -240,6 +246,7 @@ class SystemCapabilityProfile:
                 "max_sprite_height": limits.max_sprite_height,
                 "sprite_pixels_per_scanline": limits.sprite_pixels_per_scanline,
             },
+            planes=planes,
             transfer=transfer,
             optimization_defaults={},
             notes=[
@@ -451,6 +458,17 @@ class SystemCapabilityProfile:
                             self.transfer.get("vram_kb"), limits.vram_bytes // 1024
                         ),
                     }
+                    if "planes" in canonical_graphics:
+                        expected_planes = target.plane_map_capabilities(
+                            domain.domain_id
+                        ).to_dict()
+                        comparisons["planes.canonical"] = (
+                            {
+                                key: self.planes.get(key)
+                                for key in expected_planes
+                            },
+                            expected_planes,
+                        )
                     if "channel_bits" in self.color:
                         channel_bits = tuple(
                             canonical_graphics["palettes"].get("channel_bits", ())

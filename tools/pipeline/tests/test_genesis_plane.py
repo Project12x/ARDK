@@ -213,6 +213,29 @@ def test_compaction_is_byte_exact_and_uses_h_v_hv_matches(tmp_path):
     assert "timestamp" not in result.to_json().lower()
     assert metadata["artifacts"]["tiles"]["bytes"] == 64
     assert metadata["artifacts"]["name_table"]["bytes"] == 12
+    assert metadata["target"]["name_word_encoding"] == "genesis_vdp_name_word"
+    assert metadata["target"]["name_word_bits"] == 16
+    assert metadata["target"]["name_word_byte_order"] == "big"
+    assert metadata["target"]["legal_plane_cell_geometries"] == [
+        [32, 32],
+        [64, 32],
+        [32, 64],
+        [64, 64],
+        [128, 32],
+        [32, 128],
+    ]
+    assert metadata["geometry"] == {
+        "width": 48,
+        "height": 8,
+        "tile_columns": 6,
+        "tile_rows": 1,
+        "selected_plane_columns": 32,
+        "selected_plane_rows": 32,
+        "source_row_stride_bytes": 12,
+        "destination_row_stride_bytes": 64,
+        "row_copy_bytes": 12,
+        "requires_row_stride_copy": False,
+    }
 
 
 def test_default_bank_comes_from_proved_assignment_and_bank_can_be_remapped(tmp_path):

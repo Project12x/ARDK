@@ -63,7 +63,26 @@
     "scroll_planes": ["BG_A", "BG_B"],
     "fixed_planes": ["WINDOW"],
     "plane_sizes_tiles": [[32, 32], [64, 32], [32, 64], [64, 64], [128, 32], [32, 128]],
-    "tile_attributes": ["palette", "priority", "h_flip", "v_flip", "tile_index"]
+    "tile_attributes": ["palette", "priority", "h_flip", "v_flip", "tile_index"],
+    "scrolling": 2,
+    "window": 1,
+    "names": ["plane_a", "plane_b", "window"],
+    "map": {
+      "legal_cell_geometries": [[32, 32], [64, 32], [32, 64], [64, 64], [128, 32], [32, 128]],
+      "max_cells": 4096,
+      "name_word": {
+        "bits": 16,
+        "byte_order": "big",
+        "encoding": "genesis_vdp_name_word"
+      },
+      "storage_order": "row_major",
+      "rectangular_fragments": {
+        "storage": "tightly-packed-visible-rectangle",
+        "upload_contract": "row-stride-aware-rectangular-copy-required",
+        "source_row_stride": "fragment_columns",
+        "destination_row_stride": "selected_plane_columns"
+      }
+    }
   },
   "transfer": {
     "vram_kb": 64,

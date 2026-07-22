@@ -243,6 +243,220 @@ class DisplayDomain(CapabilityDomain):
 
 
 @dataclass(frozen=True)
+class PlaneMapFragmentLayout:
+    """Derived byte/stride contract for one rectangular plane-map fragment."""
+
+    fragment_columns: int
+    fragment_rows: int
+    plane_columns: int
+    plane_rows: int
+    name_word_bytes: int
+    upload_contract: str
+
+    @property
+    def fragment_bytes(self) -> int:
+        return self.fragment_columns * self.fragment_rows * self.name_word_bytes
+
+    @property
+    def plane_bytes(self) -> int:
+        return self.plane_columns * self.plane_rows * self.name_word_bytes
+
+    @property
+    def source_row_stride_bytes(self) -> int:
+        return self.fragment_columns * self.name_word_bytes
+
+    @property
+    def destination_row_stride_bytes(self) -> int:
+        return self.plane_columns * self.name_word_bytes
+
+    @property
+    def row_copy_bytes(self) -> int:
+        return self.source_row_stride_bytes
+
+    @property
+    def requires_row_stride_copy(self) -> bool:
+        return self.fragment_rows > 1 and self.fragment_columns != self.plane_columns
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "fragment_columns": self.fragment_columns,
+            "fragment_rows": self.fragment_rows,
+            "fragment_bytes": self.fragment_bytes,
+            "plane_columns": self.plane_columns,
+            "plane_rows": self.plane_rows,
+            "plane_bytes": self.plane_bytes,
+            "name_word_bytes": self.name_word_bytes,
+            "source_row_stride_bytes": self.source_row_stride_bytes,
+            "destination_row_stride_bytes": self.destination_row_stride_bytes,
+            "row_copy_bytes": self.row_copy_bytes,
+            "requires_row_stride_copy": self.requires_row_stride_copy,
+            "upload_contract": self.upload_contract,
+        }
+
+
+@dataclass(frozen=True)
+class PlaneMapCapabilities:
+    """Validated, workflow-neutral plane-map limits for one display domain."""
+
+    domain_id: str
+    scrolling_planes: int
+    window_planes: int
+    plane_names: tuple[str, ...]
+    legal_cell_geometries: tuple[tuple[int, int], ...]
+    max_cells: int
+    name_word_bits: int
+    name_word_byte_order: str
+    name_word_encoding: str
+    storage_order: str
+    fragment_storage: str
+    fragment_upload_contract: str
+
+    @classmethod
+    def from_display_domain(cls, domain: DisplayDomain) -> "PlaneMapCapabilities":
+        if not isinstance(domain, DisplayDomain):
+            raise TypeError("domain must be a DisplayDomain")
+        if domain.kind != "tilemap_vdp":
+            raise InvalidConsoleTargetError(
+                f"display domain {domain.domain_id!r} is {domain.kind!r}, not tilemap_vdp",
+                code="incompatible_display_domain",
+            )
+        graphics = domain.capabilities["graphics"]
+        planes = graphics.get("planes")
+        if not isinstance(planes, Mapping) or not isinstance(planes.get("map"), Mapping):
+            raise InvalidConsoleTargetError(
+                f"display domain {domain.domain_id!r} has no plane-map contract",
+                code="missing_plane_map_capabilities",
+            )
+        plane_map = planes["map"]
+        name_word = plane_map["name_word"]
+        fragments = plane_map["rectangular_fragments"]
+        return cls(
+            domain_id=domain.domain_id,
+            scrolling_planes=int(planes["scrolling"]),
+            window_planes=int(planes["window"]),
+            plane_names=tuple(str(name) for name in planes["names"]),
+            legal_cell_geometries=tuple(
+                (int(geometry[0]), int(geometry[1]))
+                for geometry in plane_map["legal_cell_geometries"]
+            ),
+            max_cells=int(plane_map["max_cells"]),
+            name_word_bits=int(name_word["bits"]),
+            name_word_byte_order=str(name_word["byte_order"]),
+            name_word_encoding=str(name_word["encoding"]),
+            storage_order=str(plane_map["storage_order"]),
+            fragment_storage=str(fragments["storage"]),
+            fragment_upload_contract=str(fragments["upload_contract"]),
+        )
+
+    @property
+    def name_word_bytes(self) -> int:
+        return self.name_word_bits // 8
+
+    def supports_geometry(self, columns: int, rows: int) -> bool:
+        """Return whether ``columns`` x ``rows`` is a legal complete plane."""
+        return (
+            not isinstance(columns, bool)
+            and isinstance(columns, int)
+            and not isinstance(rows, bool)
+            and isinstance(rows, int)
+            and (columns, rows) in self.legal_cell_geometries
+        )
+
+    def require_geometry(self, columns: int, rows: int) -> tuple[int, int]:
+        """Return a legal complete-plane geometry or raise a registry error."""
+        if not self.supports_geometry(columns, rows):
+            choices = ", ".join(
+                f"{width}x{height}" for width, height in self.legal_cell_geometries
+            )
+            raise InvalidConsoleTargetError(
+                f"{columns!r}x{rows!r} is not a legal plane geometry for "
+                f"{self.domain_id!r}; available: {choices}",
+                code="invalid_plane_geometry",
+            )
+        return columns, rows
+
+    def smallest_geometry_for(self, columns: int, rows: int) -> tuple[int, int]:
+        """Choose the smallest legal complete plane containing a fragment."""
+        columns = _validate_positive_int(columns, "plane fragment columns")
+        rows = _validate_positive_int(rows, "plane fragment rows")
+        candidates = [
+            geometry
+            for geometry in self.legal_cell_geometries
+            if geometry[0] >= columns and geometry[1] >= rows
+        ]
+        if not candidates:
+            raise InvalidConsoleTargetError(
+                f"{columns}x{rows} fragment does not fit a legal plane geometry "
+                f"for {self.domain_id!r}",
+                code="plane_fragment_overflow",
+            )
+        return min(candidates, key=lambda geometry: (geometry[0] * geometry[1], *geometry))
+
+    def fragment_layout(
+        self,
+        columns: int,
+        rows: int,
+        *,
+        plane_geometry: tuple[int, int] | None = None,
+    ) -> PlaneMapFragmentLayout:
+        """Derive source/destination strides for a rectangular map fragment."""
+        columns = _validate_positive_int(columns, "plane fragment columns")
+        rows = _validate_positive_int(rows, "plane fragment rows")
+        if plane_geometry is None:
+            plane_columns, plane_rows = self.smallest_geometry_for(columns, rows)
+        else:
+            if (
+                not isinstance(plane_geometry, tuple)
+                or len(plane_geometry) != 2
+            ):
+                raise InvalidConsoleTargetError(
+                    "plane_geometry must be a (columns, rows) tuple",
+                    code="invalid_plane_geometry",
+                )
+            plane_columns, plane_rows = self.require_geometry(*plane_geometry)
+            if columns > plane_columns or rows > plane_rows:
+                raise InvalidConsoleTargetError(
+                    f"{columns}x{rows} fragment exceeds selected "
+                    f"{plane_columns}x{plane_rows} plane",
+                    code="plane_fragment_overflow",
+                )
+        return PlaneMapFragmentLayout(
+            fragment_columns=columns,
+            fragment_rows=rows,
+            plane_columns=plane_columns,
+            plane_rows=plane_rows,
+            name_word_bytes=self.name_word_bytes,
+            upload_contract=self.fragment_upload_contract,
+        )
+
+    def to_dict(self) -> dict[str, Any]:
+        """Return the canonical profile/registry data shape without owner metadata."""
+        return {
+            "scrolling": self.scrolling_planes,
+            "window": self.window_planes,
+            "names": list(self.plane_names),
+            "map": {
+                "legal_cell_geometries": [
+                    list(geometry) for geometry in self.legal_cell_geometries
+                ],
+                "max_cells": self.max_cells,
+                "name_word": {
+                    "bits": self.name_word_bits,
+                    "byte_order": self.name_word_byte_order,
+                    "encoding": self.name_word_encoding,
+                },
+                "storage_order": self.storage_order,
+                "rectangular_fragments": {
+                    "storage": self.fragment_storage,
+                    "upload_contract": self.fragment_upload_contract,
+                    "source_row_stride": "fragment_columns",
+                    "destination_row_stride": "selected_plane_columns",
+                },
+            },
+        }
+
+
+@dataclass(frozen=True)
 class LegacyTileGraphics:
     """Strict flat projection for old single-domain tile workflows."""
 
@@ -346,6 +560,15 @@ class ConsoleTarget:
             f"unknown display domain {selected!r} for {self.target_id!r}; "
             f"available: {', '.join(self.display_domain_ids)}",
             code="unknown_display_domain",
+        )
+
+    def plane_map_capabilities(
+        self,
+        domain_id: str | None = None,
+    ) -> PlaneMapCapabilities:
+        """Return validated plane-map limits for one tile display domain."""
+        return PlaneMapCapabilities.from_display_domain(
+            self.get_display_domain(domain_id)
         )
 
     def legacy_tile_graphics(
@@ -620,6 +843,130 @@ def _validate_policy_against_displays(
                 f"{path}.default_tile_bits_per_pixel is unsupported",
                 code="unsupported_policy_tile_depth",
             )
+
+
+def _validate_plane_map(domain_id: str, planes: Any) -> None:
+    """Validate the canonical row-major rectangular plane-map contract."""
+    if not isinstance(planes, Mapping):
+        raise ConsoleRegistryError(
+            f"{domain_id}.planes must be a mapping",
+            code="invalid_planes",
+        )
+    scrolling = _validate_positive_int(
+        planes.get("scrolling"), f"{domain_id}.planes.scrolling"
+    )
+    window = _validate_non_negative_int(
+        planes.get("window"), f"{domain_id}.planes.window"
+    )
+    names = planes.get("names")
+    if (
+        not isinstance(names, Sequence)
+        or isinstance(names, str)
+        or any(not isinstance(name, str) or not name for name in names)
+        or len(names) != len(set(names))
+        or len(names) != scrolling + window
+    ):
+        raise ConsoleRegistryError(
+            f"{domain_id}.planes.names must uniquely name every plane",
+            code="invalid_plane_names",
+        )
+    plane_map = planes.get("map")
+    if not isinstance(plane_map, Mapping):
+        raise ConsoleRegistryError(
+            f"{domain_id}.planes.map must be a mapping",
+            code="missing_plane_map_capabilities",
+        )
+    geometries = plane_map.get("legal_cell_geometries")
+    if (
+        not isinstance(geometries, Sequence)
+        or isinstance(geometries, str)
+        or not geometries
+    ):
+        raise ConsoleRegistryError(
+            f"{domain_id}.planes.map.legal_cell_geometries must be a non-empty sequence",
+            code="invalid_plane_geometries",
+        )
+    normalized_geometries: list[tuple[int, int]] = []
+    for index, geometry in enumerate(geometries):
+        if (
+            not isinstance(geometry, Sequence)
+            or isinstance(geometry, str)
+            or len(geometry) != 2
+        ):
+            raise ConsoleRegistryError(
+                f"{domain_id}.planes.map.legal_cell_geometries[{index}] "
+                "must contain columns and rows",
+                code="invalid_plane_geometry",
+            )
+        normalized_geometries.append(
+            (
+                _validate_positive_int(
+                    geometry[0],
+                    f"{domain_id}.planes.map.legal_cell_geometries[{index}][0]",
+                ),
+                _validate_positive_int(
+                    geometry[1],
+                    f"{domain_id}.planes.map.legal_cell_geometries[{index}][1]",
+                ),
+            )
+        )
+    if len(normalized_geometries) != len(set(normalized_geometries)):
+        raise ConsoleRegistryError(
+            f"{domain_id}.planes.map.legal_cell_geometries contains duplicates",
+            code="duplicate_plane_geometry",
+        )
+    max_cells = _validate_positive_int(
+        plane_map.get("max_cells"), f"{domain_id}.planes.map.max_cells"
+    )
+    if max(columns * rows for columns, rows in normalized_geometries) != max_cells:
+        raise ConsoleRegistryError(
+            f"{domain_id}.planes.map.max_cells contradicts legal geometries",
+            code="plane_cell_limit_mismatch",
+        )
+    name_word = plane_map.get("name_word")
+    if not isinstance(name_word, Mapping):
+        raise ConsoleRegistryError(
+            f"{domain_id}.planes.map.name_word must be a mapping",
+            code="invalid_plane_name_word",
+        )
+    name_word_bits = _validate_positive_int(
+        name_word.get("bits"), f"{domain_id}.planes.map.name_word.bits"
+    )
+    if name_word_bits % 8:
+        raise ConsoleRegistryError(
+            f"{domain_id}.planes.map.name_word.bits must be byte aligned",
+            code="plane_name_word_alignment",
+        )
+    if name_word.get("byte_order") not in {"big", "little"}:
+        raise ConsoleRegistryError(
+            f"{domain_id}.planes.map.name_word.byte_order must be big or little",
+            code="invalid_plane_name_word_byte_order",
+        )
+    if (
+        not isinstance(name_word.get("encoding"), str)
+        or not name_word["encoding"]
+    ):
+        raise ConsoleRegistryError(
+            f"{domain_id}.planes.map.name_word.encoding must be a non-empty string",
+            code="invalid_plane_name_word_encoding",
+        )
+    if plane_map.get("storage_order") != "row_major":
+        raise ConsoleRegistryError(
+            f"{domain_id}.planes.map.storage_order must be row_major",
+            code="unsupported_plane_storage_order",
+        )
+    fragments = plane_map.get("rectangular_fragments")
+    expected_fragment_contract = {
+        "storage": "tightly-packed-visible-rectangle",
+        "upload_contract": "row-stride-aware-rectangular-copy-required",
+        "source_row_stride": "fragment_columns",
+        "destination_row_stride": "selected_plane_columns",
+    }
+    if not isinstance(fragments, Mapping) or dict(fragments) != expected_fragment_contract:
+        raise ConsoleRegistryError(
+            f"{domain_id}.planes.map.rectangular_fragments has an unsupported contract",
+            code="invalid_plane_fragment_contract",
+        )
 
 
 def _validate_graphics(
@@ -1006,6 +1353,8 @@ def _validate_graphics(
                 f"{domain_id}.sprites.default contradicts the default display mode",
                 code="sprite_default_mode_mismatch",
             )
+    if "planes" in graphics:
+        _validate_plane_map(domain_id, graphics["planes"])
     for key in ("framebuffer_banks", "framebuffer_bytes_per_bank"):
         if key in graphics:
             _validate_positive_int(graphics[key], f"{domain_id}.{key}")
@@ -2150,6 +2499,14 @@ def compose_console_target(*components: str) -> ConsoleTarget:
     return get_console_registry().compose_target(*components)
 
 
+def get_plane_map_capabilities(
+    target: str | Sequence[str],
+    display_domain: str | None = None,
+) -> PlaneMapCapabilities:
+    """Resolve one target's validated tile-plane map and fragment limits."""
+    return get_console_target(target).plane_map_capabilities(display_domain)
+
+
 __all__ = [
     "SCHEMA_ID",
     "TARGET_SCHEMA_ID",
@@ -2160,6 +2517,8 @@ __all__ = [
     "AmbiguousDisplayDomainError",
     "CapabilityDomain",
     "DisplayDomain",
+    "PlaneMapFragmentLayout",
+    "PlaneMapCapabilities",
     "LegacyTileGraphics",
     "ConsoleComponent",
     "ConsoleTarget",
@@ -2169,4 +2528,5 @@ __all__ = [
     "get_console_registry",
     "get_console_target",
     "compose_console_target",
+    "get_plane_map_capabilities",
 ]
