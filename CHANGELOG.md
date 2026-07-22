@@ -1,5 +1,22 @@
 # Changelog
 
+## 3.8.0 - 2026-07-22
+
+- Added a versioned, immutable console capability registry with strict aliases,
+  canonical serialization, provenance, hardware/format/policy separation, and
+  explicit display, resource, compute, and audio domains.
+- Modeled Genesis, Sega CD, 32X, combined CD+32X, NES, SNES, and Game Boy
+  targets. Sega CD inherits the Genesis VDP; 32X keeps its framebuffer separate
+  and requires an explicit display selection in flat legacy workflows.
+- Routed legacy config identity, platform limits, Genesis cross-platform export,
+  broad pipeline specs, and art capability profiles through registry adapters.
+  Unknown platforms no longer silently become NES, and Genesis/Mega Drive now
+  share one runtime envelope.
+- Added deterministic composition, immutable-data, schema-validation,
+  role-aware palette access, linked-resource geometry, exact 32X framebuffer
+  fit/RLE semantics, cross-workflow drift, dual import-path, and profile tests;
+  recorded pinned ares, SGDK, and SuperFamiconv source provenance.
+
 ## 3.7.0 - 2026-07-21
 
 - Added deterministic, non-mutating scene-level palette reduction proposals to

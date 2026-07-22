@@ -1,5 +1,6 @@
 import os
 import json
+import sys
 from dataclasses import dataclass, asdict
 from typing import List, Tuple, Optional, Dict, Any
 from abc import ABC, abstractmethod
@@ -7,20 +8,152 @@ from pathlib import Path
 from PIL import Image, ImageDraw
 import numpy as np
 
+
+if __name__ == "pipeline.platforms":
+    sys.modules.setdefault("tools.pipeline.platforms", sys.modules[__name__])
+elif __name__ == "tools.pipeline.platforms":
+    sys.modules.setdefault("pipeline.platforms", sys.modules[__name__])
+
+if __package__ and __package__.startswith("tools."):
+    from ..configs.console_registry import get_console_target
+else:
+    from configs.console_registry import get_console_target
+
 # PLATFORM CONFIGURATION SYSTEM
 # =============================================================================
 # Supports: NES, Sega Genesis/Megadrive, SNES, Amiga, PC Engine/TurboGrafx
 # Each platform has different tile formats, color depths, and sprite constraints
 # Ref: tools/platform_specs.json for strict hardware limits.
 
-def load_platform_specs() -> Dict[str, Any]:
-    specs_path = Path(__file__).parent / "platform_specs.json"
+def _load_legacy_platform_specs() -> Dict[str, Any]:
+    """Read the historical JSON backing map without touching the registry."""
+    specs_path = Path(__file__).resolve().parent.parent / "platform_specs.json"
     if specs_path.exists():
         with open(specs_path, "r") as f:
             return json.load(f)
     return {}
 
-PLATFORM_SPECS = load_platform_specs()
+
+def _pin_genesis_platform_spec(specs: Dict[str, Any]) -> Dict[str, Any]:
+    """Overlay canonical Genesis facts onto a mutable legacy specification map."""
+    genesis = get_console_target("genesis").legacy_tile_graphics()
+    genesis_spec = dict.get(specs, "genesis")
+    if genesis_spec is not None:
+        genesis_spec["resolution"] = {
+            "width": genesis.native_width,
+            "height": genesis.native_height,
+        }
+        genesis_spec["tiles"].update({
+            "size": genesis.tile_width,
+            "max_per_bank": genesis.max_unique_tiles,
+            "format": f"{genesis.bits_per_pixel}bpp",
+        })
+        genesis_spec["palettes"].update({
+            "count": genesis.num_palettes,
+            "colors_per_palette": genesis.colors_per_palette,
+            "transparent_index": genesis.transparent_index,
+        })
+        genesis_spec["constraints"].update({
+            "sprites_per_scanline": genesis.max_sprites_per_scanline,
+            "max_sprites": genesis.max_sprites,
+        })
+    return specs
+
+
+def load_platform_specs() -> Dict[str, Any]:
+    """Load legacy AI specs and pin shared Genesis facts to the registry."""
+    return _pin_genesis_platform_spec(_load_legacy_platform_specs())
+
+class _LazyPlatformSpecs(dict[str, Any]):
+    """Historical dict surface loaded on first data access."""
+
+    def __init__(self) -> None:
+        # CPython's JSON encoder reads a dict subclass's backing storage without
+        # calling overridden accessors. Seed the legacy map now so first-use
+        # serialization cannot silently emit {}; canonical Genesis facts are
+        # still applied lazily on ordinary map access.
+        super().__init__(_load_legacy_platform_specs())
+        self._loaded = False
+
+    def _ensure_loaded(self) -> None:
+        if not self._loaded:
+            _pin_genesis_platform_spec(self)
+            self._loaded = True
+
+    def __getitem__(self, key: str) -> Any:
+        self._ensure_loaded()
+        return dict.__getitem__(self, key)
+
+    def get(self, key: str, default: Any = None) -> Any:
+        self._ensure_loaded()
+        return dict.get(self, key, default)
+
+    def __setitem__(self, key: str, value: Any) -> None:
+        self._ensure_loaded()
+        dict.__setitem__(self, key, value)
+
+    def __contains__(self, key: object) -> bool:
+        self._ensure_loaded()
+        return dict.__contains__(self, key)
+
+    def __iter__(self):
+        self._ensure_loaded()
+        return dict.__iter__(self)
+
+    def __len__(self) -> int:
+        self._ensure_loaded()
+        return dict.__len__(self)
+
+    def keys(self):
+        self._ensure_loaded()
+        return dict.keys(self)
+
+    def items(self):
+        self._ensure_loaded()
+        return dict.items(self)
+
+    def values(self):
+        self._ensure_loaded()
+        return dict.values(self)
+
+    def copy(self):
+        self._ensure_loaded()
+        return dict.copy(self)
+
+    def __repr__(self) -> str:
+        self._ensure_loaded()
+        return dict.__repr__(self)
+
+    def __eq__(self, other: object) -> bool:
+        self._ensure_loaded()
+        return dict.__eq__(self, other)
+
+    def update(self, *args: Any, **kwargs: Any) -> None:
+        self._ensure_loaded()
+        dict.update(self, *args, **kwargs)
+
+    def clear(self) -> None:
+        self._ensure_loaded()
+        dict.clear(self)
+
+    def pop(self, key: str, *args: Any) -> Any:
+        self._ensure_loaded()
+        return dict.pop(self, key, *args)
+
+    def popitem(self):
+        self._ensure_loaded()
+        return dict.popitem(self)
+
+    def setdefault(self, key: str, default: Any = None) -> Any:
+        self._ensure_loaded()
+        return dict.setdefault(self, key, default)
+
+    def __delitem__(self, key: str) -> None:
+        self._ensure_loaded()
+        dict.__delitem__(self, key)
+
+
+PLATFORM_SPECS: Dict[str, Any] = _LazyPlatformSpecs()
 
 class PlatformConfig:
     """

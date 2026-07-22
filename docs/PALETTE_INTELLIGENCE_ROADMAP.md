@@ -114,7 +114,7 @@ of external tools around as comparison oracles:
 
 21. **Common asset intermediate representation** — **Proposed**. Need a durable IR for source, semantic roles, indexed variants, and exports.
 22. **Versioned asset states** — **Partial**. Outputs and metadata exist in places; need one manifest linking original, analyzed, indexed, and platform-native versions.
-23. **Platform constraint descriptors** — **Built / Needs Proof**. Broad descriptors exist in `platforms.py` and `cross_platform.py`; they need consolidation and tests.
+23. **Platform constraint descriptors** — **Built**. ARDK 3.8.0 adds the versioned canonical registry in `profiles/capabilities/console_registry.v1.json`, explicit Sega CD/32X composition domains, strict aliases, and deterministic cross-workflow tests. Remaining legacy descriptor tables are compatibility surfaces to migrate, not new sources of truth.
 24. **Platform-tagged docs** — **Proposed**. Keep NES and older docs active, but label assumptions, target systems, and proof status.
 25. **Per-system palette solvers** — **Partial**. Conversion exists; solver-level behavior is still missing for most platforms.
 26. **NES attribute-table-aware planning** — **Proposed**. NES conversion should understand 16x16 attribute regions and shared background palettes.

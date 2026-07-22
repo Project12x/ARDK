@@ -1,0 +1,233 @@
+{
+  "schema": "ardk.console-registry.v1",
+  "registry_version": 1,
+  "sources": {
+    "ares-449b937": {
+      "repository": "https://github.com/ares-emulator/ares",
+      "revision": "449b93716fb162632de2fd43bf2eba2064fa43f2",
+      "license": "ISC",
+      "reuse_mode": "facts-only/pattern-only",
+      "files": ["ares/md/vdp/vdp.hpp", "ares/md/vdp/sprite.cpp", "ares/md/vdp/color.cpp", "ares/md/mcd/mcd.hpp", "ares/md/mcd/mcd.cpp", "ares/md/mcd/pcm.cpp", "ares/md/m32x/m32x.hpp", "ares/md/m32x/m32x.cpp", "ares/md/m32x/vdp.cpp", "ares/gb/ppu/ppu.hpp", "ares/gb/ppu/ppu.cpp", "ares/gb/ppu/dmg.cpp", "ares/fc/ppu/ppu.hpp", "ares/fc/ppu/ppu.cpp", "ares/fc/ppu/sprite.cpp", "ares/sfc/ppu/ppu.hpp", "ares/sfc/ppu/ppu.cpp", "ares/sfc/ppu/object.cpp"]
+    },
+    "sgdk-595f798": {
+      "repository": "https://github.com/Stephane-D/SGDK",
+      "revision": "595f7984d47f4f608ea5d35c2a79ba0d25121554",
+      "license": "MIT",
+      "reuse_mode": "facts-only/pattern-only",
+      "files": ["inc/sprite_eng.h", "inc/vdp_spr.h", "tools/commons/src/sgdk/tool/ImageUtil.java", "tools/rescomp/src/sgdk/rescomp/resource/Tileset.java"]
+    },
+    "superfamiconv-d903daf": {
+      "repository": "https://github.com/Optiroc/SuperFamiconv",
+      "revision": "d903daf1b74c9ec6db7949fe62af2f0b58bdc23b",
+      "license": "MIT",
+      "reuse_mode": "format-oracle/pattern-only",
+      "files": ["src/Mode.h", "src/Map.h", "src/Tiles.cpp", "src/Palette.cpp", "src/Palette.h", "src/Common.h", "src/Color.h", "src/Map.cpp"]
+    }
+  },
+  "components": [
+    {
+      "id": "genesis",
+      "display_name": "Sega Genesis / Mega Drive",
+      "kind": "base",
+      "family": "sega_16bit",
+      "aliases": ["mega drive", "mega-drive", "mega_drive", "megadrive", "md", "sega_genesis"],
+      "compatible_bases": [],
+      "hardware_envelope": {
+        "display_domains": [{
+          "id": "genesis.vdp",
+          "kind": "tilemap_vdp",
+          "composition_role": "base",
+          "capabilities": {"graphics": {
+            "resolution": {"default_mode": "h40_224", "modes": [
+              {"id": "h40_224", "width": 320, "height": 224, "horizontal_mode": "h40", "regions": ["ntsc", "pal"]},
+              {"id": "h32_224", "width": 256, "height": 224, "horizontal_mode": "h32", "regions": ["ntsc", "pal"]},
+              {"id": "pal_h32_240", "width": 256, "height": 240, "horizontal_mode": "h32", "regions": ["pal"]},
+              {"id": "pal_h40_240", "width": 320, "height": 240, "horizontal_mode": "h40", "regions": ["pal"]}
+            ]},
+            "vram_bytes": 65536,
+            "vram_resource": "genesis.vram",
+            "tiles": {"width": 8, "height": 8, "bits_per_pixel": 4, "bytes_per_tile": 32, "addressable_tiles": 2048, "supports_h_flip": true, "supports_v_flip": true},
+            "palettes": {"resource": "genesis.cram", "entries": 64, "banks": 4, "colors_per_bank": 16, "usable_colors_per_bank": 15, "master_colors": 512, "channel_bits": [3, 3, 3], "encoding": "bgr333", "transparent_index": 0, "access_groups": [{"id": "background", "roles": ["background"], "bank_indices": [0, 1, 2, 3], "colors_per_bank": 16, "usable_colors_per_bank": 15, "transparent_index": 0, "index_zero_behavior": "exposes_lower_layer"}, {"id": "sprite", "roles": ["sprite"], "bank_indices": [0, 1, 2, 3], "colors_per_bank": 16, "usable_colors_per_bank": 15, "transparent_index": 0, "index_zero_behavior": "transparent"}], "transparency": {"plane_pixels": "bank index 0 exposes the layer below", "sprite_pixels": "bank index 0 is transparent", "backdrop": "final uncovered pixels resolve through the CRAM entry selected by VDP background-color register 7"}},
+            "sprites": {"max_width": 32, "max_height": 32, "width_steps": [8, 16, 24, 32], "height_steps": [8, 16, 24, 32], "default": {"max_on_screen": 80, "max_per_scanline": 20, "max_pixels_per_scanline": 320}, "modes": {"h40_224": {"max_on_screen": 80, "max_per_scanline": 20, "max_pixels_per_scanline": 320}, "h32_224": {"max_on_screen": 64, "max_per_scanline": 16, "max_pixels_per_scanline": 256}, "pal_h32_240": {"max_on_screen": 64, "max_per_scanline": 16, "max_pixels_per_scanline": 256}, "pal_h40_240": {"max_on_screen": 80, "max_per_scanline": 20, "max_pixels_per_scanline": 320}}},
+            "planes": {"scrolling": 2, "window": 1, "names": ["plane_a", "plane_b", "window"]}
+          }}
+        }],
+        "resource_domains": [
+          {"id": "genesis.work_ram", "kind": "memory", "capabilities": {"bytes": 65536}},
+          {"id": "genesis.vram", "kind": "video_memory", "capabilities": {"bytes": 65536}},
+          {"id": "genesis.cram", "kind": "color_memory", "capabilities": {"bytes": 128, "entries": 64, "word_bits": 16, "color_bits": 9}},
+          {"id": "genesis.vsram", "kind": "scroll_memory", "capabilities": {"bytes": 80}}
+        ],
+        "compute_domains": [
+          {"id": "genesis.m68000", "kind": "cpu", "capabilities": {"architecture": "m68000", "role": "main"}},
+          {"id": "genesis.z80", "kind": "cpu", "capabilities": {"architecture": "z80", "role": "audio_and_compatibility"}}
+        ],
+        "audio_domains": [
+          {"id": "genesis.ym2612", "kind": "fm", "capabilities": {"channels": 6, "dac_channel": true}},
+          {"id": "genesis.sn76489", "kind": "psg", "capabilities": {"tone_channels": 3, "noise_channels": 1}}
+        ]
+      },
+      "format_contracts": {"tile": "genesis_4bpp_packed", "palette": "genesis_cram_word", "sprite_attributes": "genesis_sat"},
+      "policy_defaults": {"asset_generation_tier": "STANDARD", "runtime_hal_tier": "STANDARD", "practical_art_tile_budget": 1600, "ntsc_h40_dma_budget_bytes_per_vblank": 7500},
+      "integrations": {"exporters": ["sgdk", "superfamiconv"], "emulators": ["blastem", "ares"]},
+      "provenance": ["sgdk-595f798", "ares-449b937", "superfamiconv-d903daf"]
+    },
+    {
+      "id": "sega_cd",
+      "display_name": "Sega CD / Mega-CD add-on",
+      "kind": "addon",
+      "family": "sega_16bit",
+      "aliases": ["sega cd", "sega-cd", "segacd", "mega cd", "mega-cd", "mega_cd", "megacd", "mcd"],
+      "compatible_bases": ["genesis"],
+      "hardware_envelope": {
+        "display_domains": [],
+        "resource_domains": [
+          {"id": "sega_cd.program_ram", "kind": "memory", "capabilities": {"bytes": 524288, "owner": "sub_cpu"}},
+          {"id": "sega_cd.word_ram", "kind": "shared_memory", "capabilities": {"bytes": 262144, "modes": ["2mbit", "dual_1mbit"]}},
+          {"id": "sega_cd.pcm_ram", "kind": "audio_memory", "capabilities": {"bytes": 65536}},
+          {"id": "sega_cd.cdc_ram", "kind": "cd_buffer_memory", "capabilities": {"bytes": 16384}},
+          {"id": "sega_cd.backup_ram", "kind": "persistent_memory", "capabilities": {"bytes": 8192}},
+          {"id": "sega_cd.disc", "kind": "optical_storage", "capabilities": {"seekable": true, "access_latency": "high", "note": "capacity and caching are media/workflow policy, not a display limit"}}
+        ],
+        "compute_domains": [
+          {"id": "sega_cd.m68000", "kind": "cpu", "capabilities": {"architecture": "m68000", "role": "sub"}},
+          {"id": "sega_cd.stamp_engine", "kind": "graphics_asic", "capabilities": {"role": "word_ram_affine_stamp_rendering"}}
+        ],
+        "audio_domains": [
+          {"id": "sega_cd.rf5c164", "kind": "pcm", "capabilities": {"channels": 8}},
+          {"id": "sega_cd.cdda", "kind": "disc_audio", "capabilities": {"channels": 2}}
+        ]
+      },
+      "format_contracts": {},
+      "policy_defaults": {"asset_generation_tier": "STANDARD", "runtime_hal_tier": "STANDARD_PLUS"},
+      "integrations": {"disc_layouts": ["sega_cd_mode1_2048"]},
+      "provenance": ["ares-449b937"]
+    },
+    {
+      "id": "sega_32x",
+      "display_name": "Sega 32X add-on",
+      "kind": "addon",
+      "family": "sega_16bit",
+      "aliases": ["32x", "sega 32x", "sega-32x", "sega32x", "super 32x", "super-32x"],
+      "compatible_bases": ["genesis"],
+      "hardware_envelope": {
+        "display_domains": [{
+          "id": "sega_32x.framebuffer",
+          "kind": "framebuffer_vdp",
+          "composition_role": "overlay",
+          "capabilities": {"graphics": {
+            "resolution": {"default_mode": "h40_224", "modes": [{"id": "h40_224", "width": 320, "height": 224, "regions": ["ntsc", "pal"]}, {"id": "pal_h40_240", "width": 320, "height": 240, "regions": ["pal"]}]},
+            "vram_bytes": 262144,
+            "vram_resource": "sega_32x.framebuffer_ram",
+            "framebuffer_banks": 2,
+            "framebuffer_bytes_per_bank": 131072,
+            "framebuffer_word_bits": 16,
+            "line_table_words_per_bank": 256,
+            "line_table_bytes_per_bank": 512,
+            "payload_words_per_bank": 65280,
+            "pixel_formats": [{"id": "indexed8", "bits_per_pixel": 8, "through_source": "selected_cram_entry_bit15", "color_model": {"kind": "indexed_palette", "palette_resource": "sega_32x.cram", "palette_access_group": "framebuffer"}, "storage_model": "fixed_words_per_scanline", "words_per_scanline": {"h40_224": 160, "pal_h40_240": 160}, "max_unique_scanlines_per_bank": {"h40_224": 408, "pal_h40_240": 408}, "full_frame_coverage": {"h40_224": "fits", "pal_h40_240": "fits"}}, {"id": "direct_rgb555", "bits_per_pixel": 16, "through_bit": true, "through_bit_index": 15, "color_model": {"kind": "direct_color", "encoding": "rgb555_through", "channel_bits": [5, 5, 5], "color_bits": 15, "master_colors": 32768, "palette_required": false}, "storage_model": "fixed_words_per_scanline", "words_per_scanline": {"h40_224": 320, "pal_h40_240": 320}, "max_unique_scanlines_per_bank": {"h40_224": 204, "pal_h40_240": 204}, "full_frame_coverage": {"h40_224": "does_not_fit", "pal_h40_240": "does_not_fit"}}, {"id": "rle_indexed8", "bits_per_run": 16, "run_length_bits": 8, "run_length_lsb": 8, "palette_index_bits": 8, "palette_index_lsb": 0, "record_bit_numbering": "lsb0_within_decoded_word", "run_length_interpretation": "stored_plus_one", "max_pixels_per_run": 256, "through_source": "selected_cram_entry_bit15", "color_model": {"kind": "indexed_palette", "palette_resource": "sega_32x.cram", "palette_access_group": "framebuffer"}, "storage_model": "variable_rle_records", "max_records_per_bank": 65280, "full_frame_coverage": {"h40_224": "content_dependent", "pal_h40_240": "content_dependent"}}],
+            "palettes": {"resource": "sega_32x.cram", "entries": 256, "banks": 1, "colors_per_bank": 256, "usable_colors_per_bank": 256, "master_colors": 32768, "channel_bits": [5, 5, 5], "encoding": "rgb555_through", "transparent_index": null, "applies_to_pixel_formats": ["indexed8", "rle_indexed8"], "access_groups": [{"id": "framebuffer", "roles": ["framebuffer"], "bank_indices": [0], "colors_per_bank": 256, "usable_colors_per_bank": 256, "transparent_index": null, "index_zero_behavior": "visible_or_through_by_cram_bit15"}], "transparency": {"overlay": "through and priority behavior is independent of Genesis CRAM transparency"}}
+          }}
+        }],
+        "resource_domains": [
+          {"id": "sega_32x.sdram", "kind": "memory", "capabilities": {"bytes": 262144}},
+          {"id": "sega_32x.framebuffer_ram", "kind": "video_memory", "capabilities": {"bytes": 262144, "banks": 2}},
+          {"id": "sega_32x.cram", "kind": "color_memory", "capabilities": {"bytes": 512, "entries": 256, "word_bits": 16, "color_bits": 15}}
+        ],
+        "compute_domains": [
+          {"id": "sega_32x.master_sh2", "kind": "cpu", "capabilities": {"architecture": "sh2", "role": "master"}},
+          {"id": "sega_32x.slave_sh2", "kind": "cpu", "capabilities": {"architecture": "sh2", "role": "slave"}}
+        ],
+        "audio_domains": [{"id": "sega_32x.pwm", "kind": "pwm", "capabilities": {"channels": 2}}]
+      },
+      "format_contracts": {"framebuffer": ["indexed8", "direct_rgb555", "rle_indexed8"]},
+      "policy_defaults": {"asset_generation_tier": "STANDARD_PLUS", "runtime_hal_tier": "STANDARD_PLUS", "video_mode_selection": "explicit", "framebuffer_plan": "explicit"},
+      "integrations": {"toolchains": ["marsdev"]},
+      "provenance": ["ares-449b937"]
+    },
+    {
+      "id": "nes",
+      "display_name": "Nintendo Entertainment System / Famicom",
+      "kind": "base",
+      "family": "nintendo_8bit",
+      "aliases": ["famicom", "fc"],
+      "compatible_bases": [],
+      "hardware_envelope": {
+        "display_domains": [{"id": "nes.ppu", "kind": "tilemap_vdp", "composition_role": "base", "capabilities": {"graphics": {
+          "resolution": {"default_mode": "ntsc_256x240", "modes": [{"id": "ntsc_256x240", "width": 256, "height": 240}]},
+          "vram_bytes": 8192,
+          "vram_resource": "nes.chr_address_space",
+          "tiles": {"width": 8, "height": 8, "bits_per_pixel": 2, "bytes_per_tile": 16, "addressable_tiles": 256, "resident_tile_patterns": 512, "supports_h_flip": false, "supports_v_flip": false, "flip_support": {"background": false, "sprites": true}},
+          "palettes": {"resource": "nes.palette_ram", "entries": 32, "banks": 8, "colors_per_bank": 4, "usable_colors_per_bank": 3, "master_colors": 54, "addressable_color_codes": 64, "channel_bits": [], "encoding": "nes_ppu_index", "transparent_index": 0, "access_groups": [{"id": "background", "roles": ["background"], "bank_indices": [0, 1, 2, 3], "colors_per_bank": 4, "usable_colors_per_bank": 3, "transparent_index": null, "index_zero_behavior": "shared_universal_background"}, {"id": "sprite", "roles": ["sprite"], "bank_indices": [4, 5, 6, 7], "colors_per_bank": 4, "usable_colors_per_bank": 3, "transparent_index": 0, "index_zero_behavior": "transparent"}], "transparency": {"background": "universal background entry and palette mirrors require region-aware planning", "sprites": "index 0 is transparent", "master_palette": "64 addressable PPU codes collapse to a nominal 54 distinct planning colors"}},
+          "sprites": {"max_width": 8, "max_height": 16, "default": {"max_on_screen": 64, "max_per_scanline": 8}, "modes": {"ntsc_256x240": {"max_on_screen": 64, "max_per_scanline": 8}}}
+        }}}],
+        "resource_domains": [{"id": "nes.chr_address_space", "kind": "pattern_memory", "capabilities": {"bytes": 8192, "backing": "cartridge_chr_rom_or_ram"}}, {"id": "nes.ciram", "kind": "name_table_memory", "capabilities": {"bytes": 2048}}, {"id": "nes.palette_ram", "kind": "color_memory", "capabilities": {"bytes": 32, "entries": 32}}, {"id": "nes.oam", "kind": "object_memory", "capabilities": {"bytes": 256}}],
+        "compute_domains": [{"id": "nes.cpu", "kind": "cpu", "capabilities": {"architecture": "ricoh_2a03"}}],
+        "audio_domains": []
+      },
+      "format_contracts": {"tile": "nes_2bpp_planar", "palette": "nes_ppu_index"},
+      "policy_defaults": {"asset_generation_tier": "MINIMAL", "runtime_hal_tier": "MINIMAL"},
+      "integrations": {},
+      "provenance": ["ares-449b937"]
+    },
+    {
+      "id": "snes",
+      "display_name": "Super Nintendo / Super Famicom",
+      "kind": "base",
+      "family": "nintendo_16bit",
+      "aliases": ["super nintendo", "super_nintendo", "super famicom", "sfc"],
+      "compatible_bases": [],
+      "hardware_envelope": {
+        "display_domains": [{"id": "snes.ppu", "kind": "tilemap_vdp", "composition_role": "base", "capabilities": {"graphics": {
+          "resolution": {"default_mode": "mode1_256x224", "modes": [{"id": "mode1_256x224", "width": 256, "height": 224}]},
+          "vram_bytes": 65536,
+          "vram_resource": "snes.vram",
+          "tiles": {"width": 8, "height": 8, "bits_per_pixel": 4, "bytes_per_tile": 32, "addressable_tiles": 1024, "supports_h_flip": true, "supports_v_flip": true, "supported_bits_per_pixel": [2, 4, 8]},
+          "palettes": {"resource": "snes.cgram", "entries": 256, "banks": 16, "colors_per_bank": 16, "usable_colors_per_bank": 15, "master_colors": 32768, "channel_bits": [5, 5, 5], "encoding": "bgr555", "transparent_index": 0, "access_groups": [{"id": "background_4bpp_default", "roles": ["background"], "bank_indices": [0, 1, 2, 3, 4, 5, 6, 7], "colors_per_bank": 16, "usable_colors_per_bank": 15, "transparent_index": 0, "index_zero_behavior": "layer_transparent"}, {"id": "sprite", "roles": ["sprite"], "bank_indices": [8, 9, 10, 11, 12, 13, 14, 15], "colors_per_bank": 16, "usable_colors_per_bank": 15, "transparent_index": 0, "index_zero_behavior": "transparent"}], "transparency": {"layers": "index-zero behavior depends on BG or OBJ role and PPU mode"}},
+          "sprites": {"max_width": 64, "max_height": 64, "default": {"max_on_screen": 128, "max_per_scanline": 32, "max_tiles_per_scanline": 34}, "modes": {"mode1_256x224": {"max_on_screen": 128, "max_per_scanline": 32, "max_tiles_per_scanline": 34}}}
+        }}}],
+        "resource_domains": [{"id": "snes.vram", "kind": "video_memory", "capabilities": {"bytes": 65536}}, {"id": "snes.cgram", "kind": "color_memory", "capabilities": {"bytes": 512, "entries": 256, "word_bits": 16, "color_bits": 15}}],
+        "compute_domains": [{"id": "snes.cpu", "kind": "cpu", "capabilities": {"architecture": "wdc_65816"}}],
+        "audio_domains": []
+      },
+      "format_contracts": {"tile": ["snes_2bpp_planar", "snes_4bpp_planar", "snes_8bpp_planar"], "palette": "snes_bgr555"},
+      "policy_defaults": {"asset_generation_tier": "STANDARD", "runtime_hal_tier": "STANDARD", "default_tile_bits_per_pixel": 4},
+      "integrations": {"exporters": ["superfamiconv"]},
+      "provenance": ["ares-449b937", "superfamiconv-d903daf"]
+    },
+    {
+      "id": "game_boy",
+      "display_name": "Nintendo Game Boy",
+      "kind": "base",
+      "family": "nintendo_handheld",
+      "aliases": ["game boy", "game-boy", "gameboy", "gb", "dmg"],
+      "compatible_bases": [],
+      "hardware_envelope": {
+        "display_domains": [{"id": "game_boy.ppu", "kind": "tilemap_vdp", "composition_role": "base", "capabilities": {"graphics": {
+          "resolution": {"default_mode": "dmg_160x144", "modes": [{"id": "dmg_160x144", "width": 160, "height": 144}]},
+          "vram_bytes": 8192,
+          "vram_resource": "game_boy.vram",
+          "tiles": {"width": 8, "height": 8, "bits_per_pixel": 2, "bytes_per_tile": 16, "addressable_tiles": 256, "resident_tile_patterns": 384, "supports_h_flip": false, "supports_v_flip": false, "flip_support": {"background": false, "sprites": true}},
+          "palettes": {"resource": "game_boy.palette_registers", "entries": 12, "banks": 3, "colors_per_bank": 4, "usable_colors_per_bank": 4, "master_colors": 4, "channel_bits": [], "encoding": "dmg_shade", "transparent_index": null, "access_groups": [{"id": "background", "roles": ["background"], "bank_indices": [0], "colors_per_bank": 4, "usable_colors_per_bank": 4, "transparent_index": null, "index_zero_behavior": "visible"}, {"id": "sprite", "roles": ["sprite"], "bank_indices": [1, 2], "colors_per_bank": 4, "usable_colors_per_bank": 3, "transparent_index": 0, "index_zero_behavior": "transparent"}], "transparency": {"background": "all four mapped shades are visible", "sprites": "OBJ color index 0 is transparent; two OBJ mappings remain independent"}},
+          "sprites": {"max_width": 8, "max_height": 16, "default": {"max_on_screen": 40, "max_per_scanline": 10}, "modes": {"dmg_160x144": {"max_on_screen": 40, "max_per_scanline": 10}}}
+        }}}],
+        "resource_domains": [{"id": "game_boy.vram", "kind": "video_memory", "capabilities": {"bytes": 8192}}, {"id": "game_boy.palette_registers", "kind": "color_registers", "capabilities": {"bytes": 3, "entries": 12}}, {"id": "game_boy.oam", "kind": "object_memory", "capabilities": {"bytes": 160}}],
+        "compute_domains": [{"id": "game_boy.cpu", "kind": "cpu", "capabilities": {"architecture": "sm83"}}],
+        "audio_domains": []
+      },
+      "format_contracts": {"tile": "game_boy_2bpp_planar", "palette": "dmg_register_mapping"},
+      "policy_defaults": {"asset_generation_tier": "MINIMAL", "runtime_hal_tier": "MINIMAL"},
+      "integrations": {"exporters": ["superfamiconv"]},
+      "provenance": ["ares-449b937", "superfamiconv-d903daf"]
+    }
+  ],
+  "targets": [
+    {"id": "genesis", "display_name": "Sega Genesis / Mega Drive", "components": ["genesis"], "aliases": ["mega drive", "mega-drive", "mega_drive", "megadrive", "md", "sega_genesis"], "composition_policy": null, "default_display_domain": "genesis.vdp", "policy_defaults": {}},
+    {"id": "genesis+sega_cd", "display_name": "Sega CD / Mega-CD", "components": ["genesis", "sega_cd"], "aliases": ["sega cd", "sega-cd", "sega_cd", "segacd", "mega cd", "mega-cd", "mega_cd", "megacd", "mcd"], "composition_policy": "genesis_vdp_with_cd_subsystem", "default_display_domain": "genesis.vdp", "policy_defaults": {}},
+    {"id": "genesis+sega_32x", "display_name": "Sega Genesis / Mega Drive + 32X", "components": ["genesis", "sega_32x"], "aliases": ["32x", "sega 32x", "sega-32x", "sega_32x", "sega32x", "super 32x", "super-32x"], "composition_policy": "genesis_vdp_32x_overlay", "default_display_domain": null, "policy_defaults": {}},
+    {"id": "genesis+sega_cd+sega_32x", "display_name": "Sega CD + 32X", "components": ["genesis", "sega_cd", "sega_32x"], "aliases": ["sega cd 32x", "mega cd 32x", "sega_cd_32x"], "composition_policy": "genesis_vdp_32x_overlay_with_cd_subsystem", "default_display_domain": null, "policy_defaults": {"maturity": "experimental", "toolchain_and_emulator_support": "must_be_proven_per_workflow"}},
+    {"id": "nes", "display_name": "Nintendo Entertainment System / Famicom", "components": ["nes"], "aliases": ["famicom", "fc"], "composition_policy": null, "default_display_domain": "nes.ppu", "policy_defaults": {}},
+    {"id": "snes", "display_name": "Super Nintendo / Super Famicom", "components": ["snes"], "aliases": ["super nintendo", "super_nintendo", "super famicom", "sfc"], "composition_policy": null, "default_display_domain": "snes.ppu", "policy_defaults": {}},
+    {"id": "game_boy", "display_name": "Nintendo Game Boy", "components": ["game_boy"], "aliases": ["game boy", "game-boy", "gameboy", "gb", "dmg"], "composition_policy": null, "default_display_domain": "game_boy.ppu", "policy_defaults": {}}
+  ]
+}

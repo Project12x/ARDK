@@ -29,6 +29,21 @@ Modules:
     integrations      - External tool integrations (Aseprite) (Phase 1.8)
 """
 
+import sys
+
+
+_THIS_PACKAGE = sys.modules[__name__]
+if __name__ == "pipeline":
+    sys.modules.setdefault("tools.pipeline", _THIS_PACKAGE)
+    if "tools" in sys.modules:
+        setattr(sys.modules["tools"], "pipeline", _THIS_PACKAGE)
+    _ALTERNATE_PACKAGE = "tools.pipeline"
+elif __name__ == "tools.pipeline":
+    sys.modules.setdefault("pipeline", _THIS_PACKAGE)
+    _ALTERNATE_PACKAGE = "pipeline"
+else:
+    _ALTERNATE_PACKAGE = None
+
 from .art_profiles import (
     ArtProfileError,
     SystemCapabilityProfile,
@@ -36,6 +51,36 @@ from .art_profiles import (
     ArtOptimizationContract,
     load_art_optimization_contract,
 )
+if __package__.startswith("tools."):
+    from ..configs.console_registry import (
+        ConsoleRegistryError,
+        UnknownConsoleError,
+        InvalidConsoleTargetError,
+        AmbiguousDisplayDomainError,
+        DisplayDomain,
+        ConsoleTarget,
+        ConsoleRegistry,
+        normalize_console_token,
+        canonical_json as canonical_console_json,
+        get_console_registry,
+        get_console_target,
+        compose_console_target,
+    )
+else:
+    from configs.console_registry import (
+        ConsoleRegistryError,
+        UnknownConsoleError,
+        InvalidConsoleTargetError,
+        AmbiguousDisplayDomainError,
+        DisplayDomain,
+        ConsoleTarget,
+        ConsoleRegistry,
+        normalize_console_token,
+        canonical_json as canonical_console_json,
+        get_console_registry,
+        get_console_target,
+        compose_console_target,
+    )
 
 
 # Animation module (Phase 1.1)
@@ -339,6 +384,19 @@ from .integrations import (
 )
 
 __all__ = [
+    # Canonical console capability registry
+    'ConsoleRegistryError',
+    'UnknownConsoleError',
+    'InvalidConsoleTargetError',
+    'AmbiguousDisplayDomainError',
+    'DisplayDomain',
+    'ConsoleTarget',
+    'ConsoleRegistry',
+    'normalize_console_token',
+    'canonical_console_json',
+    'get_console_registry',
+    'get_console_target',
+    'compose_console_target',
     # Art optimization profile contracts
     'ArtProfileError',
     'SystemCapabilityProfile',
@@ -576,4 +634,13 @@ __all__ = [
     'is_aseprite_available',
 ]
 
-__version__ = '3.7.0'
+__version__ = '3.8.0'
+
+if _ALTERNATE_PACKAGE is not None:
+    _prefix = f"{__name__}."
+    for _module_name, _module in tuple(sys.modules.items()):
+        if _module_name.startswith(_prefix):
+            sys.modules.setdefault(
+                f"{_ALTERNATE_PACKAGE}.{_module_name[len(_prefix):]}",
+                _module,
+            )

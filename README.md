@@ -31,7 +31,7 @@ ardk/
 │   ├── ardk_build.py        # Cross-platform build orchestrator
 │   ├── pipeline/            # Asset pipeline package (canonical) — entry: pipeline/cli.py
 │   ├── asset_generators/    # PixelLab + Pollinations clients, tier/prompt system
-│   ├── configs/             # Platform limits + API keys (nes/genesis/snes)
+│   ├── configs/             # Canonical console capabilities, legacy limits, API keys
 │   └── ...                  # Emulator automation, tile optimizers, misc scripts
 ├── docs/                    # Architecture, pipeline reference, providers/models
 └── artifacts/               # Debug captures (VRAM dumps, automation output)
@@ -139,6 +139,14 @@ PAL slot's full visible color union, weights perceptual merge cost by scene
 multiplicity, preserves declared colors and ramp floors, and emits deterministic
 human/JSON proposals. It is dry-run only: no source image is recolored or
 overwritten.
+
+The [console capability registry](docs/CONSOLE_CAPABILITY_REGISTRY.md) gives
+palette planners, exporters, generators, and validators one versioned hardware
+contract. Sega CD inherits the Genesis VDP; 32X adds a separate framebuffer
+display domain, so composite targets cannot be flattened into an imaginary
+single palette. NES, SNES, and Game Boy profiles prove the same API is not
+Genesis-specific, with explicit background/sprite palette-access groups where
+the hardware exposes different banks to each role.
 
 The [SID music pipeline](docs/C64_SID_MUSIC.md) preserves a richer neutral
 event score while emitting assigned MIDI and a compact frame-timed SID command

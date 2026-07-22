@@ -130,6 +130,43 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## ares-emulator/ares
+
+- Repository: <https://github.com/ares-emulator/ares>
+- Pinned commit: `449b93716fb162632de2fd43bf2eba2064fa43f2`
+- SPDX license identifier: `ISC`
+- Files inspected: `ares/md/vdp/vdp.hpp`, `ares/md/vdp/sprite.cpp`,
+  `ares/md/vdp/color.cpp`, `ares/md/mcd/mcd.hpp`,
+  `ares/md/mcd/mcd.cpp`, `ares/md/mcd/pcm.cpp`,
+  `ares/md/m32x/m32x.hpp`, `ares/md/m32x/m32x.cpp`,
+  `ares/md/m32x/vdp.cpp`, `ares/gb/ppu/ppu.hpp`,
+  `ares/gb/ppu/ppu.cpp`, `ares/gb/ppu/dmg.cpp`,
+  `ares/fc/ppu/ppu.hpp`, `ares/fc/ppu/ppu.cpp`,
+  `ares/fc/ppu/sprite.cpp`, `ares/fc/ppu/render.cpp`,
+  `ares/ms/vdp/vdp.hpp`, `ares/ms/vdp/vdp.cpp`,
+  `ares/ms/vdp/sprite.cpp`, `ares/sfc/ppu/ppu.hpp`,
+  `ares/sfc/ppu/ppu.cpp`, and `ares/sfc/ppu/object.cpp`
+- Reuse mode: facts-only and pattern-only reference for stable hardware
+  capability limits; no source copied
+
+Upstream license notice:
+
+```text
+Copyright (c) 2004-2025 ares team, Near et al
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY
+SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+```
+
 ## Stephane-D/SGDK
 
 - Repository: <https://github.com/Stephane-D/SGDK>

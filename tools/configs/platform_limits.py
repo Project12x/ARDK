@@ -1,9 +1,10 @@
 """
 Platform Limits - Per-console system constraints for asset generation and organization.
 
-This is the single source of truth for ALL hardware limitations per platform.
-Asset generators, organizers, and pipelines should reference these limits
-to make informed decisions about asset processing.
+This is a legacy flat compatibility view used by older asset generators.
+New workflows must use ``configs.console_registry`` and the versioned data in
+``profiles/capabilities/console_registry.v1.json``. Composite targets cannot be
+faithfully represented by the dataclasses in this module.
 
 Categories of limits:
 - Graphics: Tiles, palettes, sprites, backgrounds
@@ -15,6 +16,26 @@ Categories of limits:
 from dataclasses import dataclass, field
 from typing import Dict, List, Tuple, Optional, Any
 from enum import Enum
+import sys
+
+
+if __name__ == "configs.platform_limits":
+    sys.modules.setdefault("tools.configs.platform_limits", sys.modules[__name__])
+elif __name__ == "tools.configs.platform_limits":
+    sys.modules.setdefault("configs.platform_limits", sys.modules[__name__])
+
+if __package__:
+    from .console_registry import (
+        UnknownConsoleError,
+        get_console_target,
+        normalize_console_token,
+    )
+else:
+    from console_registry import (  # type: ignore[no-redef]
+        UnknownConsoleError,
+        get_console_target,
+        normalize_console_token,
+    )
 
 
 # =============================================================================
@@ -1207,6 +1228,11 @@ MEGADRIVE_LIMITS = PlatformLimits(
     ],
 )
 
+# Public compatibility name. Runtime callers must observe one Genesis/Mega
+# Drive envelope; the historical object above is retained only to keep this
+# legacy module's source history reviewable while consumers migrate.
+MEGADRIVE_LIMITS = GENESIS_LIMITS
+
 
 # =============================================================================
 # Platform Registry
@@ -1223,8 +1249,8 @@ PLATFORM_LIMITS: Dict[str, PlatformLimits] = {
     'mastersystem': SMS_LIMITS,
     # 16-bit
     'genesis': GENESIS_LIMITS,
-    'megadrive': MEGADRIVE_LIMITS,
-    'md': MEGADRIVE_LIMITS,
+    'megadrive': GENESIS_LIMITS,
+    'md': GENESIS_LIMITS,
     'snes': SNES_LIMITS,
     'pce': PCE_LIMITS,
     'pcengine': PCE_LIMITS,
@@ -1235,8 +1261,37 @@ PLATFORM_LIMITS: Dict[str, PlatformLimits] = {
 
 
 def get_platform_limits(platform: str) -> PlatformLimits:
-    """Get limits for a platform."""
-    return PLATFORM_LIMITS.get(platform.lower(), NES_LIMITS)
+    """Get a legacy flat limit object without silently changing targets.
+
+    Canonical aliases are resolved through :mod:`configs.console_registry`.
+    Composite add-on targets are intentionally rejected because this legacy
+    return type cannot represent multiple display/resource domains.
+    """
+    key = normalize_console_token(platform)
+    if key in PLATFORM_LIMITS:
+        return PLATFORM_LIMITS[key]
+
+    try:
+        target = get_console_target(platform)
+    except UnknownConsoleError as error:
+        available = ", ".join(sorted(PLATFORM_LIMITS))
+        raise ValueError(
+            f"Unknown platform {platform!r}. Legacy limits: {available}"
+        ) from error
+
+    canonical_legacy = {
+        'nes': NES_LIMITS,
+        'genesis': GENESIS_LIMITS,
+        'snes': SNES_LIMITS,
+        'game_boy': GAMEBOY_LIMITS,
+    }
+    if target.target_id in canonical_legacy:
+        return canonical_legacy[target.target_id]
+    raise ValueError(
+        f"Target {target.target_id!r} is composite and cannot be represented by "
+        "legacy PlatformLimits; use configs.console_registry and select an "
+        "explicit display/resource domain"
+    )
 
 
 def get_recommended_frames(platform: str, gameplay_state: str) -> int:

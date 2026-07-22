@@ -63,6 +63,18 @@ from typing import List, Dict, Optional, Tuple, Any, Union
 from enum import Enum, auto
 from pathlib import Path
 import os
+import sys
+
+
+if __name__ == "pipeline.cross_platform":
+    sys.modules.setdefault("tools.pipeline.cross_platform", sys.modules[__name__])
+elif __name__ == "tools.pipeline.cross_platform":
+    sys.modules.setdefault("pipeline.cross_platform", sys.modules[__name__])
+
+if __package__ and __package__.startswith("tools."):
+    from ..configs.console_registry import get_console_target
+else:
+    from configs.console_registry import get_console_target
 
 # Optional PIL import for image processing
 try:
@@ -125,18 +137,26 @@ class PlatformSpec:
     max_sprite_size: int = 32
 
 
-# Platform specifications database
-PLATFORM_SPECS: Dict[Platform, PlatformSpec] = {
-    Platform.GENESIS: PlatformSpec(
-        name="Sega Genesis",
-        bits_per_pixel=4,
-        palette_size=16,
-        num_palettes=4,
-        total_colors=512,  # 9-bit RGB (3 bits per channel)
-        color_format="bgr333",
-        max_sprites=80,
-        max_sprite_size=32,
-    ),
+def _tile_platform_spec_from_registry(target_id: str, *, name: str) -> PlatformSpec:
+    """Adapt one explicit tile display domain to the legacy exporter shape."""
+    limits = get_console_target(target_id).legacy_tile_graphics()
+    return PlatformSpec(
+        name=name,
+        bits_per_pixel=limits.bits_per_pixel,
+        palette_size=limits.colors_per_palette,
+        num_palettes=limits.num_palettes,
+        total_colors=limits.total_system_colors,
+        tile_width=limits.tile_width,
+        tile_height=limits.tile_height,
+        color_format=limits.color_format,
+        max_sprites=limits.max_sprites,
+        max_sprite_size=max(limits.max_sprite_width, limits.max_sprite_height),
+    )
+
+
+# Static compatibility specifications. Genesis is resolved lazily from the
+# canonical registry so importing the pipeline never performs artifact I/O.
+_STATIC_PLATFORM_SPECS: Dict[Platform, PlatformSpec] = {
     Platform.NES: PlatformSpec(
         name="Nintendo NES",
         bits_per_pixel=2,
@@ -188,6 +208,114 @@ PLATFORM_SPECS: Dict[Platform, PlatformSpec] = {
         max_sprite_size=8,
     ),
 }
+
+
+_UNRESOLVED_GENESIS = object()
+
+
+class _PlatformSpecRegistry(dict[Platform, PlatformSpec]):
+    """Historical dict surface with a lazily resolved canonical Genesis entry."""
+
+    def __init__(self) -> None:
+        # Keep Genesis in its historical first position without loading the
+        # registry at import time. Normal dict access resolves the placeholder
+        # in place, which preserves iteration and popitem ordering.
+        super().__init__(
+            {
+                Platform.GENESIS: _UNRESOLVED_GENESIS,
+                **_STATIC_PLATFORM_SPECS,
+            }
+        )
+        self._genesis_loaded = False
+
+    def _ensure_genesis(self) -> None:
+        if self._genesis_loaded:
+            return
+        current = dict.get(self, Platform.GENESIS, _UNRESOLVED_GENESIS)
+        if current is _UNRESOLVED_GENESIS:
+            dict.__setitem__(
+                self,
+                Platform.GENESIS,
+                _tile_platform_spec_from_registry("genesis", name="Sega Genesis"),
+            )
+        self._genesis_loaded = True
+
+    def __getitem__(self, platform: Platform) -> PlatformSpec:
+        if platform is Platform.GENESIS:
+            self._ensure_genesis()
+        return dict.__getitem__(self, platform)
+
+    def get(self, platform: Platform, default: Any = None) -> Any:
+        if platform is Platform.GENESIS:
+            self._ensure_genesis()
+        return dict.get(self, platform, default)
+
+    def __contains__(self, platform: object) -> bool:
+        if platform is Platform.GENESIS:
+            self._ensure_genesis()
+        return dict.__contains__(self, platform)
+
+    def __iter__(self):
+        self._ensure_genesis()
+        return dict.__iter__(self)
+
+    def __len__(self) -> int:
+        self._ensure_genesis()
+        return dict.__len__(self)
+
+    def keys(self):
+        self._ensure_genesis()
+        return dict.keys(self)
+
+    def items(self):
+        self._ensure_genesis()
+        return dict.items(self)
+
+    def values(self):
+        self._ensure_genesis()
+        return dict.values(self)
+
+    def copy(self):
+        self._ensure_genesis()
+        return dict.copy(self)
+
+    def __repr__(self) -> str:
+        self._ensure_genesis()
+        return dict.__repr__(self)
+
+    def __eq__(self, other: object) -> bool:
+        self._ensure_genesis()
+        return dict.__eq__(self, other)
+
+    def __delitem__(self, platform: Platform) -> None:
+        if platform is Platform.GENESIS:
+            self._ensure_genesis()
+        dict.__delitem__(self, platform)
+
+    def pop(self, platform: Platform, *args: Any) -> Any:
+        if platform is Platform.GENESIS:
+            self._ensure_genesis()
+        return dict.pop(self, platform, *args)
+
+    def popitem(self):
+        self._ensure_genesis()
+        return dict.popitem(self)
+
+    def clear(self) -> None:
+        # Clearing an ordinary populated dict must not make the virtual entry
+        # reappear on the next membership check.
+        dict.clear(self)
+        self._genesis_loaded = True
+
+    def setdefault(
+        self, platform: Platform, default: PlatformSpec | None = None
+    ) -> PlatformSpec | None:
+        if platform is Platform.GENESIS:
+            self._ensure_genesis()
+        return dict.setdefault(self, platform, default)
+
+
+PLATFORM_SPECS: Dict[Platform, PlatformSpec] = _PlatformSpecRegistry()
 
 
 @dataclass

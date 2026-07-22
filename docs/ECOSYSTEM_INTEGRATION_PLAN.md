@@ -78,6 +78,7 @@ Use the lightest integration mode that preserves value.
 
 These should remain the internal spine that ecosystem tools plug into:
 
+- `profiles/capabilities/console_registry.v1.json` plus `tools/configs/console_registry.py`: versioned hardware envelopes, format contracts, policy defaults, integrations, aliases, and unflattened base/add-on composition.
 - `tools/pipeline/palette_manager.py`: game-wide palette slots, locks, validation, remapping, usage tracking, prompt constraints, and SGDK palette export.
 - `tools/pipeline/palette_converter.py`: platform color-space conversion, perceptual matching, Genesis CRAM, SNES/NES/Game Boy export helpers.
 - `tools/pipeline/quantization/`: perceptual color metrics, palette extraction, dithering engines.

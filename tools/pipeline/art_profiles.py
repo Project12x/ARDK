@@ -11,6 +11,26 @@ from math import isfinite
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 import json
+import sys
+
+
+if __name__ == "pipeline.art_profiles":
+    sys.modules.setdefault("tools.pipeline.art_profiles", sys.modules[__name__])
+elif __name__ == "tools.pipeline.art_profiles":
+    sys.modules.setdefault("pipeline.art_profiles", sys.modules[__name__])
+
+if __package__ and __package__.startswith("tools."):
+    from ..configs.console_registry import (
+        ConsoleRegistryError,
+        get_console_target,
+        normalize_console_token,
+    )
+else:
+    from configs.console_registry import (
+        ConsoleRegistryError,
+        get_console_target,
+        normalize_console_token,
+    )
 
 try:
     import yaml
@@ -20,6 +40,18 @@ except ImportError:
 
 
 ProfileData = Dict[str, Any]
+
+
+# Canonical policy names stay workflow-neutral. These explicit projections keep
+# older profile consumers operational while validation prevents either copy
+# from silently drifting during migration.
+_LEGACY_POLICY_PROJECTIONS = {
+    "practical_art_tile_budget": ("tiles", "practical_art_tile_budget"),
+    "ntsc_h40_dma_budget_bytes_per_vblank": (
+        "transfer",
+        "ntsc_dma_budget_bytes_per_vblank",
+    ),
+}
 
 
 def _is_rgb_triplet(value: Any) -> bool:
@@ -115,6 +147,9 @@ class SystemCapabilityProfile:
     validation: ProfileData = field(default_factory=dict)
     optimization_defaults: ProfileData = field(default_factory=dict)
     notes: List[str] = field(default_factory=list)
+    capability_target: Optional[str] = None
+    display_domain: Optional[str] = None
+    palette_access_group: Optional[str] = None
 
     @classmethod
     def from_dict(cls, data: ProfileData) -> "SystemCapabilityProfile":
@@ -123,6 +158,8 @@ class SystemCapabilityProfile:
             system_id=data["system_id"],
             display_name=data["display_name"],
             profile_version=int(data.get("profile_version", 1)),
+            capability_target=data.get("capability_target"),
+            display_domain=data.get("display_domain"),
             aliases=list(data.get("aliases", [])),
             resolution=dict(data.get("resolution", {})),
             color=dict(data.get("color", {})),
@@ -136,6 +173,77 @@ class SystemCapabilityProfile:
             validation=dict(data.get("validation", {})),
             optimization_defaults=dict(data.get("optimization_defaults", {})),
             notes=list(data.get("notes", [])),
+            palette_access_group=data.get("palette_access_group"),
+        )
+
+    @classmethod
+    def from_console_registry(
+        cls,
+        target_id: str,
+        display_domain: Optional[str] = None,
+        palette_access_group: Optional[str] = None,
+    ) -> "SystemCapabilityProfile":
+        """Create a legacy art-profile view from one canonical tile domain."""
+        target = get_console_target(target_id)
+        domain = target.get_display_domain(display_domain)
+        limits = target.legacy_tile_graphics(
+            domain.domain_id,
+            palette_access_group=palette_access_group,
+        )
+        policy_defaults = dict(target.policy_defaults)
+        tiles = {
+            "tile_width": limits.tile_width,
+            "tile_height": limits.tile_height,
+            "bits_per_pixel": limits.bits_per_pixel,
+            "bytes_per_tile": limits.bytes_per_tile,
+            "max_unique_tiles": limits.max_unique_tiles,
+            "supports_h_flip": limits.supports_h_flip,
+            "supports_v_flip": limits.supports_v_flip,
+        }
+        transfer = {"vram_kb": limits.vram_bytes // 1024}
+        legacy_sections = {"tiles": tiles, "transfer": transfer}
+        for policy_key, (section_name, legacy_key) in _LEGACY_POLICY_PROJECTIONS.items():
+            if policy_key in policy_defaults:
+                legacy_sections[section_name][legacy_key] = policy_defaults[policy_key]
+        return cls(
+            system_id=target.target_id,
+            display_name=target.display_name,
+            capability_target=target.target_id,
+            display_domain=domain.domain_id,
+            aliases=list(target.aliases),
+            resolution={
+                "common_width": limits.native_width,
+                "common_height": limits.native_height,
+                "alternate_resolutions": [list(item) for item in limits.alternate_resolutions],
+                "tile_width": limits.tile_width,
+                "tile_height": limits.tile_height,
+            },
+            color={
+                "master_colors": limits.total_system_colors,
+                "encoding": limits.color_format,
+            },
+            palettes={
+                "count": limits.num_palettes,
+                "colors_per_palette": limits.colors_per_palette,
+                "usable_colors_per_palette": limits.usable_colors_per_palette,
+                "total_entries": limits.total_palette_entries,
+                "transparent_index": limits.transparent_index,
+            },
+            tiles=tiles,
+            sprites={
+                "max_sprites": limits.max_sprites,
+                "sprites_per_scanline": limits.max_sprites_per_scanline,
+                "max_sprite_width": limits.max_sprite_width,
+                "max_sprite_height": limits.max_sprite_height,
+                "sprite_pixels_per_scanline": limits.sprite_pixels_per_scanline,
+            },
+            transfer=transfer,
+            optimization_defaults={},
+            notes=[
+                "Generated from the canonical console capability registry; "
+                "game art direction remains separate."
+            ],
+            palette_access_group=limits.palette_access_group,
         )
 
     @classmethod
@@ -153,9 +261,37 @@ class SystemCapabilityProfile:
 
     def matches(self, target_system: str) -> bool:
         """Return whether this profile matches a target system identifier."""
-        target = target_system.lower()
-        names = {self.system_id.lower(), *(alias.lower() for alias in self.aliases)}
+        if self.capability_target:
+            try:
+                expected = get_console_target(self.capability_target)
+                candidate = get_console_target(target_system)
+            except (ConsoleRegistryError, OSError, TypeError):
+                return False
+            return candidate.target_id == expected.target_id
+        target = normalize_console_token(target_system)
+        names = {
+            normalize_console_token(self.system_id),
+            *(normalize_console_token(alias) for alias in self.aliases),
+        }
         return target in names
+
+    def policy_default(self, key: str, default: Any = None) -> Any:
+        """Read a canonical policy with a legacy-section compatibility fallback."""
+        if self.capability_target:
+            try:
+                target = get_console_target(self.capability_target)
+            except (ConsoleRegistryError, OSError, TypeError):
+                pass
+            else:
+                if key in target.policy_defaults:
+                    return target.policy_defaults[key]
+        if key in self.optimization_defaults:
+            return self.optimization_defaults[key]
+        projection = _LEGACY_POLICY_PROJECTIONS.get(key)
+        if projection is None:
+            return default
+        section_name, legacy_key = projection
+        return getattr(self, section_name).get(legacy_key, default)
 
     def validate(self) -> List[str]:
         """Return validation warnings for missing or suspicious capability data."""
@@ -165,6 +301,214 @@ class SystemCapabilityProfile:
             warnings.append("system_id is required")
         if not self.display_name:
             warnings.append("display_name is required")
+
+        valid_capability_target = self.capability_target is None or (
+            isinstance(self.capability_target, str) and bool(self.capability_target)
+        )
+        valid_display_domain = self.display_domain is None or (
+            isinstance(self.display_domain, str) and bool(self.display_domain)
+        )
+        valid_palette_group = self.palette_access_group is None or (
+            isinstance(self.palette_access_group, str) and bool(self.palette_access_group)
+        )
+        if not valid_capability_target:
+            warnings.append("capability_target should be a non-empty string or null")
+        if not valid_display_domain:
+            warnings.append("display_domain should be a non-empty string or null")
+        if not valid_palette_group:
+            warnings.append("palette_access_group should be a non-empty string or null")
+        if self.display_domain and not self.capability_target:
+            warnings.append("display_domain requires capability_target")
+        if self.palette_access_group and not self.capability_target:
+            warnings.append("palette_access_group requires capability_target")
+        if (
+            valid_capability_target
+            and valid_display_domain
+            and valid_palette_group
+            and self.capability_target
+        ):
+            try:
+                target = get_console_target(self.capability_target)
+                domain = target.get_display_domain(self.display_domain)
+            except (ConsoleRegistryError, OSError, TypeError) as error:
+                warnings.append(f"capability registry reference is invalid: {error}")
+            else:
+                if not self.matches(self.system_id):
+                    warnings.append(
+                        "system_id does not match capability_target "
+                        f"({self.system_id!r} vs {target.target_id!r})"
+                    )
+                if self.display_domain != domain.domain_id:
+                    warnings.append(
+                        "display_domain should use the canonical domain id "
+                        f"{domain.domain_id!r}"
+                    )
+                if domain.kind == "tilemap_vdp":
+                    try:
+                        limits = target.legacy_tile_graphics(
+                            domain.domain_id,
+                            palette_access_group=self.palette_access_group,
+                        )
+                    except ConsoleRegistryError as error:
+                        warnings.append(
+                            f"palette access group reference is invalid: {error}"
+                        )
+                        limits = None
+                else:
+                    if self.palette_access_group is not None:
+                        warnings.append(
+                            "palette_access_group is only valid for a tile display domain"
+                        )
+                    limits = None
+                if limits is not None:
+                    canonical_graphics = domain.capabilities["graphics"]
+                    comparisons = {
+                        "resolution.common_width": (
+                            self.resolution.get("common_width"), limits.native_width
+                        ),
+                        "resolution.common_height": (
+                            self.resolution.get("common_height"), limits.native_height
+                        ),
+                        "resolution.alternate_resolutions": (
+                            self.resolution.get("alternate_resolutions"),
+                            [list(item) for item in limits.alternate_resolutions],
+                        ),
+                        "resolution.tile_width": (
+                            self.resolution.get("tile_width"), limits.tile_width
+                        ),
+                        "resolution.tile_height": (
+                            self.resolution.get("tile_height"), limits.tile_height
+                        ),
+                        "color.master_colors": (
+                            self.color.get("master_colors"), limits.total_system_colors
+                        ),
+                        "color.encoding": (
+                            self.color.get("encoding"), limits.color_format
+                        ),
+                        "palettes.count": (
+                            self.palettes.get("count"), limits.num_palettes
+                        ),
+                        "palettes.colors_per_palette": (
+                            self.palettes.get("colors_per_palette"),
+                            limits.colors_per_palette,
+                        ),
+                        "palettes.usable_colors_per_palette": (
+                            self.palettes.get("usable_colors_per_palette"),
+                            limits.usable_colors_per_palette,
+                        ),
+                        "palettes.transparent_index": (
+                            self.palettes.get("transparent_index"),
+                            limits.transparent_index,
+                        ),
+                        "palettes.total_entries": (
+                            self.palettes.get("total_entries"),
+                            limits.total_palette_entries,
+                        ),
+                        "tiles.tile_width": (
+                            self.tiles.get("tile_width"), limits.tile_width
+                        ),
+                        "tiles.tile_height": (
+                            self.tiles.get("tile_height"), limits.tile_height
+                        ),
+                        "tiles.bits_per_pixel": (
+                            self.tiles.get("bits_per_pixel"), limits.bits_per_pixel
+                        ),
+                        "tiles.bytes_per_tile": (
+                            self.tiles.get("bytes_per_tile"), limits.bytes_per_tile
+                        ),
+                        "tiles.max_unique_tiles": (
+                            self.tiles.get("max_unique_tiles"), limits.max_unique_tiles
+                        ),
+                        "tiles.supports_h_flip": (
+                            self.tiles.get("supports_h_flip"), limits.supports_h_flip
+                        ),
+                        "tiles.supports_v_flip": (
+                            self.tiles.get("supports_v_flip"), limits.supports_v_flip
+                        ),
+                        "sprites.max_sprites": (
+                            self.sprites.get("max_sprites"), limits.max_sprites
+                        ),
+                        "sprites.sprites_per_scanline": (
+                            self.sprites.get("sprites_per_scanline"),
+                            limits.max_sprites_per_scanline,
+                        ),
+                        "sprites.max_sprite_width": (
+                            self.sprites.get("max_sprite_width"),
+                            limits.max_sprite_width,
+                        ),
+                        "sprites.max_sprite_height": (
+                            self.sprites.get("max_sprite_height"),
+                            limits.max_sprite_height,
+                        ),
+                        "sprites.sprite_pixels_per_scanline": (
+                            self.sprites.get("sprite_pixels_per_scanline"),
+                            limits.sprite_pixels_per_scanline,
+                        ),
+                        "transfer.vram_kb": (
+                            self.transfer.get("vram_kb"), limits.vram_bytes // 1024
+                        ),
+                    }
+                    if "channel_bits" in self.color:
+                        channel_bits = tuple(
+                            canonical_graphics["palettes"].get("channel_bits", ())
+                        )
+                        expected_channel_bits: Any = (
+                            channel_bits[0]
+                            if channel_bits and len(set(channel_bits)) == 1
+                            else list(channel_bits)
+                        )
+                        comparisons["color.channel_bits"] = (
+                            self.color.get("channel_bits"),
+                            expected_channel_bits,
+                        )
+                    if "total_cram_entries" in self.palettes:
+                        comparisons["palettes.total_cram_entries"] = (
+                            self.palettes.get("total_cram_entries"),
+                            limits.total_palette_entries,
+                        )
+                    if "alternate_width" in self.resolution:
+                        comparisons["resolution.alternate_width"] = (
+                            self.resolution.get("alternate_width"),
+                            min(
+                                mode["width"]
+                                for mode in canonical_graphics["resolution"]["modes"]
+                            ),
+                        )
+                    if "pal_height" in self.resolution:
+                        pal_modes = [
+                            mode
+                            for mode in canonical_graphics["resolution"]["modes"]
+                            if "pal" in mode.get("regions", ())
+                        ]
+                        comparisons["resolution.pal_height"] = (
+                            self.resolution.get("pal_height"),
+                            max(mode["height"] for mode in pal_modes),
+                        )
+                    for path, (actual, expected) in comparisons.items():
+                        if actual != expected:
+                            warnings.append(
+                                f"{path} drifts from canonical capability "
+                                f"({actual!r} vs {expected!r})"
+                            )
+                for policy_key, expected in target.policy_defaults.items():
+                    if (
+                        policy_key in self.optimization_defaults
+                        and self.optimization_defaults[policy_key] != expected
+                    ):
+                        warnings.append(
+                            f"optimization_defaults.{policy_key} drifts from "
+                            "canonical policy "
+                            f"({self.optimization_defaults[policy_key]!r} vs {expected!r})"
+                        )
+                    projection = _LEGACY_POLICY_PROJECTIONS.get(policy_key)
+                    if projection is not None:
+                        section_name, legacy_key = projection
+                        legacy_actual = getattr(self, section_name).get(legacy_key)
+                        if legacy_actual != expected:
+                            warnings.append(
+                                f"{section_name}.{legacy_key} drifts from canonical "
+                                f"policy ({legacy_actual!r} vs {expected!r})"
+                            )
 
         colors_per_palette = self.palettes.get("colors_per_palette")
         if (

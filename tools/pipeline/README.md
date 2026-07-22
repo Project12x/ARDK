@@ -2,8 +2,8 @@
 
 Unified asset processing pipeline for retro game development.
 
-**Version:** 3.7.0
-**Last Updated:** 2026-07-21
+**Version:** 3.8.0
+**Last Updated:** 2026-07-22
 
 ## Quick Start
 
@@ -332,6 +332,7 @@ pip install pydub scipy
 
 ## Version History
 
+- **3.8.0** - Versioned console capability registry with explicit Sega CD/32X composition domains and cross-workflow adapters
 - **3.7.0** - Scene-weighted, protected palette reduction proposals with deterministic human/JSON reports
 - **3.6.0** - Exact pinned SNES planar/CGRAM to Genesis scene bundles and target-byte previews
 - **3.5.1** - Independent frame-reference pins, strict safe parsing, symbol checks, and bounded inputs

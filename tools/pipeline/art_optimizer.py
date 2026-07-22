@@ -15,6 +15,13 @@ from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 import argparse
 import json
+import sys
+
+
+if __name__ == "pipeline.art_optimizer":
+    sys.modules.setdefault("tools.pipeline.art_optimizer", sys.modules[__name__])
+elif __name__ == "tools.pipeline.art_optimizer":
+    sys.modules.setdefault("pipeline.art_optimizer", sys.modules[__name__])
 
 from .art_profiles import ArtOptimizationContract, load_art_optimization_contract
 from .palette_converter import color_distance_lab
@@ -912,7 +919,7 @@ class ArtOptimizer:
                     )
                 )
 
-        practical_tile_budget = self.system.tiles.get("practical_art_tile_budget")
+        practical_tile_budget = self.system.policy_default("practical_art_tile_budget")
         if practical_tile_budget and tiles.unique_tiles_with_flips > int(practical_tile_budget):
             issues.append(
                 ArtOptimizationIssue(
@@ -1790,7 +1797,9 @@ class ArtOptimizer:
 
         total_unique_tiles = sum(asset.tiles.unique_tiles_with_flips for asset in analyses)
         max_unique_tiles = int(self.system.tiles.get("max_unique_tiles", 0) or 0)
-        practical_tile_budget = int(self.system.tiles.get("practical_art_tile_budget", 0) or 0)
+        practical_tile_budget = int(
+            self.system.policy_default("practical_art_tile_budget", 0) or 0
+        )
 
         if max_unique_tiles and total_unique_tiles > max_unique_tiles:
             issues.append(
@@ -1904,7 +1913,9 @@ class ArtOptimizer:
             "unique_tiles_with_flips": total_unique_tiles,
             "estimated_vram_bytes": total_vram_bytes,
             "max_unique_tiles": self.system.tiles.get("max_unique_tiles"),
-            "practical_art_tile_budget": self.system.tiles.get("practical_art_tile_budget"),
+            "practical_art_tile_budget": self.system.policy_default(
+                "practical_art_tile_budget"
+            ),
             "severity_counts": dict(severity_counts),
         }
 
@@ -1954,7 +1965,10 @@ class ArtOptimizer:
         }
 
     def _snap_color(self, rgb: RGB) -> RGB:
-        if self.system.matches("genesis"):
+        encoding = self.system.color.get("encoding")
+        if encoding == "bgr333" or (
+            not encoding and self.system.matches("genesis")
+        ):
             return snap_to_genesis_color(*rgb)
         return rgb
 

@@ -1,15 +1,28 @@
 """
-Platform Registry - Central registry for all platform configurations.
+Legacy Platform Registry - Compatibility facade for older configurations.
 
-Provides a unified interface to access platform configs by name or tier.
+Canonical identities, aliases, and tier policy come from console_registry;
+the older hardware/asset config return types remain available during migration.
 """
 
 from typing import Dict, List, Optional, Any
 from dataclasses import dataclass
+import sys
+
+
+if __name__ == "configs.platform_registry":
+    sys.modules.setdefault("tools.configs.platform_registry", sys.modules[__name__])
+elif __name__ == "tools.configs.platform_registry":
+    sys.modules.setdefault("configs.platform_registry", sys.modules[__name__])
 
 from .nes_config import NES_CONFIG, NES_ASSET_CONFIG
 from .genesis_config import GENESIS_CONFIG, GENESIS_ASSET_CONFIG
 from .snes_config import SNES_CONFIG, SNES_ASSET_CONFIG
+from .console_registry import (
+    UnknownConsoleError,
+    get_console_registry,
+    normalize_console_token,
+)
 
 
 # =============================================================================
@@ -18,50 +31,100 @@ from .snes_config import SNES_CONFIG, SNES_ASSET_CONFIG
 
 @dataclass
 class PlatformEntry:
-    """Entry in the platform registry."""
+    """Legacy-shaped entry whose public dataclass contract remains mutable."""
+
     name: str
     aliases: List[str]
     tier: str
     tier_id: int
     hardware_config: Any
     asset_config: Dict
+    capability_target: Optional[str] = None
+
+    def canonical_aliases(self) -> List[str]:
+        """Return canonical aliases, falling back if the artifact is unavailable."""
+        if self.capability_target is None:
+            return list(self.aliases)
+        try:
+            return list(get_console_registry().get_target(self.capability_target).aliases)
+        except OSError:
+            return list(self.aliases)
+
+    def canonical_tier(self) -> str:
+        """Return the canonical asset-generation tier with a legacy fallback."""
+        if self.capability_target is None:
+            return self.tier
+        try:
+            target = get_console_registry().get_target(self.capability_target)
+            return str(target.policy_defaults['asset_generation_tier'])
+        except OSError:
+            return self.tier
+
+    def canonical_tier_id(self) -> int:
+        return _ASSET_TIER_IDS[self.canonical_tier()]
+
+
+_ASSET_TIER_IDS = {
+    'MINIMAL': 0,
+    'MINIMAL_PLUS': 1,
+    'STANDARD': 2,
+    'STANDARD_PLUS': 3,
+    'EXTENDED': 4,
+}
+
+
+def _entry(
+    platform_id: str,
+    name: str,
+    hardware_config: Any,
+    asset_config: Dict,
+    aliases: List[str],
+    tier: str,
+) -> PlatformEntry:
+    """Build a lazy legacy entry without registry I/O during import."""
+    return PlatformEntry(
+        name=name,
+        aliases=aliases,
+        tier=tier,
+        tier_id=_ASSET_TIER_IDS[tier],
+        hardware_config=hardware_config,
+        asset_config=asset_config,
+        capability_target=platform_id,
+    )
 
 
 PLATFORM_REGISTRY: Dict[str, PlatformEntry] = {
-    'nes': PlatformEntry(
-        name='NES',
-        aliases=['famicom', 'fc', 'nintendo'],
-        tier='MINIMAL',
-        tier_id=0,
-        hardware_config=NES_CONFIG,
-        asset_config=NES_ASSET_CONFIG,
-    ),
-    'genesis': PlatformEntry(
-        name='Genesis',
-        aliases=['megadrive', 'md', 'sega_genesis'],
-        tier='STANDARD',
-        tier_id=2,
-        hardware_config=GENESIS_CONFIG,
-        asset_config=GENESIS_ASSET_CONFIG,
-    ),
-    'snes': PlatformEntry(
-        name='SNES',
-        aliases=['super_nintendo', 'sfc', 'super_famicom'],
-        tier='STANDARD',
-        tier_id=2,
-        hardware_config=SNES_CONFIG,
-        asset_config=SNES_ASSET_CONFIG,
-    ),
+    'nes': _entry('nes', 'NES', NES_CONFIG, NES_ASSET_CONFIG,
+                  ['famicom', 'fc', 'nintendo'], 'MINIMAL'),
+    'genesis': _entry('genesis', 'Genesis', GENESIS_CONFIG, GENESIS_ASSET_CONFIG,
+                      ['megadrive', 'md', 'sega_genesis'], 'STANDARD'),
+    'snes': _entry('snes', 'SNES', SNES_CONFIG, SNES_ASSET_CONFIG,
+                   ['super_nintendo', 'sfc', 'super_famicom'], 'STANDARD'),
 }
 
 
 # Build alias lookup
 _ALIAS_MAP: Dict[str, str] = {}
 for platform_id, entry in PLATFORM_REGISTRY.items():
-    _ALIAS_MAP[platform_id] = platform_id
-    _ALIAS_MAP[entry.name.lower()] = platform_id
+    _ALIAS_MAP[normalize_console_token(platform_id)] = platform_id
+    _ALIAS_MAP[normalize_console_token(entry.name)] = platform_id
     for alias in entry.aliases:
-        _ALIAS_MAP[alias.lower()] = platform_id
+        _ALIAS_MAP[normalize_console_token(alias)] = platform_id
+
+# Historical compatibility alias. It is intentionally not a canonical console
+# alias because "Nintendo" identifies a vendor, not one hardware target.
+_ALIAS_MAP['nintendo'] = 'nes'
+
+
+def _resolve_platform_id(name: str) -> Optional[str]:
+    platform_id = _ALIAS_MAP.get(normalize_console_token(name))
+    if platform_id is not None:
+        return platform_id
+    try:
+        target_id = get_console_registry().resolve_target(name).target_id
+    except (OSError, UnknownConsoleError):
+        return None
+    return target_id if target_id in PLATFORM_REGISTRY else None
 
 
 # =============================================================================
@@ -78,7 +141,7 @@ def get_platform_config(platform: str) -> Optional[Any]:
     Returns:
         Hardware config dataclass or None if not found
     """
-    platform_id = _ALIAS_MAP.get(platform.lower())
+    platform_id = _resolve_platform_id(platform)
     if platform_id and platform_id in PLATFORM_REGISTRY:
         return PLATFORM_REGISTRY[platform_id].hardware_config
     return None
@@ -94,9 +157,14 @@ def get_asset_config(platform: str) -> Optional[Dict]:
     Returns:
         Asset config dict or None if not found
     """
-    platform_id = _ALIAS_MAP.get(platform.lower())
+    platform_id = _resolve_platform_id(platform)
     if platform_id and platform_id in PLATFORM_REGISTRY:
-        return PLATFORM_REGISTRY[platform_id].asset_config
+        entry = PLATFORM_REGISTRY[platform_id]
+        # Preserve the historical mutable-dictionary identity while refreshing
+        # the fields now governed by the canonical registry.
+        entry.asset_config['tier'] = entry.canonical_tier()
+        entry.asset_config['tier_id'] = entry.canonical_tier_id()
+        return entry.asset_config
     return None
 
 
@@ -111,8 +179,8 @@ def list_platforms() -> List[Dict[str, str]]:
         {
             'id': platform_id,
             'name': entry.name,
-            'tier': entry.tier,
-            'aliases': entry.aliases,
+            'tier': entry.canonical_tier(),
+            'aliases': entry.canonical_aliases(),
         }
         for platform_id, entry in PLATFORM_REGISTRY.items()
     ]
@@ -131,7 +199,7 @@ def get_platforms_by_tier(tier: str) -> List[str]:
     return [
         platform_id
         for platform_id, entry in PLATFORM_REGISTRY.items()
-        if entry.tier == tier
+        if entry.canonical_tier() == tier
     ]
 
 
@@ -148,7 +216,7 @@ def resolve_platform(name: str) -> str:
     Raises:
         ValueError if platform not found
     """
-    platform_id = _ALIAS_MAP.get(name.lower())
+    platform_id = _resolve_platform_id(name)
     if platform_id:
         return platform_id
     raise ValueError(f"Unknown platform: {name}. Available: {', '.join(PLATFORM_REGISTRY.keys())}")
@@ -316,8 +384,11 @@ def main():
         print(json.dumps(entry.asset_config, indent=2))
     else:
         print(f"Platform: {entry.name}")
-        print(f"Tier: {entry.tier} (ID: {entry.tier_id})")
-        print(f"Aliases: {', '.join(entry.aliases)}")
+        print(
+            f"Tier: {entry.canonical_tier()} "
+            f"(ID: {entry.canonical_tier_id()})"
+        )
+        print(f"Aliases: {', '.join(entry.canonical_aliases())}")
         print()
         print("Asset configuration:")
         for k, v in entry.asset_config.items():
