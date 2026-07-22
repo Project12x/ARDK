@@ -92,6 +92,14 @@ python tools/plan_palettes.py \
   --art-direction profiles/games/example_genesis_style.json \
   --scene-manifest profiles/scenes/example_genesis_scene.json --json
 
+# Prove exact CRAM/index bytes and render their target-color contact sheet
+python tools/preview_palettes.py \
+  --palette-plan artifacts/example.palette-plan.json \
+  --system-profile profiles/systems/genesis.json \
+  --art-direction profiles/games/example_genesis_style.json \
+  --scene-manifest profiles/scenes/example_genesis_scene.json \
+  --output-prefix artifacts/example
+
 # Build a game for a platform
 python tools/ardk_build.py --platform genesis
 ```
@@ -164,6 +172,17 @@ digest-bound receipt. The
 `tools/plan_palettes.py` command is dry-run by default and does not recolor or
 overwrite source art. Same-volume files outside the discovered project root
 use content-addressed locators, so host directory layouts do not enter plans.
+
+The [PalettePreviewProof v1 bundle](docs/PALETTE_PREVIEW_PROOF_V1.md) gives an
+unblocked PalettePlan deterministic final indices without applying advisory
+moves. It emits all four big-endian CRAM banks, scene-ordered row-major 8x8
+Genesis 4bpp assignment tiles, and an RGBA contact sheet reconstructed by
+decoding those exact payloads. Index zero remains transparent/layer-through,
+including when visible black has the same `0x0000` CRAM word at a nonzero
+index. The canonical proof binds the plan, selected console context, and every
+artifact hash. Preview and approval remain independent sidecars; exporters
+must eventually require a matching verified tuple. `tools/preview_palettes.py`
+is dry-run by default and preflights all four outputs before an opt-in write.
 
 The [SID music pipeline](docs/C64_SID_MUSIC.md) preserves a richer neutral
 event score while emitting assigned MIDI and a compact frame-timed SID command

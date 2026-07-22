@@ -9,12 +9,12 @@
       "reuse_mode": "facts-only/pattern-only",
       "files": ["ares/md/vdp/vdp.hpp", "ares/md/vdp/sprite.cpp", "ares/md/vdp/color.cpp", "ares/md/mcd/mcd.hpp", "ares/md/mcd/mcd.cpp", "ares/md/mcd/pcm.cpp", "ares/md/m32x/m32x.hpp", "ares/md/m32x/m32x.cpp", "ares/md/m32x/vdp.cpp", "ares/gb/ppu/ppu.hpp", "ares/gb/ppu/ppu.cpp", "ares/gb/ppu/dmg.cpp", "ares/fc/ppu/ppu.hpp", "ares/fc/ppu/ppu.cpp", "ares/fc/ppu/sprite.cpp", "ares/sfc/ppu/ppu.hpp", "ares/sfc/ppu/ppu.cpp", "ares/sfc/ppu/object.cpp"]
     },
-    "sgdk-595f798": {
+    "sgdk-9c26b39": {
       "repository": "https://github.com/Stephane-D/SGDK",
-      "revision": "595f7984d47f4f608ea5d35c2a79ba0d25121554",
+      "revision": "9c26b394f100744814863e44ecf8ec065aafb279",
       "license": "MIT",
       "reuse_mode": "facts-only/pattern-only",
-      "files": ["inc/sprite_eng.h", "inc/vdp_spr.h", "tools/commons/src/sgdk/tool/ImageUtil.java", "tools/rescomp/src/sgdk/rescomp/resource/Tileset.java"]
+      "files": ["inc/sprite_eng.h", "inc/vdp_spr.h", "inc/pal.h", "tools/commons/src/sgdk/tool/ImageUtil.java", "tools/rescomp/src/sgdk/rescomp/type/Tile.java", "tools/rescomp/src/sgdk/rescomp/resource/Tileset.java", "tools/rescomp/src/sgdk/rescomp/resource/Palette.java"]
     },
     "superfamiconv-d903daf": {
       "repository": "https://github.com/Optiroc/SuperFamiconv",
@@ -70,7 +70,7 @@
       "format_contracts": {"tile": "genesis_4bpp_packed", "palette": "genesis_cram_word", "sprite_attributes": "genesis_sat"},
       "policy_defaults": {"asset_generation_tier": "STANDARD", "runtime_hal_tier": "STANDARD", "practical_art_tile_budget": 1600, "ntsc_h40_dma_budget_bytes_per_vblank": 7500},
       "integrations": {"exporters": ["sgdk", "superfamiconv"], "emulators": ["blastem", "ares"]},
-      "provenance": ["sgdk-595f798", "ares-449b937", "superfamiconv-d903daf"]
+      "provenance": ["sgdk-9c26b39", "ares-449b937", "superfamiconv-d903daf"]
     },
     {
       "id": "sega_cd",

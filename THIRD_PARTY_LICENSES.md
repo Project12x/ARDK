@@ -49,7 +49,7 @@ because ARDK does not reuse the upstream Opus component.
 - Repository: <https://github.com/Optiroc/SuperFamiconv>
 - Pinned commit: `d903daf1b74c9ec6db7949fe62af2f0b58bdc23b`
 - SPDX license identifier: `MIT`
-- Files inspected: `src/Mode.h`, `src/Map.h`, `src/Tiles.cpp`,
+- Files inspected: `src/Mode.h`, `src/Map.h`, `src/Image.cpp`, `src/Tiles.cpp`,
   `src/Palette.cpp`, `src/Palette.h`, `src/Common.h`, `src/Color.h`, and
   `src/Map.cpp`
 - Reuse mode: pattern-only reference and output verification; no source copied
@@ -173,13 +173,18 @@ OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 ## Stephane-D/SGDK
 
 - Repository: <https://github.com/Stephane-D/SGDK>
-- Pinned commit: `595f7984d47f4f608ea5d35c2a79ba0d25121554`
+- Pinned commit: `9c26b394f100744814863e44ecf8ec065aafb279`
 - SPDX license identifier: `MIT`
 - Files inspected: `tools/commons/src/sgdk/tool/ImageUtil.java`,
-  `tools/rescomp/src/sgdk/rescomp/resource/Tileset.java`, `inc/sprite_eng.h`,
-  and `inc/vdp_spr.h`
-- Reuse mode: close-port and pattern verification for high-nibble-left 4bpp
-  packing, vertical/column-major sprite tile order, and H32/H40 sprite limits
+  `tools/rescomp/src/sgdk/rescomp/type/Tile.java`,
+  `tools/rescomp/src/sgdk/rescomp/resource/Tileset.java`,
+  `tools/rescomp/src/sgdk/rescomp/resource/Palette.java`, `inc/pal.h`,
+  `inc/sprite_eng.h`, and `inc/vdp_spr.h`
+- Reuse mode: the earlier SNES-scene bridge close-ports and pattern-verifies
+  high-nibble-left 4bpp packing, vertical/column-major sprite tile order, and
+  H32/H40 sprite limits; PalettePreviewProof uses these files pattern-only for
+  palette-index assignment and row-major resource-flow verification. No new
+  upstream source was copied for the preview slice.
 
 Upstream license notice:
 

@@ -1185,7 +1185,7 @@ def convert_snes_to_genesis_scene(
             },
             {
                 "repository": "https://github.com/Stephane-D/SGDK",
-                "commit": "595f7984d47f4f608ea5d35c2a79ba0d25121554",
+                "commit": "9c26b394f100744814863e44ecf8ec065aafb279",
                 "license": "MIT",
                 "reuse": "close-port packing, sprite-order, and H32/H40 limit conventions",
             },

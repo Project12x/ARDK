@@ -268,10 +268,10 @@ structures, an architecture mismatch that would make composition harder.
 ### SGDK
 
 - Repository: <https://github.com/Stephane-D/SGDK>
-- Pinned commit: `595f7984d47f4f608ea5d35c2a79ba0d25121554`
+- Pinned commit: `9c26b394f100744814863e44ecf8ec065aafb279`
 - License: MIT
-- Inspected: `inc/sprite_eng.h`, `inc/vdp_spr.h`, ImageUtil, and Tileset
-  resource compiler sources.
+- Inspected: `inc/sprite_eng.h`, `inc/vdp_spr.h`, `inc/pal.h`, ImageUtil,
+  `Tile.java`, `Tileset.java`, and `Palette.java` resource compiler sources.
 - Reuse mode: facts/format oracle; no new source copied for this layer.
 
 ### SuperFamiconv

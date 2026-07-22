@@ -4,14 +4,19 @@ Last updated: 2026-07-22
 
 ## Purpose
 
-`PalettePlan` is ARDK's stable handoff between scene analysis and future
-palette application/export. It records exact source byte identities, console capability
+`PalettePlan` is ARDK's stable handoff between scene analysis and guarded
+palette preview/application/export. It records exact source byte identities, console capability
 identity, current hardware-bank assignments, baseline colors, deterministic
 in-slot reduction proposals, deterministic advisory cross-slot moves, and the
 tradeoffs reported by the existing scene optimizer.
 
 Generation is non-mutating. It does not recolor images, assign palette indices,
 write CRAM resources, or claim that a visual preview has passed.
+
+The separate [`PalettePreviewProof v1`](PALETTE_PREVIEW_PROOF_V1.md) consumer
+now performs the first exact-byte interpretation of this artifact. It leaves
+the plan unchanged while assigning deterministic indices, writing in-memory
+CRAM/tile payloads, and reconstructing a contact sheet from those bytes.
 
 ## Command
 
@@ -208,7 +213,13 @@ digital signature and does not authenticate `reviewed_by`; workflows that need
 reviewer identity assurance must provide trusted storage or signing separately.
 
 Future recolorers and exporters must require both the matching approved receipt
-and an indexed target-preview proof. Neither consumer is wired in this slice.
+and a verified indexed target-preview bundle. `PalettePreviewProof v1` now
+provides that proof boundary; no recolorer or exporter consumes it yet.
+
+Preview generation itself does not require approval. It is valid to generate
+the exact target-byte preview for review and then issue the separate approval
+receipt. Approval continues to cover the palette proposal, while the proof
+establishes which deterministic bytes and pixels were derived from it.
 
 ## Current Limits and Next Work
 
@@ -218,15 +229,16 @@ reducer plus bounded single-assignment move alternatives. It does not yet:
 - select or apply a move candidate, combine moves, or rerun reductions for a
   hypothetical assignment;
 - improve palettes by exploring nearby hardware colors;
-- choose final color indices or transparency/backdrop entries;
-- render indexed previews from planned bytes;
+- embed final indices, CRAM/tile payloads, or preview pixels; the immutable
+  `PalettePreviewProof` sidecar owns those derived artifacts;
 - recolor source assets;
 - feed `PaletteManager`, SGDK resources, or other exporters.
 
-The next slice is indexed preview generation reconstructed from planned target
-bytes, with a digest-bound proof artifact. Application remains blocked until
-that proof exists. Export/recolor integration and multi-scene policy follow the
-preview boundary.
+Canonical final indices, index-zero behavior, complete CRAM bytes, packed 8x8
+4bpp assignment payloads, and a byte-reconstructed contact sheet now live in
+the separate `ardk.palette-preview-proof.v1` bundle. Application remains
+blocked unless that matching bundle and an approved receipt are supplied.
+Export/recolor integration and multi-scene policy follow this boundary.
 
 ## Reference-Code-First Record
 
@@ -261,5 +273,6 @@ modes remain in `THIRD_PARTY_LICENSES.md`.
 
 - [Console Capability Registry](CONSOLE_CAPABILITY_REGISTRY.md)
 - [Palette Reduction Proposals](PALETTE_REDUCTION_PROPOSALS.md)
+- [PalettePreviewProof v1](PALETTE_PREVIEW_PROOF_V1.md)
 - [Art Optimization Contract](ART_OPTIMIZATION_CONTRACT.md)
 - [Palette Intelligence Roadmap](PALETTE_INTELLIGENCE_ROADMAP.md)

@@ -67,6 +67,23 @@ from .palette_plan import (
     write_palette_plan,
     load_palette_plan,
 )
+from .palette_preview import (
+    PALETTE_PREVIEW_PROOF_SCHEMA,
+    PALETTE_PREVIEW_GENERATOR_VERSION,
+    PALETTE_PREVIEW_ALGORITHM,
+    PalettePreviewError,
+    PalettePreviewLimits,
+    PalettePreviewProof,
+    PalettePreviewBundle,
+    build_palette_preview_bundle,
+    preview_palette_scene,
+    write_palette_preview_bundle,
+    load_palette_preview_proof,
+    load_palette_preview_bundle,
+    require_palette_preview_proof,
+    require_approved_palette_preview,
+    require_approved_palette_preview_scene,
+)
 if __package__.startswith("tools."):
     from ..configs.console_registry import (
         ConsoleRegistryError,
@@ -433,6 +450,22 @@ __all__ = [
     'plan_palette_scene',
     'write_palette_plan',
     'load_palette_plan',
+    # Digest-bound indexed palette preview proofs
+    'PALETTE_PREVIEW_PROOF_SCHEMA',
+    'PALETTE_PREVIEW_GENERATOR_VERSION',
+    'PALETTE_PREVIEW_ALGORITHM',
+    'PalettePreviewError',
+    'PalettePreviewLimits',
+    'PalettePreviewProof',
+    'PalettePreviewBundle',
+    'build_palette_preview_bundle',
+    'preview_palette_scene',
+    'write_palette_preview_bundle',
+    'load_palette_preview_proof',
+    'load_palette_preview_bundle',
+    'require_palette_preview_proof',
+    'require_approved_palette_preview',
+    'require_approved_palette_preview_scene',
     # Animation (Phase 1.1)
     'AnimationPattern',
     'AnimationFrame',

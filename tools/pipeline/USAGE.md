@@ -549,6 +549,74 @@ plan, preview, and approval.
 
 ---
 
+### PalettePreviewProof Module
+
+**File:** `palette_preview.py`
+**Status:** Canonical exact-byte review bundle (v1)
+
+Build an in-memory preview bundle from a plan and exact source bytes:
+
+```python
+from pathlib import Path
+
+from tools.pipeline import build_palette_preview_bundle
+
+source_images = {
+    "system-profile": Path("profiles/systems/genesis.json").read_bytes(),
+    "asset-source:0000": Path("assets/hero.png").read_bytes(),
+}
+bundle = build_palette_preview_bundle(plan, source_images)
+print(bundle.proof.digest)
+print(len(bundle.cram_data))       # 128 bytes: four complete CRAM banks
+print(len(bundle.indices_data))    # assignment-aligned Genesis 4bpp tiles
+```
+
+The scene-level consumer is safer for normal workflows because it rebuilds the
+plan from the original profiles/manifest, verifies the exact plan digest, and
+loads the plan-pinned source files:
+
+```python
+from tools.pipeline import preview_palette_scene
+
+bundle = preview_palette_scene(
+    plan,
+    "profiles/systems/genesis.json",
+    "profiles/games/example_genesis_style.json",
+    "profiles/scenes/example_genesis_scene.json",
+)
+```
+
+The dedicated CLI is dry-run by default. A write needs `--output-prefix` and
+`--no-dry-run`; replacement additionally needs `--force`:
+
+```powershell
+python tools\preview_palettes.py `
+  --palette-plan artifacts\example.palette-plan.json `
+  --system-profile profiles\systems\genesis.json `
+  --art-direction profiles\games\example_genesis_style.json `
+  --scene-manifest profiles\scenes\example_genesis_scene.json `
+  --output-prefix artifacts\example `
+  --no-dry-run
+```
+
+The fixed bundle suffixes are `.preview-proof.json`, `.palette.cram.bin`,
+`.indices.bin`, and `.contact-sheet.png`. Index zero is reserved; visible
+colors are sorted by native CRAM word into indices 1-15; assignment images are
+padded to 8x8 tiles and packed high-nibble-left in row-major tile order. The
+contact sheet is then decoded from the CRAM and packed indices, never copied
+from source RGB.
+
+Preview generation does not require or modify approval. Lower-level consumers
+must call `require_approved_palette_preview(plan, approval, bundle,
+source_images)`; path-oriented consumers can call
+`require_approved_palette_preview_scene(...)`. Both gates regenerate the exact
+source-to-target derivation and require the selected capability to match the
+active console registry rather than accepting only self-consistent hashes.
+See `docs/PALETTE_PREVIEW_PROOF_V1.md` for the canonical schema, transparency
+rules, Sega CD/32X domain behavior, and current boundaries.
+
+---
+
 ### Performance Analysis Module
 
 **File:** `performance.py`

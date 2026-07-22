@@ -88,7 +88,7 @@ of external tools around as comparison oracles:
 ### Palette Intelligence
 
 1. **Project palette registry** — **Partial**. `PaletteManager` can save/load palette definitions; next step is a canonical project-level manifest schema.
-2. **Scene-level palette planning** — **Partial / Artifact + Alternatives Built**. Scene manifests now produce stable `PalettePlan` artifacts with slot-union analysis, reductions, source hashes, bounded cross-slot alternatives, and an approval boundary; move selection and indexed application remain.
+2. **Scene-level palette planning** — **Partial / Artifact + Proof Built**. Scene manifests now produce stable `PalettePlan` artifacts with slot-union analysis, reductions, source hashes, bounded cross-slot alternatives, an approval boundary, and an exact indexed preview proof; move selection and source application remain.
 3. **Asset-group palette planning** — **Partial**. Palette purposes exist; need group manifests such as `player`, `enemies`, `terrain`, `ui`, `fx`.
 4. **Semantic color roles** — **Partial**. Palette slots have purpose metadata; individual colors need roles like skin, metal, outline, shadow, highlight.
 5. **Locked colors and protected ramps** — **Partial**. Reduction proposals enforce protected colors plus explicit ramp endpoints/minimum steps; exporters do not yet consume these locks.
@@ -101,8 +101,8 @@ of external tools around as comparison oracles:
 ### Genesis Proving Ground
 
 11. **Genesis 4 x 16 palette model** — **Built**. Platform configs and palette manager both model Genesis palette limits.
-12. **Transparency/index-zero handling** — **Partial**. Several modules reserve index 0; this needs consistent validation across all exporters.
-13. **CRAM quantization and preview** — **Partial**. CRAM export and Genesis snapping exist; preview/reporting should be unified.
+12. **Transparency/index-zero handling** — **Built for PalettePreviewProof**. The Genesis proof reserves local index zero, distinguishes opaque black from transparency despite their equal CRAM word, and records sprite/plane behavior from access groups; remaining exporters still need the same gate.
+13. **CRAM quantization and preview** — **Built for planned Genesis scenes**. PalettePreviewProof emits all four big-endian CRAM banks and reconstructs RGBA only from CRAM plus packed 4bpp indices; older standalone exporters remain separate compatibility surfaces.
 14. **Sprite/background palette assignment** — **Partial**. Deterministic role/manifest assignment and hardware-legal single-move alternatives exist; move selection and broader optimization remain.
 15. **Palette conflict detection** — **Partial**. Sprite validation exists; cross-scene conflict detection is the missing step.
 16. **Shadow/highlight simulation** — **Proposed**. Need Genesis VDP shadow/highlight mode preview, not just drop-shadow sprite effects.
@@ -129,7 +129,7 @@ of external tools around as comparison oracles:
 31. **Explain tradeoffs output** — **Partial**. Palette reductions now explain merges, cost, reuse, protections, and affected assets in dry-run reports.
 32. **Palette sacrifice proposals** — **Built for reduction + advisory reallocation**. Scene reports suggest deterministic merges, report protected blockers, and PalettePlan ranks bounded single-assignment alternatives; none are applied yet.
 33. **Art-direction preference prompts** — **Proposed**. Ask when choices are genuinely aesthetic: contrast vs fidelity, smoother ramps vs bolder silhouettes.
-34. **Before/after/contact-sheet previews** — **Partial**. Palette images exist; need generated contact sheets for assets and scenes.
+34. **Before/after/contact-sheet previews** — **Partial / Target Contact Sheet Built**. PalettePreviewProof emits a deterministic vertical target contact sheet from exact planned bytes; source/target comparisons, positioned scene composition, and multi-system sheets remain.
 35. **Multi-target comparison sheets** — **Proposed**. Show Genesis/NES/GB/C64/etc. side by side from the same source set.
 36. **Palette mutation search** — **Proposed**. Explore nearby hardware colors to improve shared fit while preserving mood.
 37. **Automatic recolor variants** — **Partial**. Palette swap utilities exist; planner-driven enemy/faction variants remain to build.
@@ -163,9 +163,10 @@ of external tools around as comparison oracles:
 
 - **Built:** canonical JSON `ardk.palette-plan.v1` is the stable, source-pinned
   scene artifact; user-authored policy remains in separate profiles/manifests.
-- **Next:** add indexed preview/proof, then define project/multi-scene palette policy above the scene artifact.
-- Make every export able to reference an approved palette plan and indexed
-  preview proof.
+- **Built:** canonical JSON `ardk.palette-preview-proof.v1` binds exact CRAM,
+  packed assignment indices, and a byte-decoded contact sheet to the plan.
+- **Next:** make every export require a matching approved plan and verified
+  preview bundle, then define project/multi-scene policy above the scene artifact.
 
 ### Phase 2: Genesis Scene Palette Planner
 
@@ -208,7 +209,7 @@ The first useful slice should avoid rewriting existing systems. It should connec
 6. Run optional external comparisons against SuperFamiconv/Rilden-style workflows when configured.
 7. Add fixtures and tests for one player sprite, one enemy sprite, one background tile sample, and one UI sample.
 8. Add deterministic cross-slot assignment/move candidates. **Built as advisory, exact-union single moves in PalettePlan generator 1.1; selection remains future work.**
-9. Add indexed preview/contact-sheet generation and digest-bound proof, then wire exporters to consume only a matching approved plan plus that proof.
+9. Add indexed preview/contact-sheet generation and digest-bound proof. **Built as `ardk.palette-preview-proof.v1`; exporter/recolor consumption of the matching approved tuple remains.**
 
 This keeps ARDK's broader cross-system ambition intact while making Genesis the first
 place where the palette planner becomes real, testable, and useful.
@@ -229,3 +230,17 @@ bank limits; the baseline plan remains untouched. Sega CD uses the inherited
 Genesis display domain; composite 32X targets must select `genesis.vdp`
 explicitly. The 32X framebuffer requires its own solver. See
 `docs/PALETTE_PLAN_V1.md`.
+
+## Completed Artifact Slice: PalettePreviewProof v1
+
+`tools/preview_palettes.py` consumes an exact PalettePlan plus its original
+inputs and emits a fixed four-file bundle. Visible colors receive canonical
+indices 1-15, index zero remains reserved, reduction merges replay
+transitively, and assignments become row-major high-nibble-left Genesis 4bpp
+tiles with transparent padding. The complete 128-byte CRAM payload and packed
+indices are then decoded into a deterministic RGBA contact sheet.
+
+The proof binds the plan, selected capability context, assignment slices,
+contact layout, and every companion artifact hash. It is independent of the
+approval receipt; the application/export boundary requires both sidecars to
+match the same unblocked plan. See `docs/PALETTE_PREVIEW_PROOF_V1.md`.

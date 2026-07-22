@@ -250,7 +250,9 @@ Outputs:
 - protected-color and protected-ramp warnings,
 - tile reuse and palette reuse pressure,
 - Genesis-specific CRAM/index-zero warnings,
-- optional contact sheet and error heatmap later.
+- exact target-byte contact sheet through the separate
+  `ardk.palette-preview-proof.v1` consumer,
+- optional source/target comparison sheet and error heatmap later.
 
 ## Scoring Categories
 

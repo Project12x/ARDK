@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- Added canonical `ardk.palette-preview-proof.v1` bundles bound to an exact
+  PalettePlan and selected console context. The fixed bundle contains complete
+  four-bank big-endian CRAM, scene-ordered row-major Genesis 4bpp assignment
+  tiles, a target-byte-decoded RGBA contact sheet, and hashes for every
+  companion artifact.
+- Added deterministic native-word palette indices, explicit index-zero versus
+  visible-black behavior, transparent tile padding, transitive reduction
+  replay, source/digest revalidation, Sega CD/32X Genesis-VDP portability, and
+  a combined approved-plan/verified-preview application gate.
+- Added the dry-run-by-default `tools/preview_palettes.py` workflow with
+  four-file collision preflight, forced-replacement protection for every input,
+  and focused exact-byte, tamper, stale-source, approval, and portability
+  regression coverage.
 - Added deterministic, explainable whole-assignment cross-slot candidates to
   `ardk.palette-plan.v1`. Candidate legality comes from embedded console access
   groups; exact source/destination unions report released, added, and reused
@@ -15,8 +28,8 @@
   target/display/mode/access-group identity, native palette words, and
   replay-validated reduction records.
 - Added separate digest-bound approval/rejection receipts. Planning remains
-  non-mutating, blocked plans cannot be approved, and future application must
-  also supply indexed-preview proof.
+  non-mutating, blocked plans cannot be approved, and application now requires
+  a matching verified indexed-preview bundle as a separate sidecar.
 - Added the dry-run-by-default `tools/plan_palettes.py` command with atomic
   opt-in writes and overwrite refusal, plus portability, tamper, approval,
   Sega CD/32X identity, and CLI regression coverage.
@@ -24,8 +37,9 @@
   including the active console registry, from forced output replacement.
   External inputs now receive content-addressed locators outside an explicit or
   discovered project root, and noncanonical duplicate capability groups are
-  rejected. Verified 205 focused tests and the 705-test canonical
-  non-interactive suite (705 passed, 1 skipped).
+  rejected. Verified 21 focused PalettePreviewProof tests, 272 related
+  palette-plan/registry/scene/preview tests, and the canonical non-interactive
+  suite (734 passed, 1 skipped).
 
 ## 3.8.0 - 2026-07-22
 

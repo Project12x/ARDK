@@ -26,6 +26,13 @@ Last updated: 2026-07-22
 - `tools/pipeline/tests/test_palette_plan.py` covers canonical round trips,
   cross-root portability, source mutation, reduction replay, approval blocking,
   CLI writes/overwrite refusal, Sega CD/32X identity, and import compatibility.
+- The current slice adds `ardk.palette-preview-proof.v1`: exact four-bank CRAM,
+  row-major 8x8 packed assignment indices, a target-byte-decoded contact sheet,
+  and a proof sidecar bound to the plan and every emitted artifact.
+- `tools/pipeline/tests/test_palette_preview.py` covers exact CRAM/4bpp bytes,
+  index-zero versus visible black, padding, transitive reduction replay,
+  duplicate sources, portability, stale/tampered inputs, approval pairing,
+  Genesis VDP composition targets, and bundle overwrite refusal.
 - This integration is local only. It has not been pushed and no preservation
   branch or worktree has been deleted.
 
@@ -65,6 +72,13 @@ Genesis is the first proving ground, but the design is meant to generalize.
   and approval receipts.
 - `tools/pipeline/plan_palettes.py` and `tools/plan_palettes.py`: dedicated
   dry-run-by-default PalettePlan command and wrapper.
+- `tools/pipeline/palette_preview.py`: digest-bound Genesis CRAM, indexed-tile,
+  contact-sheet, validation, replay, and guarded bundle writes with best-effort
+  rollback.
+- `tools/pipeline/preview_palettes.py` and `tools/preview_palettes.py`:
+  dry-run-by-default PalettePreviewProof command and wrapper.
+- `tools/pipeline/tests/test_palette_preview.py`: exact-byte, portability,
+  tamper, composition, gate, CLI, collision, and rollback coverage.
 - `profiles/systems/genesis.json`: Genesis/Mega Drive capability profile.
 - `profiles/games/example_genesis_style.json`: example game-specific art direction.
 - `profiles/scenes/example_genesis_scene.json`: example visible-together scene manifest.
@@ -72,6 +86,8 @@ Genesis is the first proving ground, but the design is meant to generalize.
 - `docs/PALETTE_INTELLIGENCE_ROADMAP.md`: palette roadmap and external benchmark plan.
 - `docs/PALETTE_PLAN_V1.md`: artifact schema, CLI, portability, composite-console
   rules, approval boundary, limitations, and reference record.
+- `docs/PALETTE_PREVIEW_PROOF_V1.md`: preview artifact schema, byte layouts,
+  source replay gate, CLI, limits, and provenance record.
 - `docs/ECOSYSTEM_INTEGRATION_PLAN.md`: ecosystem/tool/library integration plan.
 
 ## Existing File Updated
@@ -163,8 +179,9 @@ This is expected: the sample files are useful because they create obvious pressu
 - The reducer still works inside existing slot assignments. PalettePlan now
   adds deterministic single-assignment move alternatives, but they remain
   advisory and require complete reduction/plan regeneration if selected.
-  Palette mutation/improvement, asset splitting, indexed previews, and
-  recoloring remain future work.
+  PalettePreviewProof now supplies exact indexed target-byte review without
+  applying those alternatives. Palette mutation/improvement, asset splitting,
+  source recoloring, and exporter consumption remain future work.
 - Shadow/highlight mode is represented as a scoring concern, not yet simulated.
 - `AGENTS.md` remains untracked and was intentionally excluded from commits.
 - Git emits a warning about `C:\Users\estee/.config/git/ignore` permission denial; it
@@ -177,14 +194,15 @@ python -m py_compile tools\pipeline\art_profiles.py tools\pipeline\art_optimizer
 python -m tools.pipeline.art_optimizer --system-profile profiles\systems\genesis.json --art-direction profiles\games\example_genesis_style.json --scene-manifest profiles\scenes\example_genesis_scene.json
 python -c "from tools.pipeline.art_optimizer import load_and_analyze_scene; r=load_and_analyze_scene('profiles/systems/genesis.json','profiles/games/example_genesis_style.json','profiles/scenes/example_genesis_scene.json'); print(r.scene_summary['scene_id'], len(r.assets), r.verdict['palette_fit'])"
 python -m pytest tools/pipeline/tests/test_palette_reduction_proposals.py tools/pipeline/tests/test_art_optimizer_integration.py -q
-python -m pytest tools/pipeline/tests/test_palette_plan.py tools/pipeline/tests/test_palette_reduction_proposals.py tools/pipeline/tests/test_art_optimizer_integration.py tools/pipeline/tests/test_console_registry.py -q
+python -m pytest tools/pipeline/tests/test_palette_plan.py tools/pipeline/tests/test_console_registry.py tools/pipeline/tests/test_snes_genesis_scene.py tools/pipeline/tests/test_palette_preview.py -q
+python -m pytest tools/pipeline/tests/test_palette_preview.py -q
 python -m pytest tools/pipeline/tests tools/tests tools/test_premade_to_sgdk.py -q
 ```
 
-Current result: 39 focused PalettePlan tests and 213 integrated
-palette/registry tests passed; the canonical non-interactive suite passed 713
-tests with 1 skipped test. The only warning is an existing Pillow
-deprecation in `tools/premade_to_sgdk.py`.
+Current result: 21 focused PalettePreviewProof tests, 272 related
+palette-plan/registry/scene/preview tests, and the canonical non-interactive
+suite passed 734 tests with 1 skipped test. The only warning is an existing
+Pillow deprecation in `tools/premade_to_sgdk.py`.
 
 ## Completed Slice: Reduction Proposals
 
@@ -224,9 +242,24 @@ The baseline assignments, reductions, solver status, and approval eligibility
 remain unchanged. Generator 1.0 artifacts with empty/not-run move fields remain
 loadable.
 
+## Completed Slice: PalettePreviewProof v1
+
+The preview consumer rebuilds the exact plan and source identities, rejects
+blocked or stale plans, assigns visible colors to deterministic local indices
+1-15, reserves index zero, replays reduction merges transitively, and emits a
+fixed four-file bundle. `indices.bin` contains real high-nibble-left Genesis
+4bpp tiles in row-major tile order; the RGBA contact sheet is decoded from that
+payload and the complete 128-byte CRAM file.
+
+The proof binds the plan and selected console context plus every companion
+artifact's byte length and SHA-256. It remains separate from approval, and no
+source, plan, or approval object is mutated. Sega CD and composite 32X targets
+reuse the same backend only when they explicitly select `genesis.vdp`; the 32X
+framebuffer remains a separate future format. See
+`docs/PALETTE_PREVIEW_PROOF_V1.md`.
+
 ## Next Slice
 
-Add indexed preview output reconstructed from the proposed hardware bytes and a
-digest-bound preview proof. Export/recolor integration must require both that
-proof and a matching approved receipt; PalettePlan v1 already enforces the plan
-digest and blocked-plan side of that boundary.
+Wire Genesis/SGDK export and any future recolorer through the combined matching
+`(plan, approval, verified preview bundle)` gate. Then define project and
+multi-scene palette policy above the existing scene-level artifacts.

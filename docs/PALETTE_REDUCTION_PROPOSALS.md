@@ -184,5 +184,7 @@ reductions after a hypothetical move; selection requires complete plan and
 reduction regeneration.
 
 The pipeline does not yet recolor images, search unused nearby CRAM colors for
-palette improvement, split assets into variants, or apply a move. The next
-boundary is indexed preview/proof generated from planned target bytes.
+palette improvement, split assets into variants, or apply a move. The separate
+`ardk.palette-preview-proof.v1` bundle now reconstructs an indexed contact
+sheet from planned CRAM and packed tile bytes without mutating this report. The
+next boundary is exporter/recolor consumption of the matching approved tuple.

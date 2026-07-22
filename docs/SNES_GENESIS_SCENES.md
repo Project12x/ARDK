@@ -191,7 +191,7 @@ The implementation was checked against permissively licensed, pinned source:
   palette, and map handling. Its Mega Drive output byte conventions are not
   used as golden target bytes.
 - `Stephane-D/SGDK` at
-  `595f7984d47f4f608ea5d35c2a79ba0d25121554`: close-port/pattern verification
+  `9c26b394f100744814863e44ecf8ec065aafb279`: close-port/pattern verification
   of high-nibble-left packing in `ImageUtil.java` and vertical-first sprite
   ordering in `Tileset.java`; `sprite_eng.h` and `vdp_spr.h` verify the H32/H40
   total, per-scanline, and pixel limits.

@@ -1222,5 +1222,5 @@ def test_checked_in_sample_has_pinned_digest_and_no_absolute_paths():
         REPO_ROOT / "profiles" / "games" / "example_genesis_style.json",
         REPO_ROOT / "profiles" / "scenes" / "example_genesis_scene.json",
     )
-    assert plan.digest == "9a603aa21f43149139bd81760b6db88699d19ae91b91ed721e49ceb6436c3fc6"
+    assert plan.digest == "462bbd03e3cbe171190495a168be08b5dec1d835a764e74938d5353511a929e7"
     assert str(REPO_ROOT) not in plan.to_json()
