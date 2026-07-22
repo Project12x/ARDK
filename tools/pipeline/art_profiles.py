@@ -92,7 +92,10 @@ def _load_mapping(path: Path) -> ProfileData:
                 "PyYAML is required for YAML art profiles. "
                 "Install with: pip install pyyaml"
             )
-        data = yaml.safe_load(content)
+        try:
+            data = yaml.safe_load(content)
+        except yaml.YAMLError:
+            raise ArtProfileError(f"Invalid YAML art profile: {path}") from None
     else:
         data = json.loads(content)
 

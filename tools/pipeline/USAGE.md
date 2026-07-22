@@ -1,7 +1,7 @@
 # ARDK Asset Pipeline - Usage Guide
 
-> **Version**: 2.0.0
-> **Last Updated**: 2026-01-18
+> **Version**: 3.8.0
+> **Last Updated**: 2026-07-22
 > **Status**: Living Document - Updated with each feature
 
 This document grows alongside the codebase. Each module section is updated when features are implemented or discovered.
@@ -19,6 +19,7 @@ This document grows alongside the codebase. Each module section is updated when 
    - [Genesis Export](#genesis-export-module)
    - [SGDK Resources](#sgdk-resources-module)
    - [Palette Manager](#palette-manager-module)
+   - [PalettePlan](#paletteplan-module)
    - [Performance Analysis](#performance-analysis-module)
    - [Collision Editor](#collision-editor-module)
    - [Animation FSM](#animation-fsm-module)
@@ -499,6 +500,46 @@ manager.export_sgdk("res/palettes.h")
 # Export as binary
 manager.export_binary("res/palettes.bin")
 ```
+
+---
+
+### PalettePlan Module
+
+**File:** `palette_plan.py`
+**Status:** Canonical non-mutating scene artifact (v1)
+
+Create a source-pinned scene proposal without recoloring inputs:
+
+```python
+from tools.pipeline import plan_palette_scene
+
+plan = plan_palette_scene(
+    "profiles/systems/genesis.json",
+    "profiles/games/example_genesis_style.json",
+    "profiles/scenes/example_genesis_scene.json",
+)
+print(plan.digest)
+print(plan.format_human())
+```
+
+The dedicated CLI is dry-run by default. `--output` alone does not write;
+`--no-dry-run` is also required. Existing output replacement requires
+`--force`. The nearest `.ardk.yaml` or `.git` marker defines the portable path
+boundary by default; use `--project-root` to override it. Inputs beyond that
+boundary receive content-addressed `external/` locators.
+
+```powershell
+python tools\plan_palettes.py `
+  --scene-manifest profiles\scenes\example_genesis_scene.json `
+  --output artifacts\example.palette-plan.json `
+  --no-dry-run
+```
+
+Approval is a separate receipt referencing the immutable plan digest. See
+`docs/PALETTE_PLAN_V1.md` for the schema, console identity tuple, Sega CD/32X
+rules, and application boundary. Its digest detects accidental tampering but is
+not a reviewer signature; approval covers the palette proposal, not overall
+export readiness or indexed-preview proof.
 
 ---
 

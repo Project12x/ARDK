@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased
+
+- Added immutable, canonical `ardk.palette-plan.v1` artifacts with portable
+  source fingerprints, stable assignment IDs, explicit console
+  target/display/mode/access-group identity, native palette words, and
+  replay-validated reduction records.
+- Added separate digest-bound approval/rejection receipts. Planning remains
+  non-mutating, blocked plans cannot be approved, and future application must
+  also supply indexed-preview proof.
+- Added the dry-run-by-default `tools/plan_palettes.py` command with atomic
+  opt-in writes and overwrite refusal, plus portability, tamper, approval,
+  Sega CD/32X identity, and CLI regression coverage.
+- Hardened malformed-input reporting and protected every planner input,
+  including the active console registry, from forced output replacement.
+  External inputs now receive content-addressed locators outside an explicit or
+  discovered project root, and noncanonical duplicate capability groups are
+  rejected. Verified 205 focused tests and the 705-test canonical
+  non-interactive suite (705 passed, 1 skipped).
+
 ## 3.8.0 - 2026-07-22
 
 - Added a versioned, immutable console capability registry with strict aliases,

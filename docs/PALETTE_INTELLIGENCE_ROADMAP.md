@@ -1,6 +1,6 @@
 # Palette Intelligence and Cross-System Asset Roadmap
 
-Last updated: 2026-07-21
+Last updated: 2026-07-22
 
 ## North Star
 
@@ -33,6 +33,7 @@ Instead, tag docs and code paths by platform, maturity, and proof level.
 - `tools/pipeline/quantization/perceptual.py`: Lab conversion, perceptual distance, optimal palette extraction, and quantizer scaffolding.
 - `tools/pipeline/quantization/dither_numba.py`: Floyd-Steinberg, ordered/Bayer, Atkinson, no-dither, and batch dithering.
 - `tools/pipeline/palettes/genesis_palettes.py`: predefined Genesis palettes, Genesis color snapping, VDP color conversion, validation, and C/ASM export.
+- `tools/pipeline/palette_plan.py`: immutable canonical scene plans, portable source fingerprints, explicit console context, reduction replay validation, and digest-bound approval receipts.
 - `tools/pipeline/cross_platform.py`: per-asset export to Genesis, NES, Game Boy, Game Boy Color, SMS, and Game Gear with platform specs and binary palette encoding.
 - `tools/pipeline/genesis_export.py`: Genesis-specific tile, tilemap, sprite, CRAM, and SGDK-oriented export utilities.
 - `tools/pipeline/effects.py`: palette swaps, hit/damage palettes, silhouettes, outlines, glow, and sprite effect variants.
@@ -87,7 +88,7 @@ of external tools around as comparison oracles:
 ### Palette Intelligence
 
 1. **Project palette registry** — **Partial**. `PaletteManager` can save/load palette definitions; next step is a canonical project-level manifest schema.
-2. **Scene-level palette planning** — **Partial**. Scene manifests now drive slot-union analysis and reduction proposals; global assignment and approved plan artifacts remain.
+2. **Scene-level palette planning** — **Partial / Artifact Built**. Scene manifests now produce stable `PalettePlan` artifacts with slot-union analysis, reductions, source hashes, and an approval boundary; cross-slot search and indexed application remain.
 3. **Asset-group palette planning** — **Partial**. Palette purposes exist; need group manifests such as `player`, `enemies`, `terrain`, `ui`, `fx`.
 4. **Semantic color roles** — **Partial**. Palette slots have purpose metadata; individual colors need roles like skin, metal, outline, shadow, highlight.
 5. **Locked colors and protected ramps** — **Partial**. Reduction proposals enforce protected colors plus explicit ramp endpoints/minimum steps; exporters do not yet consume these locks.
@@ -139,14 +140,14 @@ of external tools around as comparison oracles:
 ### Pipeline Integration
 
 41. **Platform-aware default palette extraction** — **In Flight**. Multiple extractors exist; the canonical `Pipeline` path should stop falling back to NES-centric behavior for Genesis.
-42. **Global planning before per-asset export** — **Proposed**. Add a planning phase before quantization/export.
-43. **Project and scene manifests** — **Partial**. Scene manifests list assets, roles, multiplicity, target, and palette overrides; the project-level plan is still missing.
+42. **Global planning before per-asset export** — **Partial**. `plan-palettes` now creates a scene-wide immutable proposal before export; exporters do not consume it yet.
+43. **Project and scene manifests** — **Partial**. Scene manifests list assets, roles, multiplicity, target, and palette overrides, and PalettePlan persists the scene result; multi-scene project policy remains.
 44. **Palette reports on every export** — **Partial**. The optimizer has consistent human/JSON reports; exporters do not yet require or consume them.
 45. **Cross-platform regression tests** — **Partial**. Perceptual and dither tests exist; add Genesis/NES/C64/GB scene-level fixtures.
 46. **Golden sample assets** — **Proposed**. Add tiny committed fixtures that expose palette sharing, ramps, gradients, transparency, and conflicts.
 47. **Visual diff tooling** — **Proposed**. Add quantization/recolor diffs with palette and perceptual error summaries.
 48. **Palette policy config** — **Partial**. `.ardk.yaml` has palette-related settings; need richer project/scene policies.
-49. **CLI commands** — **Proposed**. Add `plan-palettes`, `recolor`, `compare-targets`, and `palette-report`.
+49. **CLI commands** — **Partial**. `plan-palettes` is built with dry-run-by-default canonical output; `recolor`, `compare-targets`, and a dedicated `palette-report` remain.
 50. **Flagship multi-target demo** — **Proposed**. Demonstrate one asset family exported to Genesis and NES first, then extend to GB/C64/SMS.
 
 ## Suggested Phases
@@ -160,10 +161,11 @@ of external tools around as comparison oracles:
 
 ### Phase 1: Shared Palette Manifest
 
-- Define `palette_plan.json` or `palette_plan.yaml` as the stable artifact.
-- Include source assets, scene groups, asset roles, target systems, locked colors, protected ramps, and desired mood/style.
-- Save planner output separately from user-authored policy.
-- Make every export able to reference the chosen palette plan.
+- **Built:** canonical JSON `ardk.palette-plan.v1` is the stable, source-pinned
+  scene artifact; user-authored policy remains in separate profiles/manifests.
+- **Next:** define project/multi-scene palette policy above the scene artifact.
+- Make every export able to reference an approved palette plan and indexed
+  preview proof.
 
 ### Phase 2: Genesis Scene Palette Planner
 
@@ -198,15 +200,30 @@ of external tools around as comparison oracles:
 
 The first useful slice should avoid rewriting existing systems. It should connect them:
 
-1. Define a `PalettePlan` artifact that references existing `PaletteManager` slots. **Next.**
-2. Add a dry-run `plan-palettes` CLI command that reads a list of assets and target platform. **Next; the existing optimizer CLI is the current entry point.**
+1. Define a `PalettePlan` artifact that references existing hardware slots. **Built as immutable `ardk.palette-plan.v1`; `PaletteManager` consumption remains.**
+2. Add a dry-run `plan-palettes` CLI command that reads a scene and target profiles. **Built; writing requires `--no-dry-run` plus `--output`.**
 3. For Genesis, extract candidate palettes from all assets, snap them to CRAM, and score reuse pressure. **Built for visible-together scene manifests.**
 4. Emit a human report: palette slots, colors used, conflicts, likely sacrifices, and suggested assignments. **Built, including reduction proposals.**
 5. Emit a machine report: JSON with palette assignments and warnings. **Built, including deterministic proposal records.**
 6. Run optional external comparisons against SuperFamiconv/Rilden-style workflows when configured.
 7. Add fixtures and tests for one player sprite, one enemy sprite, one background tile sample, and one UI sample.
-8. Wire the existing Genesis exporter to optionally consume the generated plan.
+8. Add deterministic cross-slot assignment/move candidates, then wire exporters to consume only a matching approved plan plus indexed-preview proof.
 9. Only after that, add preview/contact-sheet generation.
 
 This keeps ARDK's broader cross-system ambition intact while making Genesis the first
 place where the palette planner becomes real, testable, and useful.
+
+## Completed Artifact Slice: PalettePlan v1
+
+`tools/plan_palettes.py` now adapts the existing scene optimizer into a
+canonical, hashable, source-pinned plan without duplicating its reducer. The
+artifact records explicit target/display/mode/access-group identity from the
+console registry, every hardware bank, portable assignment IDs, native CRAM
+values, exact reduction steps, and application guards. Approval is a separate
+receipt bound to the plan digest, so approval never mutates the object that was
+reviewed.
+
+The initial algorithm remains Genesis-VDP-specific and deliberately reports
+cross-slot assignment as `not-run`. Sega CD uses the inherited Genesis display
+domain; composite 32X targets must select `genesis.vdp` explicitly. The 32X
+framebuffer requires its own solver. See `docs/PALETTE_PLAN_V1.md`.

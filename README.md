@@ -86,6 +86,12 @@ python -m tools.pipeline.art_optimizer \
   --art-direction profiles/games/example_genesis_style.json \
   --scene-manifest profiles/scenes/example_genesis_scene.json
 
+# Emit a canonical source-pinned PalettePlan (dry-run unless writing is explicit)
+python tools/plan_palettes.py \
+  --system-profile profiles/systems/genesis.json \
+  --art-direction profiles/games/example_genesis_style.json \
+  --scene-manifest profiles/scenes/example_genesis_scene.json --json
+
 # Build a game for a platform
 python tools/ardk_build.py --platform genesis
 ```
@@ -147,6 +153,14 @@ display domain, so composite targets cannot be flattened into an imaginary
 single palette. NES, SNES, and Game Boy profiles prove the same API is not
 Genesis-specific, with explicit background/sprite palette-access groups where
 the hardware exposes different banks to each role.
+
+The [PalettePlan v1 artifact](docs/PALETTE_PLAN_V1.md) turns scene analysis into
+canonical, source-pinned, hashable hardware-bank proposals. It carries explicit
+target/domain/mode/access-group identity, normalizes machine paths to stable
+assignment IDs, and keeps approval in a separate digest-bound receipt. The
+`tools/plan_palettes.py` command is dry-run by default and does not recolor or
+overwrite source art. Same-volume files outside the discovered project root
+use content-addressed locators, so host directory layouts do not enter plans.
 
 The [SID music pipeline](docs/C64_SID_MUSIC.md) preserves a richer neutral
 event score while emitting assigned MIDI and a compact frame-timed SID command

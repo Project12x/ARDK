@@ -1,6 +1,6 @@
 # Art Optimization Handoff
 
-Last updated: 2026-07-21
+Last updated: 2026-07-22
 
 ## Current Integration Status
 
@@ -14,16 +14,25 @@ Last updated: 2026-07-21
 - `tools/pipeline/tests/test_art_optimizer_integration.py` covers the merged
   public API, example profiles, scene path resolution, deterministic analysis,
   and byte-for-byte source asset preservation.
-- The active `codex/palette-reduction-proposals` line adds deterministic,
-  scene-weighted palette reduction proposals to the existing dry-run report.
+- The reduction-proposal work is integrated and provides deterministic,
+  scene-weighted palette reductions in the existing dry-run report.
 - `tools/pipeline/tests/test_palette_reduction_proposals.py` covers protected
   colors, hard ramp floors, multiplicity, shared colors, stable output, and CLI
   source preservation.
+- The active `codex/palette-plan-v1` line adds the immutable
+  `ardk.palette-plan.v1` artifact, portable source fingerprints, explicit
+  console context, a separate digest-bound approval receipt, and the dedicated
+  dry-run `tools/plan_palettes.py` command.
+- `tools/pipeline/tests/test_palette_plan.py` covers canonical round trips,
+  cross-root portability, source mutation, reduction replay, approval blocking,
+  CLI writes/overwrite refusal, Sega CD/32X identity, and import compatibility.
 - This integration is local only. It has not been pushed and no preservation
   branch or worktree has been deleted.
 
 ## Branch
 
+- Current implementation branch: `codex/palette-plan-v1`
+- Parent capability-registry commit: `fb191d1`
 - Original branch: `codex/art-optimization-contract`
 - Merged local tip: `e6f9c40`
 - Local merge commit: `b827c18`
@@ -51,11 +60,17 @@ Genesis is the first proving ground, but the design is meant to generalize.
   game art direction profiles, and merged optimization contracts.
 - `tools/pipeline/art_optimizer.py`: dry-run image analyzer, scene analyzer, and
   first-pass palette slot planner.
+- `tools/pipeline/palette_plan.py`: immutable canonical plan, validation,
+  capability binding, source fingerprints, and approval receipts.
+- `tools/pipeline/plan_palettes.py` and `tools/plan_palettes.py`: dedicated
+  dry-run-by-default PalettePlan command and wrapper.
 - `profiles/systems/genesis.json`: Genesis/Mega Drive capability profile.
 - `profiles/games/example_genesis_style.json`: example game-specific art direction.
 - `profiles/scenes/example_genesis_scene.json`: example visible-together scene manifest.
 - `docs/ART_OPTIMIZATION_CONTRACT.md`: durable contract documentation.
 - `docs/PALETTE_INTELLIGENCE_ROADMAP.md`: palette roadmap and external benchmark plan.
+- `docs/PALETTE_PLAN_V1.md`: artifact schema, CLI, portability, composite-console
+  rules, approval boundary, limitations, and reference record.
 - `docs/ECOSYSTEM_INTEGRATION_PLAN.md`: ecosystem/tool/library integration plan.
 
 ## Existing File Updated
@@ -137,16 +152,17 @@ This is expected: the sample files are useful because they create obvious pressu
 
 ## Important Constraints
 
-- JSON examples are used because PyYAML was not installed locally.
-- YAML profiles/manifests are supported only when PyYAML is installed.
+- JSON examples remain the portable default; YAML profiles/manifests are
+  supported when PyYAML is installed and malformed YAML is reported cleanly.
 - Scene manifest paths are resolved relative to the manifest file.
 - The reducer is still a deterministic explainer: it proposes changes but never
   recolors or overwrites source art.
 - Protected ramps are machine-enforced only when the profile declares ordered
   `colors`; semantic name-only ramps are reported as unresolved rather than guessed.
-- The current reducer works inside existing slot assignments. Cross-slot moves,
-  palette mutation/improvement, asset splitting, and a persistent global
-  `PalettePlan` remain future work.
+- The current reducer still works inside existing slot assignments. PalettePlan
+  now persists and validates that result, but cross-slot moves, palette
+  mutation/improvement, asset splitting, indexed previews, and recoloring remain
+  future work.
 - Shadow/highlight mode is represented as a scoring concern, not yet simulated.
 - `AGENTS.md` remains untracked and was intentionally excluded from commits.
 - Git emits a warning about `C:\Users\estee/.config/git/ignore` permission denial; it
@@ -159,11 +175,12 @@ python -m py_compile tools\pipeline\art_profiles.py tools\pipeline\art_optimizer
 python -m tools.pipeline.art_optimizer --system-profile profiles\systems\genesis.json --art-direction profiles\games\example_genesis_style.json --scene-manifest profiles\scenes\example_genesis_scene.json
 python -c "from tools.pipeline.art_optimizer import load_and_analyze_scene; r=load_and_analyze_scene('profiles/systems/genesis.json','profiles/games/example_genesis_style.json','profiles/scenes/example_genesis_scene.json'); print(r.scene_summary['scene_id'], len(r.assets), r.verdict['palette_fit'])"
 python -m pytest tools/pipeline/tests/test_palette_reduction_proposals.py tools/pipeline/tests/test_art_optimizer_integration.py -q
+python -m pytest tools/pipeline/tests/test_palette_plan.py tools/pipeline/tests/test_palette_reduction_proposals.py tools/pipeline/tests/test_art_optimizer_integration.py tools/pipeline/tests/test_console_registry.py -q
 python -m pytest tools/pipeline/tests tools/tests tools/test_premade_to_sgdk.py -q
 ```
 
-Current result: 20 focused tests passed; the canonical non-interactive suite
-passed 520 tests with 1 skipped test. The only warning is an existing Pillow
+Current result: 205 focused tests passed; the canonical non-interactive suite
+passed 705 tests with 1 skipped test. The only warning is an existing Pillow
 deprecation in `tools/premade_to_sgdk.py`.
 
 ## Completed Slice: Reduction Proposals
@@ -177,10 +194,24 @@ The implementation uses pattern-only guidance from pinned MIT revisions of
 SuperFamiconv and Porytiles. ARDK's reducer remains purpose-built because those
 upstreams solve exact palette packing rather than semantic scene color merging.
 
+## Completed Slice: PalettePlan v1
+
+PalettePlan preserves the existing optimizer's assignments and reduction
+records in a strict canonical envelope. It replaces absolute report paths with
+portable source and assignment IDs; fingerprints every control/source file;
+binds target, display domain, default mode, access groups, hardware banks, and
+native palette format to the canonical console registry; and replay-validates
+color merges during load.
+
+Approval is an immutable sidecar receipt referencing the plan body digest. The
+planner cannot emit approval, blocked plans cannot be approved, and the plan
+always records that no pixels were applied and that an indexed preview is still
+required. See `docs/PALETTE_PLAN_V1.md`.
+
 ## Next Slice
 
-Create the stable, hashable `PalettePlan` artifact and a dedicated
-`plan-palettes` command. It should preserve the current reduction proposal as a
-reviewable input, add cross-slot assignment/move candidates, and establish the
-contract later used by palette improvement and exporters. Do not apply recolors
-until the plan has an explicit approval boundary and indexed preview proof.
+Populate deterministic cross-slot assignment/move candidates without changing
+the current plan's baseline or applying pixels. Then add indexed preview output
+rendered from the proposed hardware representation. Export/recolor integration
+must require a matching approved receipt and preview proof; PalettePlan v1
+already enforces the digest and blocked-plan side of that boundary.

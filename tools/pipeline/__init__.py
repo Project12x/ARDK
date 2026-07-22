@@ -23,6 +23,7 @@ Modules:
     ai                - AI provider integration
     style             - Style transfer system
     art_profiles      - System capability + game art direction contracts
+    palette_plan      - Immutable, source-pinned scene palette proposals
     fallback          - Fallback processing when AI unavailable
     quantization      - Perceptual color science and dithering (Phase 0.7-0.8)
     effects           - Sprite effects (hit flash, damage tint, etc.) (Phase 1.3)
@@ -50,6 +51,21 @@ from .art_profiles import (
     GameArtDirectionProfile,
     ArtOptimizationContract,
     load_art_optimization_contract,
+)
+from .palette_plan import (
+    PALETTE_PLAN_SCHEMA,
+    PALETTE_PLAN_APPROVAL_SCHEMA,
+    PALETTE_PLAN_GENERATOR_VERSION,
+    PALETTE_PLAN_ALGORITHM,
+    PalettePlanError,
+    SourceFingerprint,
+    CapabilitySelection,
+    PalettePlan,
+    PalettePlanApproval,
+    require_approved_plan,
+    plan_palette_scene,
+    write_palette_plan,
+    load_palette_plan,
 )
 if __package__.startswith("tools."):
     from ..configs.console_registry import (
@@ -403,6 +419,20 @@ __all__ = [
     'GameArtDirectionProfile',
     'ArtOptimizationContract',
     'load_art_optimization_contract',
+    # Immutable palette planning artifacts
+    'PALETTE_PLAN_SCHEMA',
+    'PALETTE_PLAN_APPROVAL_SCHEMA',
+    'PALETTE_PLAN_GENERATOR_VERSION',
+    'PALETTE_PLAN_ALGORITHM',
+    'PalettePlanError',
+    'SourceFingerprint',
+    'CapabilitySelection',
+    'PalettePlan',
+    'PalettePlanApproval',
+    'require_approved_plan',
+    'plan_palette_scene',
+    'write_palette_plan',
+    'load_palette_plan',
     # Animation (Phase 1.1)
     'AnimationPattern',
     'AnimationFrame',

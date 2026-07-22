@@ -86,6 +86,8 @@ pipeline/
 ├── metrics.py               # Performance metrics
 ├── palette_converter.py     # Palette conversion
 ├── palette_manager.py       # Palette management
+├── palette_plan.py          # Immutable source-pinned palette plan artifact
+├── plan_palettes.py         # Dedicated dry-run palette planner CLI
 ├── performance.py           # VRAM/cycle analysis
 ├── platforms.py             # Platform configurations
 ├── processing.py            # Image processing
@@ -149,13 +151,14 @@ config = load_project_config("path/to/.ardk.yaml")
 | `python -m pipeline.cli` | Main pipeline | `cli.py` |
 | `python tools/convert_c64_charset.py` | C64 hires/multicolor charset export | `c64_export.py` |
 | `python tools/convert_nes_c64_sprites.py` | Exact NES 2bpp to layered C64 hires sprites | `c64_layered_sprite.py` |
+| `python tools/plan_palettes.py` | Canonical scene PalettePlan (dry-run by default) | `plan_palettes.py` → `palette_plan.py` |
 | `python optimize_tiles.py` | Tile optimization | `optimization/` |
 | `python watch_assets.py` | File watching | `watch/` |
 | `python make_spritesheet.py` | Sheet assembly | `sheet_assembler.py` |
 
 ### Standard CLI Arguments
 
-All tools support these arguments via `cli_utils.py`:
+The main and legacy pipeline tools support these arguments via `cli_utils.py`:
 
 ```
 Configuration:
@@ -176,6 +179,11 @@ Reporting:
   --progress           Show progress bar (default: enabled)
   --no-progress        Disable progress bar
 ```
+
+`plan_palettes.py` has a dedicated safety-oriented interface: it is dry-run by
+default, writes only with `--no-dry-run --output`, and requires `--force` to
+replace an existing plan. `--project-root` can set the portable locator
+boundary; otherwise the nearest `.ardk.yaml` or `.git` marker is used.
 
 ## Key Features
 

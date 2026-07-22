@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 import argparse
 import json
+import os
 import sys
 
 
@@ -2040,7 +2041,10 @@ def _load_mapping(path: Path) -> Dict[str, Any]:
                 "PyYAML is required for YAML scene manifests. "
                 "Install with: pip install pyyaml"
             )
-        data = yaml.safe_load(content)
+        try:
+            data = yaml.safe_load(content)
+        except yaml.YAMLError:
+            raise ValueError(f"Invalid YAML scene manifest: {path}") from None
     else:
         data = json.loads(content)
 
@@ -2052,7 +2056,7 @@ def _load_mapping(path: Path) -> Dict[str, Any]:
 
 def _path_key(path: str | Path) -> str:
     """Normalize paths for comparing scene manifest entries to analyses."""
-    return str(Path(path).resolve()).lower()
+    return os.path.normcase(str(Path(path).resolve()))
 
 
 def _coerce_rgb(value: Any) -> Optional[RGB]:
