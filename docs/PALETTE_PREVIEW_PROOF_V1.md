@@ -171,6 +171,36 @@ The payload is suitable as an exact packed tile stream. It deliberately does
 not claim deduplication, a final VRAM address, map words, sprite definitions,
 flips, or SGDK resource declarations; those remain exporter responsibilities.
 
+## Proof-bound Genesis plane compaction
+
+`tools.pipeline.genesis_plane` is the first exporter-side consumer. It accepts
+a verified preview bundle containing exactly one assignment and emits a
+deduplicated Genesis tile bank plus a big-endian Plane A/B name table. Exact,
+horizontal, vertical, then H+V matches are considered in that fixed order.
+The result records the proof digest, assignment digest, source/output hashes,
+geometry, CRAM bank, VRAM base tile, priority, and match counts without host
+paths or timestamps.
+
+```python
+from tools.pipeline import (
+    compact_palette_preview_bundle,
+    write_genesis_plane_compaction,
+)
+
+plane = compact_palette_preview_bundle(
+    bundle,
+    base_tile=1,
+    priority=False,
+)
+write_genesis_plane_compaction(plane, "artifacts/title")
+```
+
+The writer emits `.plane-tiles.bin`, `.plane-name-table.bin`, and
+`.plane-compaction.json`, refuses collisions by default, and stages all three
+artifacts before installation. It does not copy CRAM, allocate a VDP plane, or
+claim runtime/emulator validation. Multi-assignment compositing remains a
+separate scene-export problem.
+
 ## Contact Sheet
 
 Assignments appear once each in scene-index order in a vertical contact sheet.
@@ -320,7 +350,8 @@ PalettePreviewProof v1 does not:
 
 - select or combine advisory cross-slot moves;
 - recolor or overwrite source images;
-- emit maps, SAT records, VRAM allocation, SGDK resources, or a ROM/disc image;
+- itself emit maps, SAT records, VRAM allocation, SGDK resources, or a ROM/disc
+  image (the optional proof-bound Genesis compactor emits one plane map);
 - compose a positioned scene or simulate VDP priority, scrolling,
   shadow/highlight, raster palette changes, or the 32X overlay; or
 - replace emulator screenshots and real-hardware validation.

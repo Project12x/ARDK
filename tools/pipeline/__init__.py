@@ -84,6 +84,17 @@ from .palette_preview import (
     require_approved_palette_preview,
     require_approved_palette_preview_scene,
 )
+from .genesis_plane import (
+    GENESIS_PLANE_COMPACTION_SCHEMA,
+    GENESIS_PLANE_COMPACTOR_VERSION,
+    GENESIS_PLANE_COMPACTION_ALGORITHM,
+    GenesisPlaneError,
+    GenesisPlaneCompactionStats,
+    GenesisPlaneCompaction,
+    compact_palette_preview_assignment,
+    compact_palette_preview_bundle,
+    write_genesis_plane_compaction,
+)
 if __package__.startswith("tools."):
     from ..configs.console_registry import (
         ConsoleRegistryError,
@@ -466,6 +477,16 @@ __all__ = [
     'require_palette_preview_proof',
     'require_approved_palette_preview',
     'require_approved_palette_preview_scene',
+    # Proof-bound Genesis plane target bytes
+    'GENESIS_PLANE_COMPACTION_SCHEMA',
+    'GENESIS_PLANE_COMPACTOR_VERSION',
+    'GENESIS_PLANE_COMPACTION_ALGORITHM',
+    'GenesisPlaneError',
+    'GenesisPlaneCompactionStats',
+    'GenesisPlaneCompaction',
+    'compact_palette_preview_assignment',
+    'compact_palette_preview_bundle',
+    'write_genesis_plane_compaction',
     # Animation (Phase 1.1)
     'AnimationPattern',
     'AnimationFrame',
