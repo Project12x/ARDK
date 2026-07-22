@@ -125,6 +125,26 @@ from .c64_layered_sprite import (
     write_bundle,
 )
 
+# Exact SNES planar/CGRAM to Genesis scene conversion
+from .snes_genesis_scene import (
+    MANIFEST_SCHEMA as SNES_GENESIS_SCENE_MANIFEST_SCHEMA,
+    SnesGenesisSceneError,
+    SnesGenesisSceneLimits,
+    SnesGenesisSceneBundle,
+    decode_snes_planar_tile,
+    decode_snes_planar_tiles,
+    pack_genesis_tile,
+    decode_genesis_tile,
+    snes_bgr555_to_genesis_word,
+    decode_genesis_cram_word,
+    genesis_name_word,
+    pack_genesis_sat_entry,
+    load_pinned_scene_manifest,
+    convert_snes_to_genesis_scene,
+    convert_pinned_scene_files,
+    write_scene_bundle,
+)
+
 # Genesis export with tile mirroring (Phase 2.0.3) and VDP-ready export (Phase 2.1.2)
 from .genesis_export import (
     TileMatch,
@@ -393,6 +413,23 @@ __all__ = [
     'convert_nes_to_c64_layered',
     'convert_pinned_files',
     'write_bundle',
+    # Exact SNES planar/CGRAM to Genesis scene conversion
+    'SNES_GENESIS_SCENE_MANIFEST_SCHEMA',
+    'SnesGenesisSceneError',
+    'SnesGenesisSceneLimits',
+    'SnesGenesisSceneBundle',
+    'decode_snes_planar_tile',
+    'decode_snes_planar_tiles',
+    'pack_genesis_tile',
+    'decode_genesis_tile',
+    'snes_bgr555_to_genesis_word',
+    'decode_genesis_cram_word',
+    'genesis_name_word',
+    'pack_genesis_sat_entry',
+    'load_pinned_scene_manifest',
+    'convert_snes_to_genesis_scene',
+    'convert_pinned_scene_files',
+    'write_scene_bundle',
     # Genesis export with tile mirroring (Phase 2.0.3)
     'TileMatch',
     'TileOptimizationStats',
@@ -539,4 +576,4 @@ __all__ = [
     'is_aseprite_available',
 ]
 
-__version__ = '3.5.1'
+__version__ = '3.6.0'

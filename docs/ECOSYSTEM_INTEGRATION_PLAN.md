@@ -40,22 +40,26 @@ schema and loader for this split.
 This is planning guidance, not legal advice. Verify licenses before vendoring, linking,
 or redistributing third-party code.
 
-Recommended ARDK license posture:
+ARDK's license posture:
 
-- **Project license**: GPLv3-or-later is the best default if the goal is maximum source
-  expansion and compatibility with modern GPLv3-compatible dependencies.
+- **Project license**: ARDK is MIT-licensed. Prefer MIT, BSD, ISC, Zlib, and other
+  permissive sources and libraries that can be used while preserving their notices and
+  any component-specific terms.
 - **Generated output**: state explicitly that ARDK does not claim GPL status or ownership
   over generated art, maps, audio, code stubs, or exported game assets solely because ARDK
   produced them.
-- **Adapters over vendoring**: prefer subprocess adapters, file-format import/export, and
-  optional Python dependencies over copying upstream source.
-- **GPLv2-only caution**: GPLv2-only code is not compatible with GPLv3-only code. Keep
-  GPLv2-only tools external unless licensing is clarified.
-- **Apache-2.0**: compatible with GPLv3, not GPLv2-only.
+- **Pinned permissive reuse**: record the upstream repository, commit, license, files
+  inspected, and reuse mode for copied, closely ported, or pattern-derived code. Preserve
+  required license and NOTICE text and mark material changes.
+- **Copyleft tools stay external**: use subprocess adapters and file-format bridges for
+  GPL-family tools. Do not copy or link their code into the MIT-licensed ARDK distribution
+  unless ARDK deliberately adopts compatible terms for the resulting work.
+- **Apache-2.0**: permissive and usable from an MIT project, but copied Apache-2.0 material
+  retains that license; preserve its license, NOTICE file, attribution, and change notices.
 - **Proprietary/source-available tools**: integrate through user-installed executables and
   documented file formats only; do not vendor.
-- **Private use**: GPL obligations generally matter when conveying/distributing the
-  program, not when privately using or modifying it.
+- **Adapters over unnecessary vendoring**: prefer stable APIs, subprocess adapters, and
+  file-format import/export when they keep optional tools optional and reduce maintenance.
 
 ## Integration Modes
 
@@ -276,7 +280,8 @@ benchmarks, and proof oracles than as things to rewrite.
 
 ### Licensing Notes
 
-- GPLv3-or-later is friendly to GPLv3 tools such as MesenCE and Retro Graphics Toolkit, but external subprocess/file bridges still keep optional dependencies optional.
+- MIT-licensed ARDK can invoke GPL tools such as MesenCE and Retro Graphics Toolkit as
+  separate programs; keep those integrations at subprocess or file-format boundaries.
 - GPLv2-only or non-commercially licensed tools should remain external unless the project deliberately chooses a compatible licensing path.
 - Mixed-license tools like `grit` are useful benchmarks, but should not be vendored without a component-level audit.
 - Source-available/proprietary tools such as Aseprite and Emulicious should be user-installed integrations only.

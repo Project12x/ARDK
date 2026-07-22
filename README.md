@@ -74,6 +74,12 @@ python tools/convert_nes_c64_sprites.py --input synthetic_input.chr \
   --manifest synthetic_layout.json --manifest-sha256 <64-hex-sha256> \
   --output-dir generated/synthetic_actor --no-dry-run
 
+# Convert pinned SNES planar/CGRAM extracts to Genesis-native scene payloads
+python tools/convert_snes_genesis_scene.py \
+  --source title_tiles=extract/title.3bpp --source title_cgram=extract/title.cgram \
+  --manifest scenes/title.json --manifest-sha256 <64-hex-sha256> \
+  --output-dir generated/title --no-dry-run
+
 # Build a game for a platform
 python tools/ardk_build.py --platform genesis
 ```
@@ -114,6 +120,13 @@ hash-pinned NES 2bpp tiles with explicit plane/bit order, assembles declarative
 per frame. Exact indexed reconstruction, palette mapping, allocation, pointer,
 padding, and reproducibility checks are mandatory; lossy operations and
 multicolor output are rejected.
+
+The [SNES-to-Genesis scene converter](docs/SNES_GENESIS_SCENES.md) decodes
+hash-pinned SNES 2/3/4bpp and BGR555 CGRAM extracts, applies an explicit target
+tile order, and emits Genesis tile, CRAM, map, SAT, metadata, and preview
+artifacts. Its preview is reconstructed from the emitted target bytes so color,
+endianness, flips, transparency, and vertical-first hardware sprite ordering
+are exercised before emulator integration.
 
 The [SID music pipeline](docs/C64_SID_MUSIC.md) preserves a richer neutral
 event score while emitting assigned MIDI and a compact frame-timed SID command

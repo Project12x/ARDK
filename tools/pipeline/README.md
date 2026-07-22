@@ -2,8 +2,8 @@
 
 Unified asset processing pipeline for retro game development.
 
-**Version:** 3.5.1
-**Last Updated:** 2026-07-16
+**Version:** 3.6.0
+**Last Updated:** 2026-07-21
 
 ## Quick Start
 
@@ -332,6 +332,7 @@ pip install pydub scipy
 
 ## Version History
 
+- **3.6.0** - Exact pinned SNES planar/CGRAM to Genesis scene bundles and target-byte previews
 - **3.5.1** - Independent frame-reference pins, strict safe parsing, symbol checks, and bounded inputs
 - **3.5.0** - Exact pinned NES 2bpp to layered C64 hires sprite conversion
 - **3.4.0** - Unified configuration (.ardk.yaml), CLI utilities, Progress & Reporting

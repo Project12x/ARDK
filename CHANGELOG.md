@@ -1,5 +1,20 @@
 # Changelog
 
+## 3.6.0 - 2026-07-21
+
+- Added a strict, hash-pinned SNES 2/3/4bpp and BGR555 CGRAM to Genesis scene
+  converter with explicit mixed-source tile ordering and deterministic
+  nearest-or-truncated 5-bit to 3-bit palette policies.
+- Added hardware-ready `.tiles.bin`, `.cram.bin`, `.map.bin`, and `.sat.bin`
+  payloads plus metadata and a color PNG preview reconstructed from those exact
+  target bytes. Map/SAT validation rejects wrapping, sprites use vertical-first
+  tile order, and CLI writes remain opt-in through `--no-dry-run`.
+- Added pinned-source provenance and complete MIT notices for Zelda3,
+  SuperFamiconv, and SGDK; added ARDK's missing root MIT license and corrected
+  the ecosystem plan's conflicting GPL recommendation.
+- Verified 58 focused scene-contract tests and the 503-test canonical
+  non-interactive suite (503 passed, 1 skipped).
+
 ## 2026-07-20
 
 - Merged `origin/codex/art-optimization-contract` into the complete local C64
