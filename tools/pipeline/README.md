@@ -86,7 +86,7 @@ pipeline/
 ├── metrics.py               # Performance metrics
 ├── palette_converter.py     # Palette conversion
 ├── palette_manager.py       # Palette management
-├── palette_plan.py          # Immutable source-pinned palette plan artifact
+├── palette_plan.py          # Immutable plan + advisory cross-slot candidates
 ├── plan_palettes.py         # Dedicated dry-run palette planner CLI
 ├── performance.py           # VRAM/cycle analysis
 ├── platforms.py             # Platform configurations

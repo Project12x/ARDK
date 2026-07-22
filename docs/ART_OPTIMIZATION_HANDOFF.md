@@ -61,7 +61,8 @@ Genesis is the first proving ground, but the design is meant to generalize.
 - `tools/pipeline/art_optimizer.py`: dry-run image analyzer, scene analyzer, and
   first-pass palette slot planner.
 - `tools/pipeline/palette_plan.py`: immutable canonical plan, validation,
-  capability binding, source fingerprints, and approval receipts.
+  capability binding, source fingerprints, advisory cross-slot candidates,
+  and approval receipts.
 - `tools/pipeline/plan_palettes.py` and `tools/plan_palettes.py`: dedicated
   dry-run-by-default PalettePlan command and wrapper.
 - `profiles/systems/genesis.json`: Genesis/Mega Drive capability profile.
@@ -159,10 +160,11 @@ This is expected: the sample files are useful because they create obvious pressu
   recolors or overwrites source art.
 - Protected ramps are machine-enforced only when the profile declares ordered
   `colors`; semantic name-only ramps are reported as unresolved rather than guessed.
-- The current reducer still works inside existing slot assignments. PalettePlan
-  now persists and validates that result, but cross-slot moves, palette
-  mutation/improvement, asset splitting, indexed previews, and recoloring remain
-  future work.
+- The reducer still works inside existing slot assignments. PalettePlan now
+  adds deterministic single-assignment move alternatives, but they remain
+  advisory and require complete reduction/plan regeneration if selected.
+  Palette mutation/improvement, asset splitting, indexed previews, and
+  recoloring remain future work.
 - Shadow/highlight mode is represented as a scoring concern, not yet simulated.
 - `AGENTS.md` remains untracked and was intentionally excluded from commits.
 - Git emits a warning about `C:\Users\estee/.config/git/ignore` permission denial; it
@@ -179,8 +181,9 @@ python -m pytest tools/pipeline/tests/test_palette_plan.py tools/pipeline/tests/
 python -m pytest tools/pipeline/tests tools/tests tools/test_premade_to_sgdk.py -q
 ```
 
-Current result: 205 focused tests passed; the canonical non-interactive suite
-passed 705 tests with 1 skipped test. The only warning is an existing Pillow
+Current result: 39 focused PalettePlan tests and 213 integrated
+palette/registry tests passed; the canonical non-interactive suite passed 713
+tests with 1 skipped test. The only warning is an existing Pillow
 deprecation in `tools/premade_to_sgdk.py`.
 
 ## Completed Slice: Reduction Proposals
@@ -208,10 +211,22 @@ planner cannot emit approval, blocked plans cannot be approved, and the plan
 always records that no pixels were applied and that an indexed preview is still
 required. See `docs/PALETTE_PLAN_V1.md`.
 
+## Completed Slice: Cross-Slot Move Candidates
+
+PalettePlan generator 1.1 now evaluates independent whole-assignment moves out
+of over-budget banks. Destination legality comes from the plan's embedded
+palette access groups; both affected baseline unions are rebuilt exactly; and a
+candidate is retained only when the destination fits and total excess strictly
+improves. Canonical ranks report color release/reuse/addition, request
+deviation, affected reductions, and why a new plan is required.
+
+The baseline assignments, reductions, solver status, and approval eligibility
+remain unchanged. Generator 1.0 artifacts with empty/not-run move fields remain
+loadable.
+
 ## Next Slice
 
-Populate deterministic cross-slot assignment/move candidates without changing
-the current plan's baseline or applying pixels. Then add indexed preview output
-rendered from the proposed hardware representation. Export/recolor integration
-must require a matching approved receipt and preview proof; PalettePlan v1
-already enforces the digest and blocked-plan side of that boundary.
+Add indexed preview output reconstructed from the proposed hardware bytes and a
+digest-bound preview proof. Export/recolor integration must require both that
+proof and a matching approved receipt; PalettePlan v1 already enforces the plan
+digest and blocked-plan side of that boundary.

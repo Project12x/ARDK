@@ -90,6 +90,8 @@ THE SOFTWARE.
   `porytiles/include/porytiles/domain/packing/algorithms/packing_metrics.hpp`,
   `porytiles/lib/domain/packing/services/backtracking_strategy.cpp`,
   `porytiles/include/porytiles/domain/packing/services/backtracking_strategy.hpp`,
+  `porytiles/lib/domain/packing/services/overload_and_remove_strategy.cpp`,
+  `porytiles/include/porytiles/domain/packing/services/overload_and_remove_strategy.hpp`,
   `porytiles/lib/domain/packing/services/palette_packer.cpp`,
   `porytiles/include/porytiles/domain/packing/models/palette_hint.hpp`,
   `porytiles/include/porytiles/domain/packing/models/prefilled_palette.hpp`,
@@ -101,8 +103,9 @@ THE SOFTWARE.
   and `porytiles/tests/unit/domain/services/anim_key_frame_mangler_test.cpp`
 - Reuse mode: pattern-only reference for multiplicity-aware palette reuse,
   protected/locked entries, atomic palette/color hints adapted as ARDK ramp
-  constraints, deterministic candidate order, and explicit change records; no
-  source copied
+  constraints, whole-item reassignment with exact union rebuilds, capacity
+  gates, deterministic candidate order, and explicit change records; no source
+  copied
 
 Upstream license notice:
 

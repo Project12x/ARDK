@@ -57,9 +57,16 @@ if TYPE_CHECKING:
 
 PALETTE_PLAN_SCHEMA = "ardk.palette-plan.v1"
 PALETTE_PLAN_APPROVAL_SCHEMA = "ardk.palette-plan-approval.v1"
-PALETTE_PLAN_GENERATOR_VERSION = "1.0.0"
-PALETTE_PLAN_ALGORITHM = "scene-existing-target-reducer-v1"
+PALETTE_PLAN_GENERATOR_VERSION = "1.1.0"
+PALETTE_PLAN_ALGORITHM = "scene-existing-target-reducer-single-move-v1"
 PALETTE_PLAN_REFERENCE_REUSE = "pattern-only"
+PALETTE_PLAN_MOVE_ORDERING = (
+    "excess-reduction-source-excess-request-added-reuse-scene-bank"
+)
+
+_LEGACY_PALETTE_PLAN_GENERATORS = {
+    ("1.0.0", "scene-existing-target-reducer-v1"),
+}
 
 _SHA256_RE = re.compile(r"[0-9a-f]{64}\Z")
 _WINDOWS_ABSOLUTE_RE = re.compile(r"^[A-Za-z]:[/\\]")
@@ -651,6 +658,7 @@ class PalettePlan:
                 ),
                 f"Assignments: {len(self.body['assignments'])}",
                 f"Slots: {len(self.body['slots'])}",
+                f"Advisory moves: {len(self.body['move_candidates'])}",
                 f"Solver: {self.solver_status}",
                 "Application: not applied; explicit approval and indexed preview required",
                 f"SHA-256: {self.digest}",
@@ -883,11 +891,22 @@ def _validate_plan_body(body: Mapping[str, Any]) -> None:
         {"name", "component", "version", "algorithm", "reference_reuse"},
         "plan.generator",
     )
+    generator_version = _nonempty_string(
+        generator["version"], "plan.generator.version"
+    )
+    generator_algorithm = _nonempty_string(
+        generator["algorithm"], "plan.generator.algorithm"
+    )
+    generator_identity = (generator_version, generator_algorithm)
+    current_generator = generator_identity == (
+        PALETTE_PLAN_GENERATOR_VERSION,
+        PALETTE_PLAN_ALGORITHM,
+    )
+    legacy_generator = generator_identity in _LEGACY_PALETTE_PLAN_GENERATORS
     if (
         generator["name"] != "ardk"
         or generator["component"] != "palette-plan"
-        or generator["version"] != PALETTE_PLAN_GENERATOR_VERSION
-        or generator["algorithm"] != PALETTE_PLAN_ALGORITHM
+        or not (current_generator or legacy_generator)
         or generator["reference_reuse"] != PALETTE_PLAN_REFERENCE_REUSE
     ):
         raise PalettePlanError("plan.generator is unsupported")
@@ -975,6 +994,28 @@ def _validate_plan_body(body: Mapping[str, Any]) -> None:
             raise PalettePlanError(
                 "selected palette access group contradicts palette capability"
             )
+    access_group_banks: dict[str, tuple[int, ...]] = {}
+    for group_id, group in context_groups.items():
+        bank_indices = tuple(
+            _integer(
+                bank,
+                f"capability palette group {group_id!r} bank index",
+            )
+            for bank in _array(
+                group.get("bank_indices", ()),
+                f"capability palette group {group_id!r} bank indices",
+            )
+        )
+        if (
+            not bank_indices
+            or len(set(bank_indices)) != len(bank_indices)
+            or any(bank >= palette_banks for bank in bank_indices)
+        ):
+            raise PalettePlanError(
+                "capability palette group bank indices must be non-empty, "
+                "unique and in range"
+            )
+        access_group_banks[group_id] = bank_indices
     palette_resource = _mapping(
         context["palette_resource"], "capability palette resource"
     )
@@ -1108,6 +1149,15 @@ def _validate_plan_body(body: Mapping[str, Any]) -> None:
             assignment["layer"], str
         ):
             raise PalettePlanError("plan assignment layer must be a string or null")
+        if assignment["requested_slot"] is not None:
+            _nonempty_string(
+                assignment["requested_slot"],
+                f"plan.assignments[{index}].requested_slot",
+            )
+        _nonempty_string(
+            assignment["legacy_slot_label"],
+            f"plan.assignments[{index}].legacy_slot_label",
+        )
         _integer(
             assignment["multiplicity"],
             f"plan.assignments[{index}].multiplicity",
@@ -1181,6 +1231,9 @@ def _validate_plan_body(body: Mapping[str, Any]) -> None:
         slot_ids.add(slot_id)
         bank_indexes.add(bank_index)
         slot_records[slot_id] = slot
+        _nonempty_string(
+            slot["legacy_label"], f"plan.slots[{index}].legacy_label"
+        )
         if slot_id != f"{capability.display_domain_id}:bank:{bank_index}":
             raise PalettePlanError("plan slot ID does not match its hardware bank")
         if bank_index >= palette_banks:
@@ -1449,8 +1502,24 @@ def _validate_plan_body(body: Mapping[str, Any]) -> None:
     _array(analyses["scene_issues"], "plan.analyses.scene_issues")
     _mapping(analyses["totals"], "plan.analyses.totals")
     _mapping(analyses["verdict"], "plan.analyses.verdict")
-    if _array(body["move_candidates"], "plan.move_candidates"):
-        raise PalettePlanError("PalettePlan v1 does not yet support move candidates")
+    move_candidates = _array(body["move_candidates"], "plan.move_candidates")
+    if legacy_generator:
+        if move_candidates:
+            raise PalettePlanError(
+                "legacy PalettePlan v1 artifacts cannot contain move candidates"
+            )
+    else:
+        expected_candidates = _build_move_candidates(
+            assignments=assignments,
+            slots=slots,
+            analysis_colors=analysis_colors,
+            access_group_banks=access_group_banks,
+            palette_format_id=capability.palette_format_id,
+        )
+        if _thaw_json(move_candidates) != expected_candidates:
+            raise PalettePlanError(
+                "plan move candidates do not match the canonical single-move search"
+            )
 
     solver = _mapping(body["solver"], "plan.solver")
     _exact_keys(
@@ -1461,8 +1530,19 @@ def _validate_plan_body(body: Mapping[str, Any]) -> None:
     expected_solver_status = "blocked" if blocked else "proposed"
     if solver["status"] != expected_solver_status:
         raise PalettePlanError("plan solver status is inconsistent")
-    if solver["cross_slot_assignment"] != "not-run":
-        raise PalettePlanError("PalettePlan v1 cross-slot assignment must be not-run")
+    if legacy_generator:
+        if (
+            solver["ordering"] != "scene-index-then-hardware-bank"
+            or solver["cross_slot_assignment"] != "not-run"
+        ):
+            raise PalettePlanError(
+                "legacy PalettePlan v1 cross-slot solver marker is invalid"
+            )
+    elif (
+        solver["ordering"] != PALETTE_PLAN_MOVE_ORDERING
+        or solver["cross_slot_assignment"] != "single-move-candidates"
+    ):
+        raise PalettePlanError("PalettePlan v1 cross-slot solver marker is invalid")
 
     application = _mapping(body["application"], "plan.application")
     _exact_keys(
@@ -1621,6 +1701,196 @@ def _color_record(rgb: Sequence[int], format_id: str) -> dict[str, Any]:
             "value": rgb_to_genesis_vdp(*channels),
         },
     }
+
+
+def _build_move_candidates(
+    *,
+    assignments: Sequence[Mapping[str, Any]],
+    slots: Sequence[Mapping[str, Any]],
+    analysis_colors: Mapping[str, set[tuple[int, int, int]]],
+    access_group_banks: Mapping[str, Sequence[int]],
+    palette_format_id: str,
+) -> list[dict[str, Any]]:
+    """Build canonical advisory moves without changing the baseline plan.
+
+    Each candidate moves one complete scene assignment out of an over-budget
+    source slot.  Both affected unions are rebuilt from assignment membership;
+    a color shared by an assignment left behind is therefore not reported as
+    released.  The destination must fit without a reduction and combined
+    excess must strictly improve.  Current reductions are intentionally not
+    reused: selecting any candidate requires a newly generated plan.
+
+    The exact-set rebuild, capacity gate, and explicit tie-breaks are a
+    pattern-only adaptation of the pinned SuperFamiconv and Porytiles palette
+    packers recorded in ``THIRD_PARTY_LICENSES.md``.
+    """
+
+    slot_by_id = {str(slot["slot_id"]): slot for slot in slots}
+    slot_by_bank = {int(slot["bank_index"]): slot for slot in slots}
+    scene_index_by_assignment = {
+        str(assignment["assignment_id"]): int(assignment["scene_index"])
+        for assignment in assignments
+    }
+    baseline_by_slot: dict[str, set[tuple[int, int, int]]] = {}
+    for slot_id, slot in slot_by_id.items():
+        baseline_by_slot[slot_id] = {
+            _rgb_triplet(record["rgb"], f"slot {slot_id!r} baseline color")
+            for record in slot["baseline_colors"]
+        }
+
+    candidates: list[dict[str, Any]] = []
+    for assignment in assignments:
+        assignment_id = str(assignment["assignment_id"])
+        source_slot_id = str(assignment["assigned_slot_id"])
+        source_slot = slot_by_id[source_slot_id]
+        source_before = baseline_by_slot[source_slot_id]
+        source_budget = int(source_slot["usable_colors"])
+        source_excess_before = max(0, len(source_before) - source_budget)
+        if source_excess_before == 0:
+            continue
+
+        moved_colors = analysis_colors[assignment_id]
+        source_after: set[tuple[int, int, int]] = set()
+        for remaining_id in source_slot["assignment_ids"]:
+            if remaining_id != assignment_id:
+                source_after.update(analysis_colors[str(remaining_id)])
+        source_excess_after = max(0, len(source_after) - source_budget)
+        if source_excess_after >= source_excess_before:
+            continue
+
+        group_id = str(assignment["palette_access_group_id"])
+        for destination_bank in access_group_banks[group_id]:
+            destination_slot = slot_by_bank[int(destination_bank)]
+            destination_slot_id = str(destination_slot["slot_id"])
+            if destination_slot_id == source_slot_id:
+                continue
+
+            destination_before = baseline_by_slot[destination_slot_id]
+            destination_after = destination_before | moved_colors
+            destination_budget = int(destination_slot["usable_colors"])
+            destination_excess_before = max(
+                0, len(destination_before) - destination_budget
+            )
+            destination_excess_after = max(
+                0, len(destination_after) - destination_budget
+            )
+            if destination_excess_after != 0:
+                continue
+
+            combined_excess_before = (
+                source_excess_before + destination_excess_before
+            )
+            combined_excess_after = source_excess_after + destination_excess_after
+            excess_reduction = combined_excess_before - combined_excess_after
+            if excess_reduction <= 0:
+                continue
+
+            released = source_before - source_after
+            added = destination_after - destination_before
+            reused = moved_colors & destination_before
+            requested_slot = assignment["requested_slot"]
+            requested_slot_deviation = (
+                requested_slot is not None
+                and requested_slot != destination_slot["legacy_label"]
+            )
+            affected_reduction_ids = sorted(
+                {
+                    str(reduction_id)
+                    for reduction_id in (
+                        source_slot["reduction_id"],
+                        destination_slot["reduction_id"],
+                    )
+                    if reduction_id is not None
+                }
+            )
+            request_reason = (
+                "requested-slot-deviation"
+                if requested_slot_deviation
+                else (
+                    "requested-slot-preserved"
+                    if requested_slot is not None
+                    else "no-requested-slot"
+                )
+            )
+            candidates.append(
+                {
+                    "move_id": (
+                        f"move:{int(assignment['scene_index']):04d}:"
+                        f"bank:{int(destination_bank)}"
+                    ),
+                    "assignment_id": assignment_id,
+                    "source_slot_id": source_slot_id,
+                    "destination_slot_id": destination_slot_id,
+                    "palette_access_group_id": group_id,
+                    "evaluation_basis": "baseline-unions-before-reduction",
+                    "outcome": (
+                        "resolves-source-pressure"
+                        if source_excess_after == 0
+                        else "reduces-source-pressure"
+                    ),
+                    "requested_slot_deviation": requested_slot_deviation,
+                    "source": {
+                        "unique_colors_before": len(source_before),
+                        "unique_colors_after": len(source_after),
+                        "excess_before": source_excess_before,
+                        "excess_after": source_excess_after,
+                        "colors_released": [
+                            _color_record(color, palette_format_id)
+                            for color in sorted(released)
+                        ],
+                    },
+                    "destination": {
+                        "unique_colors_before": len(destination_before),
+                        "unique_colors_after": len(destination_after),
+                        "excess_before": destination_excess_before,
+                        "excess_after": destination_excess_after,
+                        "colors_added": [
+                            _color_record(color, palette_format_id)
+                            for color in sorted(added)
+                        ],
+                        "colors_reused": [
+                            _color_record(color, palette_format_id)
+                            for color in sorted(reused)
+                        ],
+                    },
+                    "combined": {
+                        "excess_before": combined_excess_before,
+                        "excess_after": combined_excess_after,
+                        "excess_reduction": excess_reduction,
+                        "palette_entries_before": (
+                            len(source_before) + len(destination_before)
+                        ),
+                        "palette_entries_after": (
+                            len(source_after) + len(destination_after)
+                        ),
+                    },
+                    "affected_reduction_ids": affected_reduction_ids,
+                    "requires_replan": True,
+                    "reasons": [
+                        "hardware-access-group-allows-destination",
+                        "source-over-budget-relief",
+                        "destination-baseline-fits-budget",
+                        request_reason,
+                        "current-reductions-require-regeneration",
+                    ],
+                }
+            )
+
+    candidates.sort(
+        key=lambda candidate: (
+            -candidate["combined"]["excess_reduction"],
+            candidate["source"]["excess_after"],
+            candidate["requested_slot_deviation"],
+            len(candidate["destination"]["colors_added"]),
+            -len(candidate["destination"]["colors_reused"]),
+            scene_index_by_assignment[candidate["assignment_id"]],
+            int(slot_by_id[candidate["destination_slot_id"]]["bank_index"]),
+            candidate["assignment_id"],
+        )
+    )
+    for rank, candidate in enumerate(candidates, start=1):
+        candidate["rank"] = rank
+    return candidates
 
 
 def _normalize_reduction(
@@ -1903,6 +2173,29 @@ def _build_palette_plan(
             )
         )
 
+    analysis_colors = {
+        str(analysis["assignment_id"]): {
+            tuple(int(channel) for channel in color)
+            for color in analysis["color"]["snapped_colors"]
+        }
+        for analysis in analyses
+    }
+    selected_groups = _array(
+        capability.selected_context["palette_access_groups"],
+        "capability palette access groups",
+    )
+    access_group_banks = {
+        str(group["id"]): tuple(int(bank) for bank in group["bank_indices"])
+        for group in selected_groups
+    }
+    move_candidates = _build_move_candidates(
+        assignments=assignments,
+        slots=slots,
+        analysis_colors=analysis_colors,
+        access_group_banks=access_group_banks,
+        palette_format_id=capability.palette_format_id,
+    )
+
     contract_sha = _json_digest(contract.to_dict())
     blocked = any(item["status"] == "blocked" for item in reductions)
     scene_summary = scene.summary()
@@ -1934,11 +2227,11 @@ def _build_palette_plan(
         "analyses": analyses,
         "slots": slots,
         "reduction_proposals": reductions,
-        "move_candidates": [],
+        "move_candidates": move_candidates,
         "solver": {
             "status": "blocked" if blocked else "proposed",
-            "ordering": "scene-index-then-hardware-bank",
-            "cross_slot_assignment": "not-run",
+            "ordering": PALETTE_PLAN_MOVE_ORDERING,
+            "cross_slot_assignment": "single-move-candidates",
         },
         "application": {
             "state": "not-applied",

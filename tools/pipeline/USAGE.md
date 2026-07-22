@@ -541,6 +541,12 @@ rules, and application boundary. Its digest detects accidental tampering but is
 not a reviewer signature; approval covers the palette proposal, not overall
 export readiness or indexed-preview proof.
 
+Generator 1.1 also emits canonically ranked single-assignment move candidates
+when they relieve an over-budget source and fit a hardware-accessible
+destination. These are independent advisory alternatives over baseline unions;
+they do not change assignments or reductions, and selecting one requires a new
+plan, preview, and approval.
+
 ---
 
 ### Performance Analysis Module

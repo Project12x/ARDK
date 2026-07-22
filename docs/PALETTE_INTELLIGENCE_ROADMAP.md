@@ -33,7 +33,7 @@ Instead, tag docs and code paths by platform, maturity, and proof level.
 - `tools/pipeline/quantization/perceptual.py`: Lab conversion, perceptual distance, optimal palette extraction, and quantizer scaffolding.
 - `tools/pipeline/quantization/dither_numba.py`: Floyd-Steinberg, ordered/Bayer, Atkinson, no-dither, and batch dithering.
 - `tools/pipeline/palettes/genesis_palettes.py`: predefined Genesis palettes, Genesis color snapping, VDP color conversion, validation, and C/ASM export.
-- `tools/pipeline/palette_plan.py`: immutable canonical scene plans, portable source fingerprints, explicit console context, reduction replay validation, and digest-bound approval receipts.
+- `tools/pipeline/palette_plan.py`: immutable canonical scene plans, portable source fingerprints, explicit console context, reduction replay validation, deterministic advisory cross-slot candidates, and digest-bound approval receipts.
 - `tools/pipeline/cross_platform.py`: per-asset export to Genesis, NES, Game Boy, Game Boy Color, SMS, and Game Gear with platform specs and binary palette encoding.
 - `tools/pipeline/genesis_export.py`: Genesis-specific tile, tilemap, sprite, CRAM, and SGDK-oriented export utilities.
 - `tools/pipeline/effects.py`: palette swaps, hit/damage palettes, silhouettes, outlines, glow, and sprite effect variants.
@@ -88,11 +88,11 @@ of external tools around as comparison oracles:
 ### Palette Intelligence
 
 1. **Project palette registry** — **Partial**. `PaletteManager` can save/load palette definitions; next step is a canonical project-level manifest schema.
-2. **Scene-level palette planning** — **Partial / Artifact Built**. Scene manifests now produce stable `PalettePlan` artifacts with slot-union analysis, reductions, source hashes, and an approval boundary; cross-slot search and indexed application remain.
+2. **Scene-level palette planning** — **Partial / Artifact + Alternatives Built**. Scene manifests now produce stable `PalettePlan` artifacts with slot-union analysis, reductions, source hashes, bounded cross-slot alternatives, and an approval boundary; move selection and indexed application remain.
 3. **Asset-group palette planning** — **Partial**. Palette purposes exist; need group manifests such as `player`, `enemies`, `terrain`, `ui`, `fx`.
 4. **Semantic color roles** — **Partial**. Palette slots have purpose metadata; individual colors need roles like skin, metal, outline, shadow, highlight.
 5. **Locked colors and protected ramps** — **Partial**. Reduction proposals enforce protected colors plus explicit ramp endpoints/minimum steps; exporters do not yet consume these locks.
-6. **Palette reuse scoring** — **Partial**. Reduction candidates score scene-weighted target reuse; cross-slot reuse scoring remains.
+6. **Palette reuse scoring** — **Partial**. Reduction candidates score scene-weighted target reuse; cross-slot candidates report exact destination reuse and rank it after pressure/request criteria.
 7. **Perceptual color distance** — **Built**. Lab and perceptual matching exist in quantization and palette conversion modules.
 8. **HSV/value/ramp scoring** — **Proposed**. Need scoring that preserves readable ramps, not just nearest individual colors.
 9. **Contrast/readability scoring** — **Partial**. Palette image text contrast exists; asset-level readability scoring does not.
@@ -103,7 +103,7 @@ of external tools around as comparison oracles:
 11. **Genesis 4 x 16 palette model** — **Built**. Platform configs and palette manager both model Genesis palette limits.
 12. **Transparency/index-zero handling** — **Partial**. Several modules reserve index 0; this needs consistent validation across all exporters.
 13. **CRAM quantization and preview** — **Partial**. CRAM export and Genesis snapping exist; preview/reporting should be unified.
-14. **Sprite/background palette assignment** — **Partial**. Deterministic role/manifest assignment exists; optimization and cross-slot moves remain.
+14. **Sprite/background palette assignment** — **Partial**. Deterministic role/manifest assignment and hardware-legal single-move alternatives exist; move selection and broader optimization remain.
 15. **Palette conflict detection** — **Partial**. Sprite validation exists; cross-scene conflict detection is the missing step.
 16. **Shadow/highlight simulation** — **Proposed**. Need Genesis VDP shadow/highlight mode preview, not just drop-shadow sprite effects.
 17. **Shadow/highlight-safe suggestions** — **Proposed**. Planner should identify colors that survive or benefit from shadow/highlight mode.
@@ -127,7 +127,7 @@ of external tools around as comparison oracles:
 ### Agentic Conversion
 
 31. **Explain tradeoffs output** — **Partial**. Palette reductions now explain merges, cost, reuse, protections, and affected assets in dry-run reports.
-32. **Palette sacrifice proposals** — **Built for in-slot reduction**. Scene reports suggest deterministic merges and report when protected constraints block them; reallocations remain.
+32. **Palette sacrifice proposals** — **Built for reduction + advisory reallocation**. Scene reports suggest deterministic merges, report protected blockers, and PalettePlan ranks bounded single-assignment alternatives; none are applied yet.
 33. **Art-direction preference prompts** — **Proposed**. Ask when choices are genuinely aesthetic: contrast vs fidelity, smoother ramps vs bolder silhouettes.
 34. **Before/after/contact-sheet previews** — **Partial**. Palette images exist; need generated contact sheets for assets and scenes.
 35. **Multi-target comparison sheets** — **Proposed**. Show Genesis/NES/GB/C64/etc. side by side from the same source set.
@@ -163,7 +163,7 @@ of external tools around as comparison oracles:
 
 - **Built:** canonical JSON `ardk.palette-plan.v1` is the stable, source-pinned
   scene artifact; user-authored policy remains in separate profiles/manifests.
-- **Next:** define project/multi-scene palette policy above the scene artifact.
+- **Next:** add indexed preview/proof, then define project/multi-scene palette policy above the scene artifact.
 - Make every export able to reference an approved palette plan and indexed
   preview proof.
 
@@ -207,8 +207,8 @@ The first useful slice should avoid rewriting existing systems. It should connec
 5. Emit a machine report: JSON with palette assignments and warnings. **Built, including deterministic proposal records.**
 6. Run optional external comparisons against SuperFamiconv/Rilden-style workflows when configured.
 7. Add fixtures and tests for one player sprite, one enemy sprite, one background tile sample, and one UI sample.
-8. Add deterministic cross-slot assignment/move candidates, then wire exporters to consume only a matching approved plan plus indexed-preview proof.
-9. Only after that, add preview/contact-sheet generation.
+8. Add deterministic cross-slot assignment/move candidates. **Built as advisory, exact-union single moves in PalettePlan generator 1.1; selection remains future work.**
+9. Add indexed preview/contact-sheet generation and digest-bound proof, then wire exporters to consume only a matching approved plan plus that proof.
 
 This keeps ARDK's broader cross-system ambition intact while making Genesis the first
 place where the palette planner becomes real, testable, and useful.
@@ -223,7 +223,9 @@ values, exact reduction steps, and application guards. Approval is a separate
 receipt bound to the plan digest, so approval never mutates the object that was
 reviewed.
 
-The initial algorithm remains Genesis-VDP-specific and deliberately reports
-cross-slot assignment as `not-run`. Sega CD uses the inherited Genesis display
-domain; composite 32X targets must select `genesis.vdp` explicitly. The 32X
-framebuffer requires its own solver. See `docs/PALETTE_PLAN_V1.md`.
+The current algorithm remains Genesis-VDP-specific. Generator 1.1 reports
+`single-move-candidates` after a bounded search driven by embedded access-group
+bank limits; the baseline plan remains untouched. Sega CD uses the inherited
+Genesis display domain; composite 32X targets must select `genesis.vdp`
+explicitly. The 32X framebuffer requires its own solver. See
+`docs/PALETTE_PLAN_V1.md`.

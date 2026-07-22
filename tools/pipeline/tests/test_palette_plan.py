@@ -41,6 +41,11 @@ OVER_BUDGET_COLORS = tuple(
     for red in LEVELS[:4]
     for green in LEVELS[:4]
 )
+MOVE_PRIMARY_COLORS = OVER_BUDGET_COLORS[:9]
+MOVE_SECONDARY_COLORS = (
+    OVER_BUDGET_COLORS[0],
+    *OVER_BUDGET_COLORS[9:],
+)
 
 
 def _write_png(path: Path, colors) -> None:
@@ -125,6 +130,54 @@ def _plan(paths) -> PalettePlan:
     return plan_palette_scene(paths[0], paths[1], paths[2])
 
 
+def _write_move_fixture(
+    root: Path,
+    *,
+    target: str = "genesis",
+    primary_colors=MOVE_PRIMARY_COLORS,
+    secondary_colors=MOVE_SECONDARY_COLORS,
+    protected_colors=None,
+    destination_colors=None,
+) -> tuple[Path, Path, Path, Path]:
+    assets = [
+        {
+            "asset_id": "primary",
+            "path": "../../assets/hero.png",
+            "role": "player",
+            "layer": "sprites",
+            "palette_role": "PAL1",
+        },
+        {
+            "asset_id": "secondary",
+            "path": "../../assets/secondary.png",
+            "role": "enemy",
+            "layer": "sprites",
+            "palette_role": "PAL1",
+        },
+    ]
+    if destination_colors is not None:
+        assets.append(
+            {
+                "asset_id": "resident",
+                "path": "../../assets/resident.png",
+                "role": "npc",
+                "layer": "sprites",
+                "palette_role": "PAL2",
+            }
+        )
+    paths = _write_fixture(
+        root,
+        target=target,
+        colors=primary_colors,
+        protected_colors=protected_colors,
+        assets=assets,
+    )
+    _write_png(root / "assets" / "secondary.png", secondary_colors)
+    if destination_colors is not None:
+        _write_png(root / "assets" / "resident.png", destination_colors)
+    return paths
+
+
 def _file_hashes(paths) -> dict[Path, str]:
     return {path: sha256(path.read_bytes()).hexdigest() for path in paths}
 
@@ -166,6 +219,273 @@ def test_identical_fixture_roots_produce_identical_plan_bytes(tmp_path):
     assert [
         source["locator"] for source in first.body["inputs"]["asset_sources"]
     ] == ["../../assets/hero.png"]
+
+
+def test_cross_slot_move_relief_is_ranked_without_mutating_baseline(tmp_path):
+    plan = _plan(_write_move_fixture(tmp_path / "checkout"))
+    body = plan.to_dict()["plan"]
+    candidates = body["move_candidates"]
+
+    assert body["generator"]["version"] == "1.1.0"
+    assert body["solver"] == {
+        "status": "proposed",
+        "ordering": (
+            "excess-reduction-source-excess-request-added-reuse-scene-bank"
+        ),
+        "cross_slot_assignment": "single-move-candidates",
+    }
+    assert len(candidates) == 6
+    assert [candidate["rank"] for candidate in candidates] == list(range(1, 7))
+    assert [
+        candidate["move_id"] for candidate in candidates[:3]
+    ] == [
+        "move:0001:bank:0",
+        "move:0001:bank:2",
+        "move:0001:bank:3",
+    ]
+
+    first = candidates[0]
+    assert first["assignment_id"] == "asset:secondary"
+    assert first["source_slot_id"] == "genesis.vdp:bank:1"
+    assert first["destination_slot_id"] == "genesis.vdp:bank:0"
+    assert first["palette_access_group_id"] == "sprite"
+    assert first["evaluation_basis"] == "baseline-unions-before-reduction"
+    assert first["outcome"] == "resolves-source-pressure"
+    assert first["requested_slot_deviation"] is True
+    assert first["source"] == {
+        "unique_colors_before": 16,
+        "unique_colors_after": 9,
+        "excess_before": 1,
+        "excess_after": 0,
+        "colors_released": first["source"]["colors_released"],
+    }
+    assert len(first["source"]["colors_released"]) == 7
+    assert first["destination"]["unique_colors_before"] == 0
+    assert first["destination"]["unique_colors_after"] == 8
+    assert len(first["destination"]["colors_added"]) == 8
+    assert first["destination"]["colors_reused"] == []
+    assert first["combined"] == {
+        "excess_before": 1,
+        "excess_after": 0,
+        "excess_reduction": 1,
+        "palette_entries_before": 16,
+        "palette_entries_after": 17,
+    }
+    assert first["affected_reduction_ids"] == [
+        "reduction:genesis.vdp:bank:1"
+    ]
+    assert first["requires_replan"] is True
+
+    assignments = {item["assignment_id"]: item for item in body["assignments"]}
+    assert assignments["asset:primary"]["assigned_slot_id"] == (
+        "genesis.vdp:bank:1"
+    )
+    assert assignments["asset:secondary"]["assigned_slot_id"] == (
+        "genesis.vdp:bank:1"
+    )
+    source_slot = next(
+        slot for slot in body["slots"] if slot["slot_id"] == "genesis.vdp:bank:1"
+    )
+    assert source_slot["assignment_ids"] == ["asset:primary", "asset:secondary"]
+    assert source_slot["reduction_id"] == "reduction:genesis.vdp:bank:1"
+    assert body["reduction_proposals"][0]["slot_id"] == source_slot["slot_id"]
+
+
+def test_move_projection_uses_exact_shared_color_unions(tmp_path):
+    destination_colors = (
+        MOVE_SECONDARY_COLORS[0],
+        MOVE_SECONDARY_COLORS[1],
+        OVER_BUDGET_COLORS[1],
+    )
+    plan = _plan(
+        _write_move_fixture(
+            tmp_path / "checkout",
+            destination_colors=destination_colors,
+        )
+    )
+    candidate = next(
+        item
+        for item in plan.to_dict()["plan"]["move_candidates"]
+        if item["assignment_id"] == "asset:secondary"
+        and item["destination_slot_id"] == "genesis.vdp:bank:2"
+    )
+
+    released = {
+        tuple(record["rgb"]) for record in candidate["source"]["colors_released"]
+    }
+    added = {
+        tuple(record["rgb"])
+        for record in candidate["destination"]["colors_added"]
+    }
+    reused = {
+        tuple(record["rgb"])
+        for record in candidate["destination"]["colors_reused"]
+    }
+    assert candidate["source"]["unique_colors_after"] == 9
+    assert len(released) == 7
+    assert MOVE_SECONDARY_COLORS[0] not in released
+    assert candidate["destination"]["unique_colors_before"] == 3
+    assert candidate["destination"]["unique_colors_after"] == 9
+    assert len(added) == 6
+    assert reused == {
+        MOVE_SECONDARY_COLORS[0],
+        MOVE_SECONDARY_COLORS[1],
+    }
+    assert candidate["combined"]["palette_entries_before"] == 19
+    assert candidate["combined"]["palette_entries_after"] == 18
+
+
+def test_move_that_transfers_pressure_to_destination_is_not_emitted(tmp_path):
+    destination_colors = tuple(
+        (red, green, 36)
+        for red in LEVELS[:4]
+        for green in LEVELS[:3]
+    )[:10]
+    plan = _plan(
+        _write_move_fixture(
+            tmp_path / "checkout",
+            destination_colors=destination_colors,
+        )
+    )
+
+    assert plan.body["move_candidates"]
+    assert all(
+        candidate["destination_slot_id"] != "genesis.vdp:bank:2"
+        for candidate in plan.body["move_candidates"]
+    )
+
+
+def test_partial_source_relief_is_explicit_and_still_requires_replan(tmp_path):
+    secondary_colors = ((0, 0, 36), (36, 0, 36))
+    plan = _plan(
+        _write_move_fixture(
+            tmp_path / "checkout",
+            primary_colors=OVER_BUDGET_COLORS,
+            secondary_colors=secondary_colors,
+        )
+    )
+    candidates = plan.to_dict()["plan"]["move_candidates"]
+
+    assert len(candidates) == 3
+    assert {candidate["assignment_id"] for candidate in candidates} == {
+        "asset:secondary"
+    }
+    for candidate in candidates:
+        assert candidate["outcome"] == "reduces-source-pressure"
+        assert candidate["source"]["excess_before"] == 3
+        assert candidate["source"]["excess_after"] == 1
+        assert candidate["combined"]["excess_reduction"] == 2
+        assert candidate["requires_replan"] is True
+
+
+def test_move_candidates_are_portable_repeatable_and_target_composition_neutral(
+    tmp_path,
+):
+    first = _plan(_write_move_fixture(tmp_path / "one"))
+    second = _plan(_write_move_fixture(tmp_path / "two"))
+    assert first.to_json() == second.to_json()
+
+    candidates_by_target = []
+    for target in (
+        "genesis+sega_cd",
+        "genesis+sega_32x",
+        "genesis+sega_cd+sega_32x",
+    ):
+        plan = _plan(
+            _write_move_fixture(tmp_path / target.replace("+", "-"), target=target)
+        )
+        candidates_by_target.append(plan.to_dict()["plan"]["move_candidates"])
+    assert candidates_by_target[0] == candidates_by_target[1]
+    assert candidates_by_target[1] == candidates_by_target[2]
+
+
+def test_embedded_access_group_limits_candidate_destinations(tmp_path):
+    plan = _plan(_write_move_fixture(tmp_path / "checkout"))
+    body = plan.to_dict()["plan"]
+    context = body["capability"]["selected_context"]
+    for group in context["palette_access_groups"]:
+        if group["id"] == "sprite":
+            group["bank_indices"] = [1, 2]
+    for group in context["palette_capability"]["access_groups"]:
+        if group["id"] == "sprite":
+            group["bank_indices"] = [1, 2]
+    body["capability"]["selected_context_sha256"] = sha256(
+        canonical_console_json(context).encode("ascii")
+    ).hexdigest()
+
+    plan_module = importlib.import_module("pipeline.palette_plan")
+    analysis_colors = {
+        analysis["assignment_id"]: {
+            tuple(color) for color in analysis["color"]["snapped_colors"]
+        }
+        for analysis in body["analyses"]["assets"]
+    }
+    body["move_candidates"] = plan_module._build_move_candidates(
+        assignments=body["assignments"],
+        slots=body["slots"],
+        analysis_colors=analysis_colors,
+        access_group_banks={"sprite": (1, 2)},
+        palette_format_id="genesis_cram_word",
+    )
+
+    restricted = PalettePlan(body)
+    assert restricted.body["move_candidates"]
+    assert {
+        candidate["destination_slot_id"]
+        for candidate in restricted.body["move_candidates"]
+    } == {"genesis.vdp:bank:2"}
+
+
+def test_candidate_tampering_solver_drift_and_legacy_reader(tmp_path):
+    plan = _plan(_write_move_fixture(tmp_path / "checkout"))
+
+    malformed_generator = plan.to_dict()["plan"]
+    malformed_generator["generator"]["version"] = {}
+    with pytest.raises(PalettePlanError, match="generator.version"):
+        PalettePlan(malformed_generator)
+
+    metric_tamper = plan.to_dict()["plan"]
+    metric_tamper["move_candidates"][0]["combined"]["excess_reduction"] = 99
+    with pytest.raises(PalettePlanError, match="canonical single-move search"):
+        PalettePlan(metric_tamper)
+
+    order_tamper = plan.to_dict()["plan"]
+    order_tamper["move_candidates"].reverse()
+    with pytest.raises(PalettePlanError, match="canonical single-move search"):
+        PalettePlan(order_tamper)
+
+    marker_tamper = plan.to_dict()["plan"]
+    marker_tamper["solver"]["cross_slot_assignment"] = "not-run"
+    with pytest.raises(PalettePlanError, match="solver marker"):
+        PalettePlan(marker_tamper)
+
+    legacy_body = plan.to_dict()["plan"]
+    legacy_body["generator"]["version"] = "1.0.0"
+    legacy_body["generator"]["algorithm"] = "scene-existing-target-reducer-v1"
+    legacy_body["move_candidates"] = []
+    legacy_body["solver"]["ordering"] = "scene-index-then-hardware-bank"
+    legacy_body["solver"]["cross_slot_assignment"] = "not-run"
+    legacy = PalettePlan(legacy_body)
+    assert legacy.body["move_candidates"] == ()
+    assert PalettePlan.from_json(legacy.to_json()) == legacy
+
+
+def test_viable_candidate_does_not_make_blocked_baseline_approvable(tmp_path):
+    protected = [
+        {"name": f"locked_{index}", "rgb": list(color), "role": "locked"}
+        for index, color in enumerate(OVER_BUDGET_COLORS)
+    ]
+    plan = _plan(
+        _write_move_fixture(
+            tmp_path / "checkout",
+            protected_colors=protected,
+        )
+    )
+
+    assert plan.body["move_candidates"]
+    assert plan.solver_status == "blocked"
+    with pytest.raises(PalettePlanError, match="cannot be approved"):
+        PalettePlanApproval.approve(plan, reviewed_by="palette-director")
 
 
 def test_same_volume_external_sources_use_content_addressed_locators(tmp_path):
@@ -347,6 +667,7 @@ def test_blocked_reduction_cannot_be_approved(tmp_path):
     )
 
     assert plan.solver_status == "blocked"
+    assert plan.body["move_candidates"] == ()
     assert plan.body["reduction_proposals"][0]["remaining_excess"] == 1
     with pytest.raises(PalettePlanError, match="cannot be approved"):
         PalettePlanApproval.approve(plan, reviewed_by="palette-director")
@@ -901,5 +1222,5 @@ def test_checked_in_sample_has_pinned_digest_and_no_absolute_paths():
         REPO_ROOT / "profiles" / "games" / "example_genesis_style.json",
         REPO_ROOT / "profiles" / "scenes" / "example_genesis_scene.json",
     )
-    assert plan.digest == "e802c0936e1c6c4ab858502a0646f6f5384e817ba2465972f03c5960c01685bb"
+    assert plan.digest == "9a603aa21f43149139bd81760b6db88699d19ae91b91ed721e49ceb6436c3fc6"
     assert str(REPO_ROOT) not in plan.to_json()

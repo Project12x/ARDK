@@ -157,7 +157,10 @@ the hardware exposes different banks to each role.
 The [PalettePlan v1 artifact](docs/PALETTE_PLAN_V1.md) turns scene analysis into
 canonical, source-pinned, hashable hardware-bank proposals. It carries explicit
 target/domain/mode/access-group identity, normalizes machine paths to stable
-assignment IDs, and keeps approval in a separate digest-bound receipt. The
+assignment IDs, and ranks hardware-legal whole-assignment moves that relieve
+palette pressure without changing the baseline. Candidates are advisory and
+require plan/reduction regeneration if selected. Approval stays in a separate
+digest-bound receipt. The
 `tools/plan_palettes.py` command is dry-run by default and does not recolor or
 overwrite source art. Same-volume files outside the discovered project root
 use content-addressed locators, so host directory layouts do not enter plans.

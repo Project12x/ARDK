@@ -7,8 +7,8 @@ Last updated: 2026-07-22
 `PalettePlan` is ARDK's stable handoff between scene analysis and future
 palette application/export. It records exact source byte identities, console capability
 identity, current hardware-bank assignments, baseline colors, deterministic
-in-slot reduction proposals, and the tradeoffs reported by the existing scene
-optimizer.
+in-slot reduction proposals, deterministic advisory cross-slot moves, and the
+tradeoffs reported by the existing scene optimizer.
 
 Generation is non-mutating. It does not recolor images, assign palette indices,
 write CRAM resources, or claim that a visual preview has passed.
@@ -89,14 +89,54 @@ The plan body contains:
   native CRAM values, assignment IDs, budget, and reduction reference;
 - normalized analyses and reduction records whose asset references use stable
   assignment IDs instead of absolute paths;
-- an empty `move_candidates` array and explicit `cross_slot_assignment:
-  not-run` marker for the current bounded implementation;
+- canonically ranked, explainable single-assignment `move_candidates` and an
+  explicit `cross_slot_assignment: single-move-candidates` marker showing that
+  the bounded search ran even when no candidate qualifies;
 - `not-applied`, `approval_required`, and `indexed_preview_required` guards.
 
 Reduction records are replay-validated on load. Merge steps must be contiguous,
 both colors must exist at the time of each merge, the replayed final set must
 match the slot's proposed colors, and original/proposed/required/applied counts,
 remaining excess, status, and slot budget must agree.
+
+## Advisory Cross-Slot Candidates
+
+Generator 1.1 performs a bounded search over independent, whole-assignment
+moves. A candidate is emitted only when all of these conditions hold:
+
+- the source bank is over its baseline usable-color budget;
+- the destination bank is exposed by that assignment's access group in the
+  embedded console capability context;
+- rebuilding the destination's baseline union with the assignment still fits
+  its budget without another reduction; and
+- combined source-plus-destination excess strictly decreases.
+
+The planner rebuilds both unions from assignment membership. It never subtracts
+an asset's colors naively, so a color also used by an assignment left in the
+source bank remains there. Every record reports released, added, and reused
+hardware-valid colors; before/after color and excess counts; affected reduction
+IDs; request deviation; and `requires_replan: true`.
+
+Candidates use baseline snapped-color unions, not the current reduced palettes.
+They are alternatives, not a simultaneous move set, and they do not modify
+`assignments`, `slots`, `reduction_proposals`, `solver.status`, or approval
+eligibility. Selecting one must regenerate the entire plan, reductions, digest,
+indexed preview, and approval. In particular, a candidate that could relieve a
+blocked baseline does not make that baseline approvable.
+
+Ordering is deterministic and integer-only: greater excess reduction, lower
+remaining source excess, preserving a requested bank, fewer destination colors
+added, greater destination reuse, scene index, then hardware-bank index. A
+requested bank is currently an art-direction preference, not a hard lock;
+deviations remain visible and rank later. Genesis sprite/background bank sharing
+is evaluated from hardware access groups. Game policy such as
+`sprite_background_separation` is not misrepresented as a hardware restriction
+in this slice.
+
+The schema remains `ardk.palette-plan.v1` because both candidate and solver
+fields were reserved in the original artifact. The reader continues to accept
+canonical generator 1.0 plans only with an empty candidate array and the legacy
+`not-run` marker.
 
 ## Capability Identity and Portability
 
@@ -173,19 +213,20 @@ and an indexed target-preview proof. Neither consumer is wired in this slice.
 ## Current Limits and Next Work
 
 PalettePlan v1 captures the existing deterministic assignment and in-slot
-reducer. It does not yet:
+reducer plus bounded single-assignment move alternatives. It does not yet:
 
-- search cross-slot moves or alternate asset-to-bank assignments;
+- select or apply a move candidate, combine moves, or rerun reductions for a
+  hypothetical assignment;
 - improve palettes by exploring nearby hardware colors;
 - choose final color indices or transparency/backdrop entries;
 - render indexed previews from planned bytes;
 - recolor source assets;
 - feed `PaletteManager`, SGDK resources, or other exporters.
 
-The next solver slice should populate `move_candidates` with fully ordered,
-explainable alternatives while preserving v1's source identity and approval
-boundary. Application remains blocked until indexed preview generation and
-proof exist.
+The next slice is indexed preview generation reconstructed from planned target
+bytes, with a digest-bound proof artifact. Application remains blocked until
+that proof exists. Export/recolor integration and multi-scene policy follow the
+preview boundary.
 
 ## Reference-Code-First Record
 
@@ -200,10 +241,13 @@ versioned, canonical, source-pinned, approval-aware plan format. Reuse mode is
   treatment, and palette-to-map handoff.
 - grunt-lucas/porytiles, commit
   `ba9a4d7cf1ff087901a97a15f39d302b8ffa0cc2`, MIT. Inspected
-  `porytiles/lib/domain/packing/services/palette_packer.cpp` and
+  `porytiles/lib/domain/packing/services/overload_and_remove_strategy.cpp`,
+  `porytiles/include/porytiles/domain/packing/services/overload_and_remove_strategy.hpp`,
+  `porytiles/lib/domain/packing/services/best_fusion_strategy.cpp`, and
   `porytiles/include/porytiles/domain/packing/models/prefilled_palette.hpp`
-  again for typed packing boundaries, fixed/occupied capacity, hardware palette
-  indices, constraints, and structured assignments.
+  again for whole-item reassignment, exact union rebuilds after removal,
+  capacity-gated destinations, fixed entries, explicit hardware indices, and
+  deterministic tie-breaks.
 
 ARDK directly reuses its own canonical JSON and target-digest machinery from
 `tools/configs/console_registry.py`, plus its strict source-hash/artifact

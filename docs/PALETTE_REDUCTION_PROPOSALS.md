@@ -176,8 +176,13 @@ art-direction, and reporting contracts. Full notices are recorded in
 
 ## Deliberate Next Work
 
-This slice proposes reduction only. It does not yet recolor images, search
-unused nearby CRAM colors for palette improvement, move assets between PAL
-slots, split assets into variants, or persist a stable project `PalettePlan`.
-Those belong to the next scene-planner phases and should consume this report
-rather than bypass its protections.
+This raw optimizer slice still proposes in-slot reduction only. Its output is
+now persisted by canonical `PalettePlan` artifacts, and PalettePlan generator
+1.1 derives deterministic advisory whole-assignment moves from the unchanged
+baseline unions. Those candidates do not rewrite this report or reuse its
+reductions after a hypothetical move; selection requires complete plan and
+reduction regeneration.
+
+The pipeline does not yet recolor images, search unused nearby CRAM colors for
+palette improvement, split assets into variants, or apply a move. The next
+boundary is indexed preview/proof generated from planned target bytes.

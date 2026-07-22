@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Added deterministic, explainable whole-assignment cross-slot candidates to
+  `ardk.palette-plan.v1`. Candidate legality comes from embedded console access
+  groups; exact source/destination unions report released, added, and reused
+  colors; canonical ranking is portable across Genesis VDP compositions.
+- Kept candidates strictly advisory: baseline assignments, reductions, solver
+  status, approval eligibility, and pixels remain unchanged, and every
+  candidate requires complete replanning. Generator 1.0 empty/not-run artifacts
+  remain loadable under the v1 schema.
 - Added immutable, canonical `ardk.palette-plan.v1` artifacts with portable
   source fingerprints, stable assignment IDs, explicit console
   target/display/mode/access-group identity, native palette words, and

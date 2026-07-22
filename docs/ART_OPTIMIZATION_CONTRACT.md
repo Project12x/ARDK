@@ -201,6 +201,22 @@ Example:
 See `docs/PALETTE_REDUCTION_PROPOSALS.md` for scoring, determinism, report
 fields, pinned source research, and current limitations.
 
+## PalettePlan Advisory Layer
+
+The raw optimizer remains the authoritative baseline assignment and in-slot
+reducer. `tools.pipeline.palette_plan` persists that result without mutation,
+then evaluates bounded single-assignment alternatives from the normalized
+scene analyses. A candidate may leave an over-budget bank only when its
+hardware access group exposes the destination, the destination baseline union
+still fits, and combined excess strictly decreases.
+
+These alternatives are not optimizer assignments and do not modify the report.
+They are independently ranked counterfactuals whose source/destination unions
+are rebuilt exactly. Every candidate invalidates the affected reduction context
+and requires a newly generated plan before preview, approval, or export. See
+`docs/PALETTE_PLAN_V1.md` for the canonical candidate and compatibility
+contract.
+
 ## Genesis First
 
 Genesis is the first proving ground because it forces useful constraints:
