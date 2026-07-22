@@ -36,9 +36,9 @@ GENESIS_PLANE_COMPACTION_SCHEMA = "ardk.genesis-plane-compaction.v1"
 GENESIS_PLANE_COMPACTOR_VERSION = "1.0.0"
 GENESIS_PLANE_COMPACTION_ALGORITHM = "genesis-vdp-first-seen-exact-h-v-hv-v1"
 
-TILES_SUFFIX = ".plane-tiles.bin"
-NAME_TABLE_SUFFIX = ".plane-map.bin"
-METADATA_SUFFIX = ".plane-compaction.json"
+GENESIS_PLANE_TILES_SUFFIX = ".plane-tiles.bin"
+GENESIS_PLANE_MAP_SUFFIX = ".plane-map.bin"
+GENESIS_PLANE_METADATA_SUFFIX = ".plane-compaction.json"
 
 _MAX_VDP_TILE_INDEX = 0x7FF
 _MAX_PLANE_CELLS = 4096
@@ -490,9 +490,9 @@ def _output_paths(output_prefix: str | Path) -> dict[str, Path]:
     if not prefix.name:
         raise GenesisPlaneError("plane output prefix must have a filename")
     return {
-        "tiles": Path(f"{prefix}{TILES_SUFFIX}"),
-        "name_table": Path(f"{prefix}{NAME_TABLE_SUFFIX}"),
-        "metadata": Path(f"{prefix}{METADATA_SUFFIX}"),
+        "tiles": Path(f"{prefix}{GENESIS_PLANE_TILES_SUFFIX}"),
+        "name_table": Path(f"{prefix}{GENESIS_PLANE_MAP_SUFFIX}"),
+        "metadata": Path(f"{prefix}{GENESIS_PLANE_METADATA_SUFFIX}"),
     }
 
 
@@ -617,6 +617,9 @@ __all__ = [
     "GENESIS_PLANE_COMPACTION_SCHEMA",
     "GENESIS_PLANE_COMPACTOR_VERSION",
     "GENESIS_PLANE_COMPACTION_ALGORITHM",
+    "GENESIS_PLANE_TILES_SUFFIX",
+    "GENESIS_PLANE_MAP_SUFFIX",
+    "GENESIS_PLANE_METADATA_SUFFIX",
     "GenesisPlaneError",
     "GenesisPlaneCompactionStats",
     "GenesisPlaneCompaction",

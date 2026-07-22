@@ -20,6 +20,9 @@ from pipeline.art_profiles import (  # noqa: E402
 )
 from pipeline.genesis_export import flip_tile_h, flip_tile_hv, flip_tile_v  # noqa: E402
 from pipeline.genesis_plane import (  # noqa: E402
+    GENESIS_PLANE_MAP_SUFFIX,
+    GENESIS_PLANE_METADATA_SUFFIX,
+    GENESIS_PLANE_TILES_SUFFIX,
     GenesisPlaneError,
     compact_palette_preview_assignment,
     compact_palette_preview_bundle,
@@ -222,6 +225,9 @@ def test_writer_emits_only_result_bytes_and_refuses_overwrite(tmp_path):
 
     paths = write_genesis_plane_compaction(result, tmp_path / "out" / "title")
 
+    assert paths["tiles"].name == "title" + GENESIS_PLANE_TILES_SUFFIX
+    assert paths["name_table"].name == "title" + GENESIS_PLANE_MAP_SUFFIX
+    assert paths["metadata"].name == "title" + GENESIS_PLANE_METADATA_SUFFIX
     assert paths["tiles"].read_bytes() == result.tile_data
     assert paths["name_table"].read_bytes() == result.name_table
     assert paths["metadata"].read_text(encoding="ascii") == result.to_json()
