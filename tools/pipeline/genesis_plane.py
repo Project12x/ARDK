@@ -27,7 +27,7 @@ from pathlib import Path
 import tempfile
 from typing import Any, Mapping
 
-from .genesis_export import find_tile_match
+from .genesis_export import find_tile_match, flip_tile_h, flip_tile_v
 from .palette_preview import PalettePreviewBundle, PalettePreviewError, PalettePreviewProof
 from .snes_genesis_scene import GENESIS_TILE_BYTES, decode_genesis_tile, genesis_name_word
 
@@ -189,11 +189,12 @@ class GenesisPlaneCompaction:
             raise GenesisPlaneError("name-table payload length is inconsistent")
         if self.base_tile + self.stats.unique_tiles - 1 > _MAX_VDP_TILE_INDEX:
             raise GenesisPlaneError("unique tiles exceed the Genesis VDP tile-index range")
-        patterns = [
-            decode_genesis_tile(self.tile_data[offset:offset + GENESIS_TILE_BYTES])
+        tiles = [
+            self.tile_data[offset:offset + GENESIS_TILE_BYTES]
             for offset in range(0, len(self.tile_data), GENESIS_TILE_BYTES)
         ]
         reconstructed = bytearray(self.width * self.height)
+        reconstructed_tiled = bytearray()
         for offset in range(0, len(self.name_table), 2):
             word = int.from_bytes(self.name_table[offset:offset + 2], "big")
             if bool(word & 0x8000) != self.priority:
@@ -203,28 +204,34 @@ class GenesisPlaneCompaction:
             tile_index = word & _MAX_VDP_TILE_INDEX
             if not self.base_tile <= tile_index < self.base_tile + self.stats.unique_tiles:
                 raise GenesisPlaneError("name-table tile index is outside the compacted bank")
-            pattern = patterns[tile_index - self.base_tile]
+            tile = tiles[tile_index - self.base_tile]
             cell = offset // 2
             tile_x = cell % self.tile_columns
             tile_y = cell // self.tile_columns
             h_flip = bool(word & 0x0800)
             v_flip = bool(word & 0x1000)
+            if h_flip:
+                tile = flip_tile_h(tile)
+            if v_flip:
+                tile = flip_tile_v(tile)
+            reconstructed_tiled.extend(tile)
+            pattern = decode_genesis_tile(tile)
             for y in range(8):
                 target_y = tile_y * 8 + y
                 if target_y >= self.height:
                     continue
-                source_y = 7 - y if v_flip else y
                 for x in range(8):
                     target_x = tile_x * 8 + x
                     if target_x >= self.width:
                         continue
-                    source_x = 7 - x if h_flip else x
-                    reconstructed[target_y * self.width + target_x] = pattern[
-                        source_y * 8 + source_x
-                    ]
+                    reconstructed[target_y * self.width + target_x] = pattern[y * 8 + x]
         if _sha256_bytes(bytes(reconstructed)) != self.assignment_cropped_indices_sha256:
             raise GenesisPlaneError(
                 "compacted plane does not reconstruct the proved assignment indices"
+            )
+        if _sha256_bytes(bytes(reconstructed_tiled)) != self.source_tiled_indices_sha256:
+            raise GenesisPlaneError(
+                "compacted plane does not reconstruct the proved tiled indices"
             )
 
     @property

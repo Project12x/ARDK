@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import replace
+from hashlib import sha256
 from pathlib import Path
 import sys
 
@@ -62,7 +63,12 @@ def _write_indexed_tiles(path: Path, tiles: list[bytes]) -> None:
     image.save(path)
 
 
-def _build_bundle(root: Path, *, multiple: bool = False):
+def _build_bundle(
+    root: Path,
+    *,
+    multiple: bool = False,
+    image_size: tuple[int, int] | None = None,
+):
     systems = root / "profiles" / "systems"
     games = root / "profiles" / "games"
     scenes = root / "profiles" / "scenes"
@@ -82,7 +88,10 @@ def _build_bundle(root: Path, *, multiple: bool = False):
         solid,
     ]
     image_paths = [assets_dir / "plane.png"]
-    _write_indexed_tiles(image_paths[0], source_tiles)
+    if image_size is None:
+        _write_indexed_tiles(image_paths[0], source_tiles)
+    else:
+        Image.new("RGBA", image_size, RED).save(image_paths[0])
     if multiple:
         image_paths.append(assets_dir / "second.png")
         _write_indexed_tiles(image_paths[1], [solid])
@@ -237,6 +246,28 @@ def test_writer_emits_only_result_bytes_and_refuses_overwrite(tmp_path):
     tampered_map = bytes([result.name_table[0] ^ 0x08]) + result.name_table[1:]
     with pytest.raises(GenesisPlaneError, match="does not reconstruct"):
         replace(result, name_table=tampered_map)
+
+
+def test_rejects_tampering_confined_to_padded_9x9_edges(tmp_path):
+    bundle, _first, _solid = _build_bundle(
+        tmp_path / "project",
+        image_size=(9, 9),
+    )
+    result = compact_palette_preview_bundle(bundle)
+
+    assert result.tile_columns == result.tile_rows == 2
+    assert result.stats.unique_tiles == 4
+    assert result.source_tiled_indices_sha256 == sha256(bundle.indices_data).hexdigest()
+    tampered_tiles = bytearray(result.tile_data)
+    bottom_right_tile = 3 * 32
+    assert tampered_tiles[bottom_right_tile] == 0x10
+    assert tampered_tiles[bottom_right_tile + 4] == 0
+    # Global (9, 8) and (8, 9) are outside the visible 9x9 rectangle.
+    tampered_tiles[bottom_right_tile] |= 0x01
+    tampered_tiles[bottom_right_tile + 4] |= 0x10
+
+    with pytest.raises(GenesisPlaneError, match="proved tiled indices"):
+        replace(result, tile_data=bytes(tampered_tiles))
 
 
 def test_rejects_multiple_assignments_invalid_indices_and_out_of_range_placement(
