@@ -1,11 +1,12 @@
-"""Compact one proved palette-preview assignment into a Genesis plane map.
+"""Compact one proved palette-preview assignment into a Genesis plane-map fragment.
 
 The input is already-target-native ARDK data: 32-byte packed Genesis tiles from
 one :class:`~pipeline.palette_preview.PalettePreviewProof` assignment.  This
 module verifies that binding, keeps the first row-major spelling of each tile,
 and reuses exact, horizontal, vertical, then H+V matches in that deterministic
-order.  The resulting tile payload and big-endian name table are ready for VDP
-upload; metadata is deliberately free of timestamps and filesystem paths.
+order. The resulting tile payload and tightly packed rectangular map require a
+row-stride-aware VDP upload when the hardware plane is wider than the fragment;
+metadata is deliberately free of timestamps and filesystem paths.
 
 Reference/reuse record
 ----------------------
@@ -36,7 +37,7 @@ GENESIS_PLANE_COMPACTOR_VERSION = "1.0.0"
 GENESIS_PLANE_COMPACTION_ALGORITHM = "genesis-vdp-first-seen-exact-h-v-hv-v1"
 
 TILES_SUFFIX = ".plane-tiles.bin"
-NAME_TABLE_SUFFIX = ".plane-name-table.bin"
+NAME_TABLE_SUFFIX = ".plane-map.bin"
 METADATA_SUFFIX = ".plane-compaction.json"
 
 _MAX_VDP_TILE_INDEX = 0x7FF
@@ -251,10 +252,12 @@ class GenesisPlaneCompaction:
             "target": {
                 "display_domain_id": "genesis.vdp",
                 "tile_format": "genesis-4bpp-packed-8x8-row-major",
-                "name_table_format": "genesis-plane-name-word-be16-row-major",
+                "name_table_format": "genesis-plane-name-word-be16-row-major-fragment",
                 "tile_width": 8,
                 "tile_height": 8,
                 "bytes_per_tile": GENESIS_TILE_BYTES,
+                "storage": "tightly-packed-visible-rectangle",
+                "upload_contract": "row-stride-aware-rectangular-copy-required",
             },
             "geometry": {
                 "width": self.width,
@@ -276,7 +279,7 @@ class GenesisPlaneCompaction:
                     "sha256": _sha256_bytes(self.tile_data),
                 },
                 "name_table": {
-                    "format": "genesis-plane-name-word-be16-row-major",
+                    "format": "genesis-plane-name-word-be16-row-major-fragment",
                     "bytes": len(self.name_table),
                     "sha256": _sha256_bytes(self.name_table),
                 },

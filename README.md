@@ -186,8 +186,8 @@ is dry-run by default and preflights all four outputs before an opt-in write.
 
 Verified single-assignment Genesis proofs can then use the reusable
 `tools.pipeline.genesis_plane` compactor to emit a deterministic flip-aware
-tile bank, big-endian plane name table, and proof-bound metadata without
-re-quantizing the proved indices.
+tile bank, row-stride-aware rectangular plane-map fragment, and proof-bound
+metadata without re-quantizing the proved indices.
 
 The [SID music pipeline](docs/C64_SID_MUSIC.md) preserves a richer neutral
 event score while emitting assigned MIDI and a compact frame-timed SID command

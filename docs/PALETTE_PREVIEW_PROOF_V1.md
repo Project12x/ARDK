@@ -175,7 +175,8 @@ flips, or SGDK resource declarations; those remain exporter responsibilities.
 
 `tools.pipeline.genesis_plane` is the first exporter-side consumer. It accepts
 a verified preview bundle containing exactly one assignment and emits a
-deduplicated Genesis tile bank plus a big-endian Plane A/B name table. Exact,
+deduplicated Genesis tile bank plus a tightly packed big-endian Plane A/B map
+fragment. Exact,
 horizontal, vertical, then H+V matches are considered in that fixed order.
 The result records the proof digest, assignment digest, source/output hashes,
 geometry, CRAM bank, VRAM base tile, priority, and match counts without host
@@ -195,11 +196,14 @@ plane = compact_palette_preview_bundle(
 write_genesis_plane_compaction(plane, "artifacts/title")
 ```
 
-The writer emits `.plane-tiles.bin`, `.plane-name-table.bin`, and
+The writer emits `.plane-tiles.bin`, `.plane-map.bin`, and
 `.plane-compaction.json`, refuses collisions by default, and stages all three
-artifacts before installation. It does not copy CRAM, allocate a VDP plane, or
-claim runtime/emulator validation. Multi-assignment compositing remains a
-separate scene-export problem.
+artifacts before installation. Because Genesis hardware plane rows are 32, 64,
+or 128 cells, a 40-cell H40 fragment is not a bulk-uploadable complete plane;
+the consumer must copy each row using the selected hardware-plane stride. The
+compactor does not copy CRAM, allocate a VDP plane, or claim runtime/emulator
+validation. Multi-assignment compositing remains a separate scene-export
+problem.
 
 ## Contact Sheet
 
