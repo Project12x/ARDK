@@ -1612,7 +1612,66 @@ def test_game_boy_core_display_limits_are_exact():
     assert graphics["vram_bytes"] == 8192
 
 
-@pytest.mark.parametrize("target_id", ["nes", "snes", "game_boy"])
+def test_pce_core_display_palette_and_sprite_facts_are_exact():
+    # Verified against ares 449b937 (ISC, facts-only): vdc.hpp (32K-word
+    # VRAM, 256-word SATB, 16-object scanline array), vce.hpp/vce.cpp
+    # (512 x 9-bit CRAM), color.cpp (GRB 3-3-3: G=6-8, R=3-5, B=0-2),
+    # psg.hpp (6 channels, 32 x 5-bit waveforms, noise on two channels).
+    graphics = _graphics("pce")
+    default_mode_id, default_mode = _default_mode(graphics)
+    tiles = graphics["tiles"]
+    palettes = graphics["palettes"]
+    sprites = graphics["sprites"]
+    target = get_console_target("pce")
+
+    assert default_mode_id == "low_256x239"
+    assert (default_mode["width"], default_mode["height"]) == (256, 239)
+    assert graphics["vram_bytes"] == 65536
+    assert (tiles["bits_per_pixel"], tiles["bytes_per_tile"]) == (4, 32)
+    assert (tiles["addressable_tiles"], tiles["resident_tile_patterns"]) == (4096, 2048)
+    assert tiles["flip_support"] == {"background": False, "sprites": True}
+
+    assert (palettes["entries"], palettes["banks"], palettes["colors_per_bank"]) == (512, 32, 16)
+    assert tuple(palettes["channel_bits"]) == (3, 3, 3)
+    assert palettes["encoding"] == "pce_grb333"
+    assert [
+        (
+            group["id"],
+            group["bank_indices"][0],
+            group["bank_indices"][-1],
+            group["transparent_index"],
+            group["index_zero_behavior"],
+        )
+        for group in palettes["access_groups"]
+    ] == [
+        ("background", 0, 15, None, "shared_universal_background"),
+        ("sprite", 16, 31, 0, "transparent"),
+    ]
+
+    assert (sprites["max_width"], sprites["max_height"]) == (32, 64)
+    assert sprites["default"] == {"max_on_screen": 64, "max_per_scanline": 16}
+
+    cram = next(
+        domain for domain in target.resource_domains
+        if domain.domain_id == "pce.cram"
+    )
+    assert cram.capabilities["entries"] == 512
+    assert cram.capabilities["color_bits"] == 9
+    satb = next(
+        domain for domain in target.resource_domains
+        if domain.domain_id == "pce.satb"
+    )
+    assert satb.capabilities["bytes"] == 512
+    psg = next(
+        domain for domain in target.audio_domains
+        if domain.domain_id == "pce.psg"
+    )
+    assert psg.capabilities["channels"] == 6
+    assert psg.capabilities["wavetable_samples"] == 32
+    assert psg.capabilities["wavetable_sample_bits"] == 5
+
+
+@pytest.mark.parametrize("target_id", ["nes", "snes", "game_boy", "pce"])
 def test_heterogeneous_tile_targets_require_a_palette_access_group(target_id):
     from pipeline.art_profiles import SystemCapabilityProfile
 

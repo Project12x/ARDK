@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Added the NEC PC Engine / TurboGrafx-16 (`pce`) base component and target
+  to the console capability registry. Hardware facts are pinned to ares
+  449b937 (ISC, facts-only: vdc.hpp, vce.hpp/vce.cpp, color.cpp, psg.hpp):
+  64 KB VRAM, 512-entry 9-bit GRB CRAM (G bits 6-8, R 3-5, B 0-2) split
+  16 background + 16 sprite banks of 16 colors, 4bpp 32-byte tiles with
+  sprite-only flips, 64 SATB objects with a 16-object scanline limit and
+  up to 32x64 sprite cells, HuC6280 CPU, and the 6-channel 32x5-bit
+  wavetable PSG with two noise-capable channels and LFO. Format contracts:
+  `pce_4bpp_planar`, `pce_sprite_16x16_4bpp_planar`, `pce_grb333`.
+  Aliases: pc_engine, pcengine, turbografx16, turbografx, tg16.
 - Added proof-gated `ardk.genesis-palette-deployment.v1` artifacts that turn a
   matching approved PalettePlan and source-replayed preview into complete
   Genesis CRAM bytes plus occupied-bank residency ranges. Deployments retain
