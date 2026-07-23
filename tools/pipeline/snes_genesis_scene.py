@@ -34,6 +34,10 @@ SOURCE_FORMATS = {
     "snes-planar-3bpp": 3,
     "snes-planar-4bpp": 4,
 }
+SNES_INDEX_POLICIES = {
+    "identity",
+    "nonzero-high-bit",
+}
 PALETTE_SOURCE_FORMAT = "snes-cgram-le"
 PALETTE_QUANTIZATION_POLICIES = {"nearest-5to3", "truncate-msb"}
 
@@ -574,12 +578,13 @@ def pack_genesis_sat_entry(
     )
 
 
-def _validate_conversion_policy(value: Mapping[str, Any]) -> str:
+def _validate_conversion_policy(value: Mapping[str, Any]) -> tuple[str, str]:
     _exact_keys(
         value,
         {
             "tile_width", "tile_height", "bit_order", "genesis_nibble_order",
-            "palette_quantization", "resize", "dither", "deduplicate",
+            "palette_quantization", "snes_index_policy", "resize", "dither",
+            "deduplicate",
         },
         "conversion",
     )
@@ -600,7 +605,34 @@ def _validate_conversion_policy(value: Mapping[str, Any]) -> str:
         raise SnesGenesisSceneError(
             "conversion.palette_quantization must be 'nearest-5to3' or 'truncate-msb'"
         )
-    return quantization
+    index_policy = value["snes_index_policy"]
+    if index_policy not in SNES_INDEX_POLICIES:
+        raise SnesGenesisSceneError(
+            "conversion.snes_index_policy must be 'identity' or 'nonzero-high-bit'"
+        )
+    return quantization, index_policy
+
+
+def _apply_snes_index_policy(
+    pixels: Sequence[int], *, bits_per_pixel: int, policy: str
+) -> tuple[int, ...]:
+    """Apply an explicit source-index policy before Genesis 4bpp packing.
+
+    ``nonzero-high-bit`` is the common SNES 3bpp-to-4bpp high-bank convention:
+    source zero remains transparent while source values 1..7 become 9..15.
+    It is needed by source engines which use the target palette's upper eight
+    entries without modifying the planar source itself.
+    """
+
+    if policy == "identity":
+        return tuple(pixels)
+    if policy != "nonzero-high-bit":
+        raise SnesGenesisSceneError("Unsupported SNES index policy")
+    if bits_per_pixel > 3:
+        raise SnesGenesisSceneError(
+            "conversion.snes_index_policy 'nonzero-high-bit' requires 2bpp or 3bpp tiles"
+        )
+    return tuple(value | 8 if value else 0 for value in pixels)
 
 
 def _decode_tiles_payload(data: bytes) -> tuple[tuple[int, ...], ...]:
@@ -789,7 +821,7 @@ def convert_snes_to_genesis_scene(
         )
         source_data[name] = data
 
-    quantization = _validate_conversion_policy(
+    quantization, index_policy = _validate_conversion_policy(
         _mapping(manifest["conversion"], "conversion")
     )
     target = _mapping(manifest["target"], "target")
@@ -899,7 +931,15 @@ def convert_snes_to_genesis_scene(
             source_data[source_name][source_offset:source_offset + tile_bytes],
             bits_per_pixel,
         )
-        tiles_output.extend(pack_genesis_tile(decoded_tile))
+        tiles_output.extend(
+            pack_genesis_tile(
+                _apply_snes_index_policy(
+                    decoded_tile,
+                    bits_per_pixel=bits_per_pixel,
+                    policy=index_policy,
+                )
+            )
+        )
         used_sources.add(source_name)
     tiles_data = bytes(tiles_output)
 

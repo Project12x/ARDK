@@ -136,6 +136,7 @@ def _scene_inputs(*, pin_preview: bool = True) -> tuple[dict[str, bytes], dict]:
             "bit_order": "msb-left",
             "genesis_nibble_order": "high-left",
             "palette_quantization": "nearest-5to3",
+            "snes_index_policy": "identity",
             "resize": False,
             "dither": False,
             "deduplicate": False,
@@ -253,6 +254,37 @@ def test_snes_planar_vectors_are_byte_exact(source, bits_per_pixel, pixels, gene
     assert decode_snes_planar_tile(source, bits_per_pixel) == pixels
     assert decode_snes_planar_tiles(source + source, bits_per_pixel) == (pixels, pixels)
     assert pack_genesis_tile(pixels) == genesis
+
+
+def test_nonzero_high_bit_policy_preserves_transparency_and_uses_upper_bank():
+    sources, manifest = _scene_inputs(pin_preview=False)
+    for name in ("tiles2", "tiles4"):
+        del sources[name]
+        del manifest["sources"][name]
+    manifest["requirements"].update({"tile_count": 1, "map_entries": 1, "sprite_count": 0})
+    manifest["conversion"]["snes_index_policy"] = "nonzero-high-bit"
+    manifest["tiles"] = [{"source": "tiles3", "index": 0}]
+    manifest["map"] = {
+        "width": 1,
+        "height": 1,
+        "entries": [{
+            "tile": 0,
+            "palette": 0,
+            "priority": False,
+            "h_flip": False,
+            "v_flip": False,
+        }],
+    }
+    manifest["sprites"] = []
+    bundle = _convert(sources, manifest)
+    assert bundle.tiles_data == bytes.fromhex("09 AB CD EF") + bytes(28)
+
+
+def test_nonzero_high_bit_policy_rejects_four_bpp_source():
+    sources, manifest = _scene_inputs(pin_preview=False)
+    manifest["conversion"]["snes_index_policy"] = "nonzero-high-bit"
+    with pytest.raises(SnesGenesisSceneError, match="requires 2bpp or 3bpp"):
+        _convert(sources, manifest)
 
 
 @pytest.mark.parametrize(

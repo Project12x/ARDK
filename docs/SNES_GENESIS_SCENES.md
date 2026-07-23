@@ -93,6 +93,7 @@ YAML duplicate keys, and YAML aliases are rejected.
     "bit_order": "msb-left",
     "genesis_nibble_order": "high-left",
     "palette_quantization": "nearest-5to3",
+    "snes_index_policy": "identity",
     "resize": false,
     "dither": false,
     "deduplicate": false
@@ -172,6 +173,14 @@ unique target slot. `nearest-5to3` uses `(channel5 * 7 + 15) // 31` and usually
 gives the closest hardware level. `truncate-msb` uses `channel5 >> 2` for
 projects that require the traditional raw-converter policy. The selected
 policy is mandatory and recorded in metadata.
+
+`conversion.snes_index_policy` is also mandatory. `identity` copies decoded
+SNES palette indices directly. `nonzero-high-bit` keeps index zero transparent
+and maps each nonzero 2bpp/3bpp index into the target palette's upper bank
+(`1..7` becomes `9..15`). This makes source-engine conventions such as a
+3bpp high-palette upload explicit and reproducible rather than hiding them in
+a project-local tile rewrite. The policy is rejected for 4bpp input, whose
+indices already occupy the full Genesis range.
 
 Set `requirements.target_preview_rgb_sha256` to `null` only while bootstrapping
 a layout. The dry-run report provides the canonical raw-RGB hash. Inspect the
