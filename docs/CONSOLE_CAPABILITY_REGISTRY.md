@@ -34,6 +34,14 @@ color geometry agrees. This makes the same hardware envelope usable by an
 asset exporter, palette planner, runtime allocator, or emulator diagnostic
 without forcing those workflows to share implementation code.
 
+The `genesis.vdp` graphics contract also carries the hardware
+shadow/highlight capability: VDP register 12 bit 3, the four sprite
+control-color indices, and the exact normal/shadow/highlight RGB8 DAC curves.
+Because Sega CD and 32X compositions reuse that display domain, every workflow
+sees the same validated capability instead of maintaining console-specific
+copies. The registry describes support; scene policy still decides whether to
+enable it.
+
 For example, the Genesis VDP has 64 KiB of VRAM and 2,048 addressable tile
 indices. ARDK's 1,600-tile practical art budget is policy. Likewise, the roughly
 7,500-byte NTSC H40 DMA budget is a conservative workflow default, not a new

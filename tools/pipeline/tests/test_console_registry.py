@@ -95,6 +95,42 @@ def test_genesis_plane_map_capabilities_are_shared_by_base_and_addon_workflows()
     assert get_console_target("genesis").plane_map_capabilities() == base
 
 
+def test_genesis_shadow_highlight_capability_is_shared_by_composed_targets():
+    base = _graphics("genesis")["color_effects"]["shadow_highlight"]
+    sega_cd = get_console_target("sega cd").get_display_domain(
+        "genesis.vdp"
+    ).capabilities["graphics"]["color_effects"]["shadow_highlight"]
+    sega_32x = get_console_target("32x").get_display_domain(
+        "genesis.vdp"
+    ).capabilities["graphics"]["color_effects"]["shadow_highlight"]
+    assert base == sega_cd == sega_32x
+    assert base["register_control"] == {"register": 12, "bit": 3}
+    assert base["sprite_control_color_indices"] == {
+        "normal": (14, 30, 46),
+        "highlight": 62,
+        "shadow": 63,
+    }
+
+
+@pytest.mark.parametrize(
+    "mutate",
+    [
+        lambda effect: effect["channel_lut_rgb8"]["shadow"].__setitem__(1, 0),
+        lambda effect: effect["register_control"].__setitem__("bit", 2),
+        lambda effect: effect["sprite_control_color_indices"].__setitem__(
+            "highlight", 61
+        ),
+    ],
+)
+def test_registry_rejects_shadow_highlight_capability_drift(mutate):
+    data = deepcopy(get_console_registry().to_dict())
+    effect = _mutable_registry_graphics(data)["color_effects"]["shadow_highlight"]
+    mutate(effect)
+    with pytest.raises(ConsoleRegistryError) as caught:
+        ConsoleRegistry.from_dict(data)
+    assert caught.value.code == "invalid_shadow_highlight"
+
+
 def test_plane_map_fragment_layout_derives_hardware_geometry_and_byte_strides():
     capabilities = get_plane_map_capabilities("genesis")
     layout = capabilities.fragment_layout(40, 28)

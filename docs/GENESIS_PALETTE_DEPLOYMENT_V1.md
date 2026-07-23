@@ -46,6 +46,19 @@ Complete banks are the v1 residency unit. This matches the hardware’s four
 16-color palette model and avoids inventing unstable subranges before animation
 and fade policies are established.
 
+## Shadow and Highlight Analysis
+
+Each deployment includes deterministic RGB8 interpretations of every CRAM
+entry in the Genesis VDP's normal, shadow, and highlight DAC modes. The
+canonical console registry also records VDP register 12 bit 3 and the sprite
+control-color indices used by the hardware.
+
+This metadata proves how the palette values map through each DAC curve; it does
+not enable the VDP feature. Activation is consumer-owned and disabled by
+default. A consumer must select a mode explicitly and should review the
+positioned scene in an emulator or on hardware before permitting shadow or
+highlight publication.
+
 ## Consumer Responsibilities
 
 A runtime or build integration maps its own stable resource/event identity to
@@ -55,6 +68,7 @@ A runtime or build integration maps its own stable resource/event identity to
 - initial display-off publication;
 - visible-frame VBlank queueing and byte budgets;
 - fade/range update timing; and
+- explicit normal/shadow/highlight mode policy and VDP activation; and
 - emulator or hardware validation.
 
 ARDK never turns a deployment ID into a story or scene decision. The same
@@ -107,5 +121,9 @@ plus **facts-only** use of:
 - Inspected `inc/pal.h` and `src/pal.c` for 64-word CRAM geometry,
   16-color palette ranges, start/count addressing, and queued palette-update
   semantics.
+- ares-emulator/ares, commit
+  `449b93716fb162632de2fd43bf2eba2064fa43f2`, ISC.
+- Inspected `ares/md/vdp/{vdp.hpp,color.cpp,dac.cpp}` for the shadow/highlight
+  enable bit, control-color indices, and exact three-mode DAC curves.
 
-No SGDK source was copied.
+No SGDK or ares source was copied.

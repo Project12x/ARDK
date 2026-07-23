@@ -186,7 +186,10 @@ This is expected: the sample files are useful because they create obvious pressu
   PalettePreviewProof now supplies exact indexed target-byte review without
   applying those alternatives. Palette mutation/improvement, asset splitting,
   source recoloring, and exporter consumption remain future work.
-- Shadow/highlight mode is represented as a scoring concern, not yet simulated.
+- Exact normal/shadow/highlight DAC analysis is now emitted for every Genesis
+  palette deployment. Positioned-scene simulation, priority/control-sprite
+  composition, and readability scoring remain; hardware activation is
+  consumer-owned and disabled by default.
 - `AGENTS.md` remains untracked and was intentionally excluded from commits.
 - Git emits a warning about `C:\Users\estee/.config/git/ignore` permission denial; it
   did not block commits or pushes.
@@ -203,10 +206,10 @@ python -m pytest tools/pipeline/tests/test_palette_preview.py -q
 python -m pytest tools/pipeline/tests tools/tests tools/test_premade_to_sgdk.py -q
 ```
 
-Current result: 5 focused Genesis palette-deployment tests, 292 related
-palette-plan/registry/scene/preview/deployment tests, and the canonical
-non-interactive suite passed 760 tests with 1 skipped test. The only warning is
-an existing Pillow deprecation in `tools/premade_to_sgdk.py`.
+Current result: the focused Genesis shadow/highlight, palette-deployment, and
+registry suite passed 173 tests, and the canonical non-interactive suite passed
+767 tests with 1 skipped test. The only warning is an existing Pillow
+deprecation in `tools/premade_to_sgdk.py`.
 
 ## Completed Slice: Reduction Proposals
 

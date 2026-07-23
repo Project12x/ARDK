@@ -8,6 +8,11 @@
   stable assignment/access-group identities, selected console context, and
   plan/approval/proof digests while leaving display-off/VBlank scheduling to
   runtime consumers.
+- Added canonical Genesis VDP shadow/highlight capability data: VDP register
+  control, sprite control-color indices, and exact normal/shadow/highlight DAC
+  curves. Genesis palette deployments now include deterministic RGB8 analysis
+  for all three modes while leaving activation explicitly consumer-owned and
+  disabled by default.
 - Added canonical `ardk.palette-preview-proof.v1` bundles bound to an exact
   PalettePlan and selected console context. The fixed bundle contains complete
   four-bank big-endian CRAM, scene-ordered row-major Genesis 4bpp assignment
@@ -38,14 +43,15 @@
   a matching verified indexed-preview bundle as a separate sidecar.
 - Added the dry-run-by-default `tools/plan_palettes.py` command with atomic
   opt-in writes and overwrite refusal, plus portability, tamper, approval,
-  Sega CD/32X identity, and CLI regression coverage.
+  Sega CD/32X identity, shadow/highlight capability drift, and CLI regression
+  coverage.
 - Hardened malformed-input reporting and protected every planner input,
   including the active console registry, from forced output replacement.
   External inputs now receive content-addressed locators outside an explicit or
   discovered project root, and noncanonical duplicate capability groups are
   rejected. Verified 5 focused Genesis palette-deployment tests, 292 related
   palette-plan/registry/scene/preview/deployment tests, and the canonical
-  non-interactive suite (760 passed, 1 skipped).
+  non-interactive suite (767 passed, 1 skipped).
 
 ## 3.8.0 - 2026-07-22
 

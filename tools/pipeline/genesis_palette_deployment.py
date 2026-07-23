@@ -34,6 +34,7 @@ from .palette_preview import (
     PalettePreviewError,
     require_approved_palette_preview,
 )
+from .genesis_shadow_highlight import analyze_genesis_shadow_highlight
 
 
 GENESIS_PALETTE_DEPLOYMENT_SCHEMA = "ardk.genesis-palette-deployment.v1"
@@ -184,6 +185,10 @@ class GenesisPaletteDeployment:
 
     @property
     def metadata(self) -> Mapping[str, Any]:
+        shadow_highlight = analyze_genesis_shadow_highlight(
+            self.cram_data,
+            tuple(item.bank_index for item in self.ranges),
+        )
         return {
             "schema": GENESIS_PALETTE_DEPLOYMENT_SCHEMA,
             "generator": {
@@ -213,6 +218,9 @@ class GenesisPaletteDeployment:
             "residency": {
                 "unit": "complete-cram-bank",
                 "ranges": [item.to_dict() for item in self.ranges],
+            },
+            "color_effects": {
+                "shadow_highlight": shadow_highlight,
             },
             "artifact": {
                 "suffix": GENESIS_PALETTE_DEPLOYMENT_CRAM_SUFFIX,

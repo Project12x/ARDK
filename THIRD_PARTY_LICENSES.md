@@ -139,7 +139,7 @@ SOFTWARE.
 - Pinned commit: `449b93716fb162632de2fd43bf2eba2064fa43f2`
 - SPDX license identifier: `ISC`
 - Files inspected: `ares/md/vdp/vdp.hpp`, `ares/md/vdp/sprite.cpp`,
-  `ares/md/vdp/color.cpp`, `ares/md/mcd/mcd.hpp`,
+  `ares/md/vdp/color.cpp`, `ares/md/vdp/dac.cpp`, `ares/md/mcd/mcd.hpp`,
   `ares/md/mcd/mcd.cpp`, `ares/md/mcd/pcm.cpp`,
   `ares/md/m32x/m32x.hpp`, `ares/md/m32x/m32x.cpp`,
   `ares/md/m32x/vdp.cpp`, `ares/gb/ppu/ppu.hpp`,

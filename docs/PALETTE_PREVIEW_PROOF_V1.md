@@ -364,8 +364,11 @@ PalettePreviewProof v1 does not:
 The first application slice is now built:
 `ardk.genesis-palette-deployment.v1` gates on the matching
 `(plan, approval, preview bundle)` tuple and exports complete CRAM plus
-occupied-bank residency ranges. Recolor integration, additional exporters,
-and project/multi-scene palette policy remain.
+occupied-bank residency ranges. Its downstream deployment analysis decodes the
+proved CRAM through the exact normal, shadow, and highlight DAC curves without
+claiming positioned-scene simulation or enabling the hardware mode. Recolor
+integration, additional exporters, and project/multi-scene palette policy
+remain.
 
 ## Reference-Code-First Record
 

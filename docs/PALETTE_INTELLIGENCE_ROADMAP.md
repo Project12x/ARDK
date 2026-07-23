@@ -105,7 +105,7 @@ of external tools around as comparison oracles:
 13. **CRAM quantization and preview** — **Built for planned Genesis scenes**. PalettePreviewProof emits all four big-endian CRAM banks and reconstructs RGBA only from CRAM plus packed 4bpp indices; older standalone exporters remain separate compatibility surfaces.
 14. **Sprite/background palette assignment** — **Partial**. Deterministic role/manifest assignment and hardware-legal single-move alternatives exist; move selection and broader optimization remain.
 15. **Palette conflict detection** — **Partial**. Sprite validation exists; cross-scene conflict detection is the missing step.
-16. **Shadow/highlight simulation** — **Proposed**. Need Genesis VDP shadow/highlight mode preview, not just drop-shadow sprite effects.
+16. **Shadow/highlight simulation** — **Partial / Palette Analysis Built**. Canonical exact Genesis VDP normal, shadow, and highlight DAC curves now produce deployment-level RGB8 palette analysis. Positioned-scene preview, priority/control-sprite composition, and visual approval remain.
 17. **Shadow/highlight-safe suggestions** — **Proposed**. Planner should identify colors that survive or benefit from shadow/highlight mode.
 18. **Shadow/highlight readability checks** — **Proposed**. Detect when the mode collapses contrast or damages important silhouettes.
 19. **Palette strategy presets** — **Partial**. Predefined palettes exist; need optimizer presets such as vivid, moody, arcade, low-noise.
@@ -176,7 +176,8 @@ of external tools around as comparison oracles:
 - Use Genesis as the first full solver target.
 - Inputs: source sprites, backgrounds, UI, FX, optional user palette locks, optional semantic roles.
 - Outputs: PAL0-PAL3 assignments, CRAM values, indexed previews, conflict warnings, SGDK resources, and a tradeoff report.
-- Add shadow/highlight simulation as a planner mode, not as a generic sprite effect.
+- Extend the built deployment-level shadow/highlight palette analysis into a
+  positioned planner preview with priority and control-sprite composition.
 
 ### Phase 3: Cross-System Solvers
 

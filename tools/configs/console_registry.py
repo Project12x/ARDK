@@ -1047,6 +1047,84 @@ def _validate_graphics(
             f"{domain_id}.vram_resource must be a non-empty string",
             code="invalid_vram_resource",
         )
+    color_effects = graphics.get("color_effects")
+    if color_effects is not None:
+        if (
+            not isinstance(color_effects, Mapping)
+            or set(color_effects) != {"shadow_highlight"}
+        ):
+            raise ConsoleRegistryError(
+                f"{domain_id}.color_effects must contain only shadow_highlight",
+                code="invalid_color_effects",
+            )
+        effect = color_effects["shadow_highlight"]
+        if not isinstance(effect, Mapping) or set(effect) != {
+            "supported",
+            "register_control",
+            "channel_lut_rgb8",
+            "sprite_control_color_indices",
+        }:
+            raise ConsoleRegistryError(
+                f"{domain_id}.shadow_highlight has an invalid contract",
+                code="invalid_shadow_highlight",
+            )
+        if effect["supported"] is not True:
+            raise ConsoleRegistryError(
+                f"{domain_id}.shadow_highlight must be explicitly supported",
+                code="invalid_shadow_highlight",
+            )
+        register = effect["register_control"]
+        if (
+            not isinstance(register, Mapping)
+            or dict(register) != {"register": 12, "bit": 3}
+        ):
+            raise ConsoleRegistryError(
+                f"{domain_id}.shadow_highlight register control is invalid",
+                code="invalid_shadow_highlight",
+            )
+        luts = effect["channel_lut_rgb8"]
+        if (
+            not isinstance(luts, Mapping)
+            or set(luts) != {"shadow", "normal", "highlight"}
+        ):
+            raise ConsoleRegistryError(
+                f"{domain_id}.shadow_highlight channel LUTs are invalid",
+                code="invalid_shadow_highlight",
+            )
+        for mode, values in luts.items():
+            if (
+                not isinstance(values, Sequence)
+                or isinstance(values, str)
+                or len(values) != 8
+                or any(
+                    isinstance(value, bool)
+                    or not isinstance(value, int)
+                    or not 0 <= value <= 255
+                    for value in values
+                )
+                or any(left >= right for left, right in zip(values, values[1:]))
+            ):
+                raise ConsoleRegistryError(
+                    f"{domain_id}.shadow_highlight {mode} LUT is invalid",
+                    code="invalid_shadow_highlight",
+                )
+        controls = effect["sprite_control_color_indices"]
+        normal_controls = (
+            controls.get("normal") if isinstance(controls, Mapping) else None
+        )
+        if (
+            not isinstance(controls, Mapping)
+            or set(controls) != {"normal", "highlight", "shadow"}
+            or not isinstance(normal_controls, Sequence)
+            or isinstance(normal_controls, str)
+            or tuple(normal_controls) != (14, 30, 46)
+            or controls["highlight"] != 62
+            or controls["shadow"] != 63
+        ):
+            raise ConsoleRegistryError(
+                f"{domain_id}.shadow_highlight sprite controls are invalid",
+                code="invalid_shadow_highlight",
+            )
     tiles = graphics.get("tiles")
     if tiles is not None:
         if not isinstance(tiles, Mapping):

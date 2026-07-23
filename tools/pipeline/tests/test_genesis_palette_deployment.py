@@ -94,6 +94,10 @@ def test_deployment_binds_approved_tuple_and_emits_occupied_banks(tmp_path):
         "state": "runtime-ready",
     }
     assert metadata["target"]["cram_word_byte_order"] == "big"
+    effects = metadata["color_effects"]["shadow_highlight"]
+    assert effects["supported"] is True
+    assert effects["activation"] == "consumer-owned-disabled-by-default"
+    assert set(effects["modes"]) == {"shadow", "normal", "highlight"}
     assert "path" not in deployment.to_json().lower()
     assert "timestamp" not in deployment.to_json().lower()
 

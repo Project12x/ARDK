@@ -110,6 +110,13 @@ from .genesis_palette_deployment import (
     build_genesis_palette_deployment,
     write_genesis_palette_deployment,
 )
+from .genesis_shadow_highlight import (
+    GENESIS_SHADOW_HIGHLIGHT_MODES,
+    GENESIS_SHADOW_HIGHLIGHT_ANALYSIS,
+    genesis_shadow_highlight_capability,
+    genesis_shadow_highlight_rgb,
+    analyze_genesis_shadow_highlight,
+)
 if __package__.startswith("tools."):
     from ..configs.console_registry import (
         ConsoleRegistryError,
@@ -546,6 +553,12 @@ __all__ = [
     'GenesisPaletteDeployment',
     'build_genesis_palette_deployment',
     'write_genesis_palette_deployment',
+    # Genesis VDP shadow/highlight palette intelligence
+    'GENESIS_SHADOW_HIGHLIGHT_MODES',
+    'GENESIS_SHADOW_HIGHLIGHT_ANALYSIS',
+    'genesis_shadow_highlight_capability',
+    'genesis_shadow_highlight_rgb',
+    'analyze_genesis_shadow_highlight',
     # Animation (Phase 1.1)
     'AnimationPattern',
     'AnimationFrame',
