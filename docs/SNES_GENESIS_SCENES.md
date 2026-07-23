@@ -30,7 +30,9 @@ It emits exactly six artifacts:
   (column-major) order. A scene with zero logical sprites still emits one
   offscreen link-zero record so uploading it terminates and masks a stale SAT.
 - `<asset>.metadata.json`: source pins, policies, provenance, counts, and exact
-  hashes without local paths or timestamps.
+  hashes without local paths or timestamps. It also contains a
+  `ardk.genesis-scene-deployment.v1` runtime section with complete occupied
+  CRAM-bank ranges and normal/shadow/highlight palette analysis.
 - `<asset>.preview.png`: a preview rendered by decoding the five target
   payloads above, not by rendering source RGB pixels.
 
@@ -189,6 +191,14 @@ a layout. The dry-run report provides the canonical raw-RGB hash. Inspect the
 preview, copy that hash into the manifest, recompute the manifest pin, and then
 require it for integration. A non-null mismatch fails before any files are
 written.
+
+The runtime deployment section follows the same boundary. A verified non-null
+preview pin makes it `runtime-ready`; a null pin makes it
+`proof-only-unapproved`. Runtime consumers must reject the latter. The
+deployment records complete 16-color bank ranges because those are stable VDP
+residency units. Shadow/highlight output is analyzed under all three DAC curves,
+but register-12 activation and control-color/priority composition remain
+consumer-owned and disabled by default.
 
 ## Reference provenance
 

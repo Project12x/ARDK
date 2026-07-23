@@ -19,8 +19,8 @@ from pathlib import Path
 import re
 from typing import Any, Mapping, Sequence
 
-
 MANIFEST_SCHEMA = "ardk.snes-genesis-scene.v1"
+GENESIS_SCENE_DEPLOYMENT_SCHEMA = "ardk.genesis-scene-deployment.v1"
 GENERATOR_VERSION = "1.0.0"
 SNES_TILE_WIDTH = 8
 SNES_TILE_HEIGHT = 8
@@ -1183,6 +1183,10 @@ def convert_snes_to_genesis_scene(
     output_total = sum(len(data) for data in artifact_bytes.values())
     if output_total > limits.max_output_bytes:
         raise SnesGenesisSceneError("generated artifacts exceed the configured output limit")
+    # Imported lazily because palette_preview reuses this converter while the
+    # analyzer shares its public validation error type.
+    from .genesis_shadow_highlight import analyze_genesis_shadow_highlight
+
     metadata = {
         "schema": MANIFEST_SCHEMA,
         "generator": {
@@ -1231,6 +1235,46 @@ def convert_snes_to_genesis_scene(
             "rgb_sha256": target_rgb_hash,
             "expected_rgb_sha256": expected_preview_hash,
             "pin_verified": expected_preview_hash is not None,
+        },
+        "runtime_deployment": {
+            "schema": GENESIS_SCENE_DEPLOYMENT_SCHEMA,
+            "state": (
+                "runtime-ready"
+                if expected_preview_hash is not None
+                else "proof-only-unapproved"
+            ),
+            "deployment_id": asset_name,
+            "approval": {
+                "method": "tracked-target-preview-rgb-sha256",
+                "sha256": expected_preview_hash,
+                "verified": expected_preview_hash is not None,
+            },
+            "target": {
+                "display_domain_id": "genesis.vdp",
+                "palette_format_id": "genesis_cram_word",
+                "cram_word_byte_order": "big",
+            },
+            "residency": {
+                "unit": "complete-cram-bank",
+                "ranges": [
+                    {
+                        "bank_index": slot,
+                        "cram_start": slot * 16,
+                        "color_count": 16,
+                        "source_offset_bytes": slot * 32,
+                        "byte_length": 32,
+                        "sha256": sha256_bytes(
+                            cram_data[slot * 32:(slot + 1) * 32]
+                        ),
+                    }
+                    for slot in sorted(populated_slots)
+                ],
+            },
+            "color_effects": {
+                "shadow_highlight": analyze_genesis_shadow_highlight(
+                    cram_data, tuple(sorted(populated_slots))
+                ),
+            },
         },
         "artifacts": {
             key: {"bytes": len(data), "sha256": sha256_bytes(data)}
@@ -1356,6 +1400,7 @@ def write_scene_bundle(
 
 __all__ = [
     "MANIFEST_SCHEMA",
+    "GENESIS_SCENE_DEPLOYMENT_SCHEMA",
     "GENERATOR_VERSION",
     "SNES_TILE_WIDTH",
     "SNES_TILE_HEIGHT",

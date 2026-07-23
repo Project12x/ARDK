@@ -485,10 +485,44 @@ def test_mixed_source_scene_emits_exact_payloads_and_color_target_preview():
         "pin_verified": True,
         "rgb_sha256": EXPECTED_PREVIEW_SHA256,
     }
+    deployment = metadata["runtime_deployment"]
+    assert deployment["schema"] == "ardk.genesis-scene-deployment.v1"
+    assert deployment["state"] == "runtime-ready"
+    assert deployment["approval"] == {
+        "method": "tracked-target-preview-rgb-sha256",
+        "sha256": EXPECTED_PREVIEW_SHA256,
+        "verified": True,
+    }
+    assert deployment["residency"]["ranges"] == [
+        {
+            "bank_index": 0,
+            "byte_length": 32,
+            "color_count": 16,
+            "cram_start": 0,
+            "sha256": sha256_bytes(expected_cram[:32]),
+            "source_offset_bytes": 0,
+        }
+    ]
+    assert set(
+        deployment["color_effects"]["shadow_highlight"]["modes"]
+    ) == {"normal", "shadow", "highlight"}
     assert bundle.metadata_json == json.dumps(metadata, indent=2, sort_keys=True) + "\n"
     assert metadata["artifacts"]["tiles"] == {
         "bytes": len(expected_tiles),
         "sha256": sha256_bytes(expected_tiles),
+    }
+
+
+def test_unpinned_preview_cannot_become_a_runtime_scene_deployment():
+    sources, manifest = _scene_inputs(pin_preview=False)
+    metadata = json.loads(_convert(sources, manifest).metadata_json)
+
+    deployment = metadata["runtime_deployment"]
+    assert deployment["state"] == "proof-only-unapproved"
+    assert deployment["approval"] == {
+        "method": "tracked-target-preview-rgb-sha256",
+        "sha256": None,
+        "verified": False,
     }
 
 

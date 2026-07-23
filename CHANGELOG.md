@@ -13,6 +13,11 @@
   curves. Genesis palette deployments now include deterministic RGB8 analysis
   for all three modes while leaving activation explicitly consumer-owned and
   disabled by default.
+- Added `ardk.genesis-scene-deployment.v1` runtime metadata to the pinned
+  SNES-to-Genesis scene converter. Complete occupied-bank residency ranges and
+  shadow/highlight analysis become runtime-ready only when the tracked target
+  RGB preview hash verifies; bootstrap previews remain proof-only and
+  unapproved.
 - Added canonical `ardk.palette-preview-proof.v1` bundles bound to an exact
   PalettePlan and selected console context. The fixed bundle contains complete
   four-bank big-endian CRAM, scene-ordered row-major Genesis 4bpp assignment
