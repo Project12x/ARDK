@@ -33,6 +33,10 @@ Last updated: 2026-07-22
   index-zero versus visible black, padding, transitive reduction replay,
   duplicate sources, portability, stale/tampered inputs, approval pairing,
   Genesis VDP composition targets, and bundle overwrite refusal.
+- The first approved runtime exporter now emits
+  `ardk.genesis-palette-deployment.v1`: complete proved CRAM plus occupied-bank
+  residency ranges bound to the plan, approval, proof, and selected console
+  context. Hardware write timing remains consumer-owned.
 - This integration is local only. It has not been pushed and no preservation
   branch or worktree has been deleted.
 
@@ -199,10 +203,10 @@ python -m pytest tools/pipeline/tests/test_palette_preview.py -q
 python -m pytest tools/pipeline/tests tools/tests tools/test_premade_to_sgdk.py -q
 ```
 
-Current result: 21 focused PalettePreviewProof tests, 272 related
-palette-plan/registry/scene/preview tests, and the canonical non-interactive
-suite passed 734 tests with 1 skipped test. The only warning is an existing
-Pillow deprecation in `tools/premade_to_sgdk.py`.
+Current result: 5 focused Genesis palette-deployment tests, 292 related
+palette-plan/registry/scene/preview/deployment tests, and the canonical
+non-interactive suite passed 760 tests with 1 skipped test. The only warning is
+an existing Pillow deprecation in `tools/premade_to_sgdk.py`.
 
 ## Completed Slice: Reduction Proposals
 
@@ -260,6 +264,8 @@ framebuffer remains a separate future format. See
 
 ## Next Slice
 
-Wire Genesis/SGDK export and any future recolorer through the combined matching
-`(plan, approval, verified preview bundle)` gate. Then define project and
-multi-scene palette policy above the existing scene-level artifacts.
+Consume the approved deployment artifact in a Genesis/SGDK or Sega CD runtime:
+resolve a stable deployment ID, maintain CRAM bank residency by digest, and
+publish initial versus visible updates through distinct display-off/VBlank
+paths. Then define project and multi-scene palette policy above the existing
+scene-level artifacts.

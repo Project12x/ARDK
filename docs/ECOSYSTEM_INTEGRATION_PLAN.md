@@ -439,8 +439,9 @@ Goal: prove exports in real hardware-like environments.
 2. Add the integration registry and doctor command.
 3. Add license/dependency inventory reporting.
 4. **Built:** `PalettePlan`, Genesis scene reductions/move alternatives, and
-   exact `PalettePreviewProof` CRAM/index/contact-sheet bundles. Next, require
-   the matching approved plan and verified proof in Genesis/SGDK exporters.
+   exact `PalettePreviewProof` CRAM/index/contact-sheet bundles. The first
+   approved consumer, `GenesisPaletteDeployment`, now emits CRAM residency
+   ranges; next, wire those artifacts into Genesis/SGDK and Sega CD runtimes.
 5. Add OR-Tools and Z3 as optional solver backends.
 6. Add libimagequant/pngquant comparison path.
 7. Add SuperFamiconv and makechr benchmark adapters.

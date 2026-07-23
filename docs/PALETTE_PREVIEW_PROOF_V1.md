@@ -361,9 +361,11 @@ PalettePreviewProof v1 does not:
   shadow/highlight, raster palette changes, or the 32X overlay; or
 - replace emulator screenshots and real-hardware validation.
 
-The next application slice is exporter/recolor integration gated on the
-matching `(plan, approval, preview bundle)` tuple. Project and multi-scene
-palette policy follows above the scene-level artifact.
+The first application slice is now built:
+`ardk.genesis-palette-deployment.v1` gates on the matching
+`(plan, approval, preview bundle)` tuple and exports complete CRAM plus
+occupied-bank residency ranges. Recolor integration, additional exporters,
+and project/multi-scene palette policy remain.
 
 ## Reference-Code-First Record
 
@@ -403,3 +405,4 @@ Full notices and the inspected-file inventory are in
 - [Palette Reduction Proposals](PALETTE_REDUCTION_PROPOSALS.md)
 - [Console Capability Registry](CONSOLE_CAPABILITY_REGISTRY.md)
 - [SNES-to-Genesis Scene Bundles](SNES_GENESIS_SCENES.md)
+- [Genesis Palette Deployment v1](GENESIS_PALETTE_DEPLOYMENT_V1.md)

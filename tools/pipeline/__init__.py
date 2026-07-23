@@ -98,6 +98,18 @@ from .genesis_plane import (
     compact_palette_preview_bundle,
     write_genesis_plane_compaction,
 )
+from .genesis_palette_deployment import (
+    GENESIS_PALETTE_DEPLOYMENT_SCHEMA,
+    GENESIS_PALETTE_DEPLOYMENT_VERSION,
+    GENESIS_PALETTE_DEPLOYMENT_ALGORITHM,
+    GENESIS_PALETTE_DEPLOYMENT_CRAM_SUFFIX,
+    GENESIS_PALETTE_DEPLOYMENT_METADATA_SUFFIX,
+    GenesisPaletteDeploymentError,
+    GenesisPaletteDeploymentRange,
+    GenesisPaletteDeployment,
+    build_genesis_palette_deployment,
+    write_genesis_palette_deployment,
+)
 if __package__.startswith("tools."):
     from ..configs.console_registry import (
         ConsoleRegistryError,
@@ -523,6 +535,17 @@ __all__ = [
     'compact_palette_preview_assignment',
     'compact_palette_preview_bundle',
     'write_genesis_plane_compaction',
+    # Approved Genesis CRAM deployment artifacts
+    'GENESIS_PALETTE_DEPLOYMENT_SCHEMA',
+    'GENESIS_PALETTE_DEPLOYMENT_VERSION',
+    'GENESIS_PALETTE_DEPLOYMENT_ALGORITHM',
+    'GENESIS_PALETTE_DEPLOYMENT_CRAM_SUFFIX',
+    'GENESIS_PALETTE_DEPLOYMENT_METADATA_SUFFIX',
+    'GenesisPaletteDeploymentError',
+    'GenesisPaletteDeploymentRange',
+    'GenesisPaletteDeployment',
+    'build_genesis_palette_deployment',
+    'write_genesis_palette_deployment',
     # Animation (Phase 1.1)
     'AnimationPattern',
     'AnimationFrame',

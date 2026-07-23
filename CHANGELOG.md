@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Added proof-gated `ardk.genesis-palette-deployment.v1` artifacts that turn a
+  matching approved PalettePlan and source-replayed preview into complete
+  Genesis CRAM bytes plus occupied-bank residency ranges. Deployments retain
+  stable assignment/access-group identities, selected console context, and
+  plan/approval/proof digests while leaving display-off/VBlank scheduling to
+  runtime consumers.
 - Added canonical `ardk.palette-preview-proof.v1` bundles bound to an exact
   PalettePlan and selected console context. The fixed bundle contains complete
   four-bank big-endian CRAM, scene-ordered row-major Genesis 4bpp assignment
@@ -37,9 +43,9 @@
   including the active console registry, from forced output replacement.
   External inputs now receive content-addressed locators outside an explicit or
   discovered project root, and noncanonical duplicate capability groups are
-  rejected. Verified 21 focused PalettePreviewProof tests, 272 related
-  palette-plan/registry/scene/preview tests, and the canonical non-interactive
-  suite (734 passed, 1 skipped).
+  rejected. Verified 5 focused Genesis palette-deployment tests, 292 related
+  palette-plan/registry/scene/preview/deployment tests, and the canonical
+  non-interactive suite (760 passed, 1 skipped).
 
 ## 3.8.0 - 2026-07-22
 

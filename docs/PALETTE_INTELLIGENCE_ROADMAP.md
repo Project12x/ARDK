@@ -166,7 +166,10 @@ of external tools around as comparison oracles:
 - **Built:** canonical JSON `ardk.palette-preview-proof.v1` binds exact CRAM,
   packed assignment indices, and a byte-decoded contact sheet to the plan.
 - **Next:** make every export require a matching approved plan and verified
-  preview bundle, then define project/multi-scene policy above the scene artifact.
+  preview bundle. **Built for Genesis CRAM deployment:** the first runtime
+  exporter now emits approved, proof-bound occupied-bank residency ranges.
+  Remaining exporters and recolorers still need the same gate; project and
+  multi-scene policy follows above the scene artifact.
 
 ### Phase 2: Genesis Scene Palette Planner
 
@@ -209,7 +212,10 @@ The first useful slice should avoid rewriting existing systems. It should connec
 6. Run optional external comparisons against SuperFamiconv/Rilden-style workflows when configured.
 7. Add fixtures and tests for one player sprite, one enemy sprite, one background tile sample, and one UI sample.
 8. Add deterministic cross-slot assignment/move candidates. **Built as advisory, exact-union single moves in PalettePlan generator 1.1; selection remains future work.**
-9. Add indexed preview/contact-sheet generation and digest-bound proof. **Built as `ardk.palette-preview-proof.v1`; exporter/recolor consumption of the matching approved tuple remains.**
+9. Add indexed preview/contact-sheet generation and digest-bound proof. **Built as `ardk.palette-preview-proof.v1`; the Genesis deployment exporter consumes the approved tuple, while recolor and other exporter integration remain.**
+10. Export approved Genesis CRAM deployments with runtime residency metadata.
+    **Built as `ardk.genesis-palette-deployment.v1`; hardware publication remains
+    consumer-owned.**
 
 This keeps ARDK's broader cross-system ambition intact while making Genesis the first
 place where the palette planner becomes real, testable, and useful.

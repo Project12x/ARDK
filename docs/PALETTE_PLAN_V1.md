@@ -232,13 +232,15 @@ reducer plus bounded single-assignment move alternatives. It does not yet:
 - embed final indices, CRAM/tile payloads, or preview pixels; the immutable
   `PalettePreviewProof` sidecar owns those derived artifacts;
 - recolor source assets;
-- feed `PaletteManager`, SGDK resources, or other exporters.
+- feed `PaletteManager`, SGDK resources, or most other exporters. The first
+  approved consumer is now `ardk.genesis-palette-deployment.v1`.
 
 Canonical final indices, index-zero behavior, complete CRAM bytes, packed 8x8
 4bpp assignment payloads, and a byte-reconstructed contact sheet now live in
 the separate `ardk.palette-preview-proof.v1` bundle. Application remains
 blocked unless that matching bundle and an approved receipt are supplied.
-Export/recolor integration and multi-scene policy follow this boundary.
+The Genesis palette-deployment exporter now enforces that tuple and emits
+runtime residency metadata; recolor integration and multi-scene policy follow.
 
 ## Reference-Code-First Record
 
