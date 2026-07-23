@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Added `pipeline.pce_format`, the byte-exact PC Engine codec for the
+  registry's three `pce` format contracts: 32-byte `pce_4bpp_planar`
+  background tiles (row-interleaved plane pairs), 128-byte
+  `pce_sprite_16x16_4bpp_planar` cells (plane-sequential, right-byte-first
+  rows), and `pce_grb333` 9-bit palette words with CRAM little-endian
+  serialization plus an RGB888 quantizer. Layouts match the zelda1-pce
+  port's MesenCE-verified converters; the palette channel order is pinned
+  to ares color.cpp. Contract names and tile geometry are cross-checked
+  against the console registry in the tests (16 cases,
+  mutation-verified).
 - Added the NEC PC Engine / TurboGrafx-16 (`pce`) base component and target
   to the console capability registry. Hardware facts are pinned to ares
   449b937 (ISC, facts-only: vdc.hpp, vce.hpp/vce.cpp, color.cpp, psg.hpp):
