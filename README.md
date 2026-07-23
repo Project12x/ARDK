@@ -134,6 +134,13 @@ continues to own legal VIC-II packing. Neutral source error, per-role error,
 chroma delta, split-pair loss, and exact hashes make aesthetic candidates
 comparable instead of silently replacing the ordinary RGB optimum.
 
+The generic [C64 role-aware tile LUT helper](docs/C64_TILE_LUTS.md) composes
+that proven packing path into fixed-stride `(profile_id, attribute_role,
+tile_id)` character/color/validity tables. It emits a deterministic padded
+256-character / 2 KiB charset, profile display descriptors, and path-free
+hash metadata from caller-provided 8×8 samples only; it contains no game or
+map content and deliberately has no separate legacy 64-character UI cap.
+
 The [exact layered-sprite converter](docs/C64_LAYERED_SPRITES.md) decodes
 hash-pinned NES 2bpp tiles with explicit plane/bit order, assembles declarative
 16×16 frames, and emits three disjoint top-left-padded C64 hires sprite blocks

@@ -204,6 +204,27 @@ from .c64_export import (
     export_c64_charset_ca65,
 )
 
+# Deterministic role-aware C64 background tile lookup tables
+from .c64_tile_lut import (
+    C64_TILE_LUT_SCHEMA,
+    C64_TILE_LUT_GENERATOR_VERSION,
+    C64_TILE_LUT_ALGORITHM,
+    C64_TILE_LUT_ATTRIBUTE_ROLE_COUNT,
+    C64_TILE_LUT_TILE_ID_COUNT,
+    C64_TILE_LUT_ENTRIES_PER_PROFILE,
+    C64_TILE_LUT_CHARSET_BYTES,
+    C64_TILE_LUT_PROFILE_DESCRIPTOR_BYTES,
+    C64_TILE_LUT_MAX_PROFILES,
+    C64TileLutError,
+    C64TileLutKey,
+    C64TileLutVariant,
+    C64TileLutProfile,
+    C64TileLutSample,
+    C64TileLutProfileDescriptor,
+    C64TileLutBundle,
+    build_c64_tile_lut,
+)
+
 # Exact NES 2bpp to layered C64 hires sprite conversion
 from .c64_layered_sprite import (
     MANIFEST_SCHEMA as C64_LAYERED_SPRITE_MANIFEST_SCHEMA,
@@ -554,6 +575,24 @@ __all__ = [
     'decode_hires_sprite',
     'export_c64_charset',
     'export_c64_charset_ca65',
+    # Deterministic C64 role-aware background tile lookup tables
+    'C64_TILE_LUT_SCHEMA',
+    'C64_TILE_LUT_GENERATOR_VERSION',
+    'C64_TILE_LUT_ALGORITHM',
+    'C64_TILE_LUT_ATTRIBUTE_ROLE_COUNT',
+    'C64_TILE_LUT_TILE_ID_COUNT',
+    'C64_TILE_LUT_ENTRIES_PER_PROFILE',
+    'C64_TILE_LUT_CHARSET_BYTES',
+    'C64_TILE_LUT_PROFILE_DESCRIPTOR_BYTES',
+    'C64_TILE_LUT_MAX_PROFILES',
+    'C64TileLutError',
+    'C64TileLutKey',
+    'C64TileLutVariant',
+    'C64TileLutProfile',
+    'C64TileLutSample',
+    'C64TileLutProfileDescriptor',
+    'C64TileLutBundle',
+    'build_c64_tile_lut',
     # Exact NES 2bpp to layered C64 hires sprite conversion
     'C64_LAYERED_SPRITE_MANIFEST_SCHEMA',
     'LayeredSpriteError',
