@@ -635,6 +635,27 @@ def _apply_snes_index_policy(
     return tuple(value | 8 if value else 0 for value in pixels)
 
 
+def _target_palette_color_offset(source_offset: int, policy: str) -> int | None:
+    """Return the target CRAM entry for one source-palette color.
+
+    The high-bank policy is an index-space transformation, not merely a tile
+    packing tweak.  A 2bpp/3bpp source's visible colors 1..7 become pixels
+    9..15, so their corresponding colors must move with them.  Source entries
+    8..15 are deliberately not copied for this policy: a <=3bpp tile cannot
+    address them, and leaving target entries 1..8 clear makes the output's
+    high-bank ownership unambiguous.
+    """
+    if policy == "identity":
+        return source_offset
+    if policy == "nonzero-high-bit":
+        if source_offset == 0:
+            return 0
+        if source_offset < 8:
+            return source_offset + 8
+        return None
+    raise SnesGenesisSceneError("Unsupported SNES index policy")
+
+
 def _decode_tiles_payload(data: bytes) -> tuple[tuple[int, ...], ...]:
     if len(data) % GENESIS_TILE_BYTES:
         raise SnesGenesisSceneError("generated tile payload is not tile-aligned")
@@ -986,11 +1007,16 @@ def convert_snes_to_genesis_scene(
             raise SnesGenesisSceneError("target palette slots must be unique")
         populated_slots.add(target_slot)
         for color_offset in range(color_count):
+            target_color_offset = _target_palette_color_offset(
+                color_offset, index_policy
+            )
+            if target_color_offset is None:
+                continue
             source_offset = (first_color + color_offset) * 2
             snes_word = int.from_bytes(data[source_offset:source_offset + 2], "little")
             if snes_word & 0x8000:
                 raise SnesGenesisSceneError("SNES CGRAM color has its unused high bit set")
-            cram_words[target_slot * 16 + color_offset] = snes_bgr555_to_genesis_word(
+            cram_words[target_slot * 16 + target_color_offset] = snes_bgr555_to_genesis_word(
                 snes_word, quantization=quantization
             )
         used_sources.add(source_name)

@@ -177,9 +177,11 @@ policy is mandatory and recorded in metadata.
 `conversion.snes_index_policy` is also mandatory. `identity` copies decoded
 SNES palette indices directly. `nonzero-high-bit` keeps index zero transparent
 and maps each nonzero 2bpp/3bpp index into the target palette's upper bank
-(`1..7` becomes `9..15`). This makes source-engine conventions such as a
-3bpp high-palette upload explicit and reproducible rather than hiding them in
-a project-local tile rewrite. The policy is rejected for 4bpp input, whose
+(`1..7` becomes `9..15`); it also moves the corresponding source palette
+colors into entries `9..15`, leaving target entries `1..8` clear. This makes
+source-engine conventions such as a 3bpp high-palette upload explicit and
+reproducible rather than hiding them in a project-local tile rewrite. The
+policy is rejected for 4bpp input, whose
 indices already occupy the full Genesis range.
 
 Set `requirements.target_preview_rgb_sha256` to `null` only while bootstrapping

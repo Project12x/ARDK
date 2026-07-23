@@ -280,6 +280,40 @@ def test_nonzero_high_bit_policy_preserves_transparency_and_uses_upper_bank():
     assert bundle.tiles_data == bytes.fromhex("09 AB CD EF") + bytes(28)
 
 
+def test_nonzero_high_bit_policy_moves_source_palette_into_the_upper_bank():
+    sources, manifest = _scene_inputs(pin_preview=False)
+    for name in ("tiles2", "tiles4"):
+        del sources[name]
+        del manifest["sources"][name]
+    manifest["requirements"].update({"tile_count": 1, "map_entries": 1, "sprite_count": 0})
+    manifest["conversion"]["snes_index_policy"] = "nonzero-high-bit"
+    manifest["tiles"] = [{"source": "tiles3", "index": 0}]
+    manifest["map"] = {
+        "width": 1,
+        "height": 1,
+        "entries": [{
+            "tile": 0,
+            "palette": 0,
+            "priority": False,
+            "h_flip": False,
+            "v_flip": False,
+        }],
+    }
+    manifest["sprites"] = []
+    bundle = _convert(sources, manifest)
+    words = [int.from_bytes(bundle.cram_data[index:index + 2], "big") for index in range(0, 32, 2)]
+    source_words = [
+        int.from_bytes(sources["palette"][index:index + 2], "little")
+        for index in range(0, 16, 2)
+    ]
+    assert words[0] == snes_bgr555_to_genesis_word(source_words[0], quantization="nearest-5to3")
+    assert words[1:9] == [0] * 8
+    assert words[9:16] == [
+        snes_bgr555_to_genesis_word(word, quantization="nearest-5to3")
+        for word in source_words[1:8]
+    ]
+
+
 def test_nonzero_high_bit_policy_rejects_four_bpp_source():
     sources, manifest = _scene_inputs(pin_preview=False)
     manifest["conversion"]["snes_index_policy"] = "nonzero-high-bit"
