@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Fixed a `NameError: name 'BoundingBox' is not defined` crash in
+  `pipeline.processing`'s two sprite detectors (`FloodFillBackgroundDetector`
+  and the content-row detector), triggered any time real (non-empty) sprite
+  detection actually found content -- `BoundingBox` is defined in
+  `pipeline.platforms` but was never imported into `processing.py`, only
+  referenced. Affects every platform, not a PC Engine-specific bug; found
+  while adding a genuine end-to-end sprite-export test (no prior test in this
+  repo ran real, non-dry-run sprite detection through `Pipeline.process()`).
+  Added `tests/test_processing.py` to pin the regression.
 - Added `pipeline.pce_screen`, a per-tile PC Engine background palette-bank
   optimizer. Unlike the C64 multicolor solver's exhaustive search (tractable
   only because VIC-II's globals are chosen from a tiny fixed 16-entry

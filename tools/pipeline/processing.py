@@ -5,7 +5,7 @@ from typing import List, Tuple, Optional, Dict, Any
 from PIL import Image, ImageDraw, ImageChops
 import numpy as np
 
-from .platforms import PlatformConfig, NESConfig, GenesisConfig, SNESConfig, GameBoyConfig
+from .platforms import PlatformConfig, NESConfig, GenesisConfig, SNESConfig, GameBoyConfig, BoundingBox
 from .ai import AIAnalyzer, GenerativeResizer
 
 # Import new advanced tile optimizer
