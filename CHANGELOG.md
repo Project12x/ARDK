@@ -2,6 +2,71 @@
 
 ## Unreleased
 
+- Wired PC Engine through the pipeline CLI's actual image export path.
+  Previously `pce_format`/`pce_screen`/`PCEngineConfig` existed only as
+  library pieces with nothing end-to-end calling them. Two independent gaps
+  closed:
+  - **Sprite export.** `--platform pce` already dispatched through the
+    registry, but three of its four aliases (`pcengine`/`turbografx`/`tg16`)
+    were missing from cli.py's argparse `choices` *and* from
+    `PipelineConfig._validate()`'s separate, previously-undiscovered
+    allowlist/normalization list (a third gatekeeping list distinct from
+    both the CLI and the `PLATFORMS` registry -- found by reading the actual
+    validation code rather than trusting the registry alone). All four now
+    parse and normalize to the canonical `'pce'`, matching the existing
+    `gb`->`gameboy`/`commodore64`->`c64`/`megadrive`->`genesis` pattern
+    (needed because some pipeline stages, like the c64 palette-extraction
+    special case, compare against an exact platform string, not just a
+    registry lookup). Separately, `_convert_sprites` unconditionally called
+    `generate_tile_data` (the 8x8 background-tile codec) for every
+    platform's sprite export; `PCEngineConfig` also defines
+    `generate_sprite_data` (16x16 plane-sequential cells, a structurally
+    different layout) but nothing ever called it. New
+    `SpriteConverter.generate_sprite_or_tile_data` picks the sprite-cell
+    format when the platform defines it and the image is a multiple of 16x16,
+    else falls back to the generic tile format -- duck-typed on `hasattr` so
+    every other platform's behavior is byte-for-byte unchanged.
+  - **Background export (new capability).** PC Engine backgrounds need up
+    to 16 independently-designed palette banks plus a per-tile bank
+    assignment (`pce_screen.optimize_pce_background_screen`'s
+    `PceBackgroundScreen`), not one global palette -- structurally
+    incompatible with the generic `generate_tile_data(image) -> bytes`
+    contract (a dataclass with three co-indexed arrays and a
+    computed-per-image palette, not a `bytes` return). Added
+    `pipeline.pce_export` (sibling to `c64_export.py`, matching that
+    module's pure-functions-return-bytes/zero-file-I/O precedent rather than
+    inventing a new pattern): `encode_pce_background_cram` (fixed 512-byte
+    CRAM blob, bank `i`'s colors at a fixed `i*32` offset regardless of how
+    many banks were actually used), `encode_pce_background_tiles`,
+    `encode_pce_background_bank_table`, and `encode_pce_background_screen`
+    bundling all three plus geometry into a `PceBackgroundExport` NamedTuple.
+    New `--background`/`--pce-max-banks`/`--pce-colors-per-bank` CLI flags
+    and matching `ExportConfig` fields; `Pipeline.process()` gains a
+    hardcoded `generate_background_screen` + `platform == 'pce'` branch
+    (mirroring the codebase's two existing hardcoded platform special cases:
+    c64 palette extraction, genesis-only `.res` generation) dispatching to a
+    new `Pipeline._process_pce_background`, which writes
+    `background_chr.bin`/`background_bank.bin`/`background_pal.bin` plus
+    `metadata.json`.
+  - Design grounded in a 3-agent research pass (CLI dispatch flow, existing
+    test conventions, PCE module APIs) synthesized into a concrete plan,
+    which I then verified against and corrected in one place: the design's
+    own text said file-writing should stay in `pipeline.py` while also
+    listing a `write_pce_background_export` function inside `pce_export.py`
+    that touches disk -- an internal contradiction. Resolved in favor of the
+    stronger evidence (the actual `c64_export.py` precedent, which has zero
+    file I/O) by keeping `pce_export.py` pure and moving the three
+    `open(...).write(...)` calls into `Pipeline._process_pce_background`.
+  - 40 new/extended tests across `test_pce_export.py` (new),
+    `test_cli.py` (new -- first tests in this repo to exercise cli.py's
+    argparse layer directly), and extensions to `test_pce_platform.py` /
+    `test_core_pipeline.py`, including a monkeypatch-based call-site spy
+    proving `_convert_sprites` actually calls the new dispatch method (byte
+    length alone can't distinguish the old and new sprite formats for a
+    16x16 image -- both happen to produce 128 bytes). 7/7 mutations caught
+    (CRAM slot-offset arithmetic, bank-table source swap, tile-encoding
+    truncation, sprite-dispatch modulo and hasattr-guard removal, inverted
+    background-platform gate, removed alias normalization).
 - Fixed a `NameError: name 'BoundingBox' is not defined` crash in
   `pipeline.processing`'s two sprite detectors (`FloodFillBackgroundDetector`
   and the content-row detector), triggered any time real (non-empty) sprite

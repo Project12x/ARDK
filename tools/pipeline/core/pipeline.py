@@ -218,6 +218,16 @@ class Pipeline:
         elif input_type == InputType.ASEPRITE:
             return self._process_aseprite(input_path, output_dir, category)
         elif input_type == InputType.PNG:
+            if self.config.export.generate_background_screen:
+                if self.config.platform != 'pce':
+                    return {
+                        "success": False,
+                        "error": (
+                            "--background is only supported for PC Engine "
+                            f"platforms (got '{self.config.platform}')"
+                        ),
+                    }
+                return self._process_pce_background(input_path, output_dir)
             return self._process_image(input_path, output_dir, category)
         elif input_type == InputType.DIRECTORY:
             return self.process_batch(input_path, output_dir)
@@ -385,6 +395,68 @@ class Pipeline:
         self._emit_stage(6, STAGES[6][1], complete=True)
 
         return {"success": True, "metadata": metadata, "palette": palette}
+
+    def _process_pce_background(
+        self,
+        input_path: str,
+        output_dir: str,
+    ) -> Dict[str, Any]:
+        """Design a multi-bank PC Engine background screen and export it.
+
+        Distinct from _process_image's per-sprite flow: PC Engine
+        backgrounds need a per-image-designed set of up to 16 palette banks
+        (pce_screen.optimize_pce_background_screen), not one global palette
+        picked from a fixed candidate set, so this bypasses palette
+        extraction/sprite detection entirely and exports three fixed-layout
+        files directly.
+        """
+        import json
+
+        from ..pce_export import encode_pce_background_screen
+        from ..pce_screen import optimize_pce_background_screen
+
+        os.makedirs(output_dir, exist_ok=True)
+
+        self._emit_progress(0, "Designing PC Engine background banks...", "pce_background")
+        img = Image.open(input_path).convert('RGB')
+        screen = optimize_pce_background_screen(
+            img,
+            max_banks=self.config.export.pce_max_banks,
+            colors_per_bank=self.config.export.pce_colors_per_bank,
+        )
+        export = encode_pce_background_screen(screen)
+
+        self._emit_progress(50, "Writing PC Engine background export...", "pce_background")
+        chr_path = Path(output_dir) / "background_chr.bin"
+        bank_path = Path(output_dir) / "background_bank.bin"
+        pal_path = Path(output_dir) / "background_pal.bin"
+        with open(chr_path, 'wb') as f:
+            f.write(export.chr_data)
+        with open(bank_path, 'wb') as f:
+            f.write(export.tile_bank_table)
+        with open(pal_path, 'wb') as f:
+            f.write(export.cram_data)
+
+        metadata = {
+            'source': input_path,
+            'timestamp': datetime.now().isoformat(),
+            'platform': self.config.platform.upper(),
+            'width_tiles': export.width_tiles,
+            'height_tiles': export.height_tiles,
+            'bank_count': export.bank_count,
+            'error': screen.error,
+            'files': {
+                'chr': str(chr_path),
+                'bank': str(bank_path),
+                'pal': str(pal_path),
+            },
+        }
+
+        with open(Path(output_dir) / 'metadata.json', 'w') as f:
+            json.dump(metadata, f, indent=2)
+
+        self._emit_progress(100, "PC Engine background export complete.", "pce_background")
+        return {"success": True, "metadata": metadata}
 
     def _process_aseprite(
         self,
@@ -672,7 +744,7 @@ class Pipeline:
             cropped = img.crop(sprite.bbox.crop_box())
             scaled = converter.scale_sprite(cropped, target_size)
             indexed = converter.index_sprite(scaled)
-            tile_data = converter.generate_tile_data(indexed)
+            tile_data = converter.generate_sprite_or_tile_data(indexed)
 
             filename = f"sprite_{sprite.id:02d}_{sprite.description}"
             tile_path = Path(output_dir) / f"{filename}{ext}"

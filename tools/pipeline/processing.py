@@ -1036,6 +1036,23 @@ class SpriteConverter:
         """Generate platform-specific tile data"""
         return self.platform.generate_tile_data(indexed)
 
+    def generate_sprite_or_tile_data(self, indexed: Image.Image) -> bytes:
+        """Generate sprite-cell data when the platform supports it and the
+        image size fits its cell grid; otherwise fall back to the generic
+        tile format.
+
+        Duck-typed on ``hasattr`` rather than a formal interface member, matching
+        this module's existing informal PlatformConfig convention: only
+        PCEngineConfig currently defines ``generate_sprite_data`` (16x16
+        plane-sequential cells, a structurally different layout from its own
+        8x8 ``generate_tile_data``), so every other platform's behavior is
+        unaffected.
+        """
+        width, height = indexed.size
+        if hasattr(self.platform, 'generate_sprite_data') and width % 16 == 0 and height % 16 == 0:
+            return self.platform.generate_sprite_data(indexed)
+        return self.platform.generate_tile_data(indexed)
+
     @property
     def output_extension(self) -> str:
         """Get platform-specific output file extension"""

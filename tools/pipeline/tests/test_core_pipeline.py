@@ -8,6 +8,7 @@ Tests the main Pipeline orchestrator including:
 - Event emitting
 """
 
+import json
 import pytest
 import tempfile
 from pathlib import Path
@@ -20,6 +21,9 @@ from pipeline.core import (
     Pipeline,
     PipelineConfig,
     SafeguardConfig,
+    GenerationConfig,
+    ProcessingConfig,
+    ExportConfig,
     EventEmitter,
     EventType,
     DryRunActive,
@@ -49,6 +53,22 @@ class TestPipelineConfig:
         """C64 should be accepted by the canonical pipeline config."""
         config = PipelineConfig(platform="c64")
         assert config.platform == "c64"
+
+    def test_pce_platform(self):
+        """PCE should be accepted by the canonical pipeline config."""
+        config = PipelineConfig(platform="pce")
+        assert config.platform == "pce"
+
+    def test_pce_alias_normalization(self):
+        """PCE aliases must normalize to the canonical 'pce' platform
+        string, matching the existing gb->gameboy/commodore64->c64/
+        megadrive->genesis pattern. This is not cosmetic: some pipeline
+        stages special-case on an exact platform string (e.g.
+        Pipeline._extract_palette's 'platform == c64' branch), not just a
+        PLATFORMS registry lookup, so an alias left unnormalized would
+        silently skip those special cases."""
+        for alias in ("pcengine", "turbografx", "tg16"):
+            assert PipelineConfig(platform=alias).platform == "pce"
 
     def test_custom_safeguards(self):
         """Custom safeguard config should be used."""
@@ -333,6 +353,137 @@ class TestProcessMethods:
 
         # Dry-run should report success without doing work
         assert "dry_run" in result or "error" not in result
+
+    def test_pipeline_process_rejects_background_flag_for_non_pce_platform(self, temp_dir):
+        """--background only makes sense for PC Engine's multi-bank export;
+        every other platform's generate_tile_data uses one global palette."""
+        config = PipelineConfig(
+            platform="nes",
+            export=ExportConfig(generate_background_screen=True),
+            safeguards=SafeguardConfig(
+                dry_run=False,
+                require_confirmation=False,
+                cache_dir=str(Path(temp_dir) / ".cache"),
+            ),
+        )
+        pipeline = Pipeline(config)
+        pipeline.confirm()
+
+        img = Image.new("RGB", (16, 8), (255, 0, 0))
+        img_path = Path(temp_dir) / "bg.png"
+        img.save(img_path)
+
+        result = pipeline.process(str(img_path), str(Path(temp_dir) / "output"))
+
+        assert result["success"] is False
+        assert "pc engine" in result["error"].lower()
+
+    def test_pipeline_process_pce_background_writes_three_files_and_metadata(self, temp_dir):
+        """--background on a PCE platform must run the multi-bank
+        optimizer and write chr/bank/pal files plus metadata, not the
+        per-sprite flow."""
+        img = Image.new("RGB", (16, 8))
+        pixels = img.load()
+        for y in range(8):
+            for x in range(16):
+                pixels[x, y] = (255, 0, 0) if x < 8 else (0, 255, 0)
+        img_path = Path(temp_dir) / "bg.png"
+        img.save(img_path)
+
+        config = PipelineConfig(
+            platform="pce",
+            export=ExportConfig(
+                generate_background_screen=True,
+                pce_max_banks=2,
+                pce_colors_per_bank=4,
+            ),
+            safeguards=SafeguardConfig(
+                dry_run=False,
+                require_confirmation=False,
+                cache_dir=str(Path(temp_dir) / ".cache"),
+            ),
+        )
+        pipeline = Pipeline(config)
+        pipeline.confirm()
+
+        output_dir = Path(temp_dir) / "output"
+        result = pipeline.process(str(img_path), str(output_dir))
+
+        assert result["success"] is True
+        chr_bytes = (output_dir / "background_chr.bin").read_bytes()
+        bank_bytes = (output_dir / "background_bank.bin").read_bytes()
+        pal_bytes = (output_dir / "background_pal.bin").read_bytes()
+        assert len(chr_bytes) == 2 * 32  # 2 tiles (16x8 px / 8x8)
+        assert len(bank_bytes) == 2
+        assert len(pal_bytes) == 512
+
+        metadata = json.loads((output_dir / "metadata.json").read_text())
+        assert metadata["platform"] == "PCE"
+        assert metadata["width_tiles"] == 2
+        assert metadata["height_tiles"] == 1
+        assert 1 <= metadata["bank_count"] <= 2
+
+    def test_pipeline_process_pce_sprite_path_calls_generate_sprite_or_tile_data(self, temp_dir, monkeypatch):
+        """Regression guard for the _convert_sprites wiring change: PCE
+        sprite export must go through generate_sprite_or_tile_data (which
+        picks the 16x16 sprite-cell format), never the raw
+        generate_tile_data forward directly -- both happen to produce the
+        same byte LENGTH for a 16x16 image, so only a call-site spy (not a
+        length check) can catch a revert of the one-line _convert_sprites
+        change."""
+        from pipeline.processing import SpriteConverter
+
+        calls = {"dispatch": 0, "tile_only": 0}
+        original_dispatch = SpriteConverter.generate_sprite_or_tile_data
+        original_tile_only = SpriteConverter.generate_tile_data
+
+        def spy_dispatch(self, indexed):
+            calls["dispatch"] += 1
+            return original_dispatch(self, indexed)
+
+        def spy_tile_only(self, indexed):
+            calls["tile_only"] += 1
+            return original_tile_only(self, indexed)
+
+        monkeypatch.setattr(SpriteConverter, "generate_sprite_or_tile_data", spy_dispatch)
+        monkeypatch.setattr(SpriteConverter, "generate_tile_data", spy_tile_only)
+
+        img = Image.new("RGBA", (32, 32), (0, 0, 0, 255))
+        pixels = img.load()
+        for y in range(8, 24):
+            for x in range(8, 24):
+                pixels[x, y] = (255, 0, 0, 255)
+        img_path = Path(temp_dir) / "sprite.png"
+        img.save(img_path)
+
+        config = PipelineConfig(
+            platform="pce",
+            generation=GenerationConfig(width=16, height=16),
+            processing=ProcessingConfig(target_size=16),
+            safeguards=SafeguardConfig(
+                dry_run=False,
+                require_confirmation=False,
+                cache_dir=str(Path(temp_dir) / ".cache"),
+            ),
+        )
+        pipeline = Pipeline(config)
+        pipeline.confirm()
+
+        result = pipeline.process(str(img_path), str(Path(temp_dir) / "output"))
+
+        assert result["success"] is True
+        assert calls["dispatch"] >= 1
+        assert calls["tile_only"] == 0
+
+
+class TestExportConfig:
+    """Tests for ExportConfig's PC Engine background-export fields."""
+
+    def test_pce_background_export_defaults(self):
+        export = ExportConfig()
+        assert export.generate_background_screen is False
+        assert export.pce_max_banks == 16
+        assert export.pce_colors_per_bank == 16
 
 
 class TestLazyLoading:

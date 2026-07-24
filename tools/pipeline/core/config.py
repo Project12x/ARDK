@@ -155,6 +155,11 @@ class ExportConfig:
     generate_headers: bool = True
     generate_metadata: bool = True
 
+    # PC Engine multi-bank background export (see Pipeline._process_pce_background)
+    generate_background_screen: bool = False
+    pce_max_banks: int = 16
+    pce_colors_per_bank: int = 16
+
     # Debug output
     save_debug_images: bool = True
     save_intermediate: bool = False
@@ -304,7 +309,8 @@ class PipelineConfig:
 
         # Validate platform
         valid_platforms = ['nes', 'genesis', 'megadrive', 'snes', 'gameboy',
-                          'gb', 'sms', 'pce', 'amiga', 'c64', 'commodore64']
+                          'gb', 'sms', 'pce', 'pcengine', 'turbografx', 'tg16',
+                          'amiga', 'c64', 'commodore64']
         if self.platform.lower() not in valid_platforms:
             raise ValueError(f"Invalid platform: {self.platform}. "
                            f"Valid: {', '.join(valid_platforms)}")
@@ -316,6 +322,8 @@ class PipelineConfig:
             self.platform = 'gameboy'
         elif self.platform.lower() == 'commodore64':
             self.platform = 'c64'
+        elif self.platform.lower() in ('pcengine', 'turbografx', 'tg16'):
+            self.platform = 'pce'
 
         # Clamp palette size to the actual target hardware. The historical
         # processing default is 16 (Genesis), which otherwise leaks into 4-color

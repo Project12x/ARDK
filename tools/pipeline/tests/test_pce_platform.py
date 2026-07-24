@@ -106,3 +106,47 @@ def test_default_palette_entries_are_valid_9bit_words():
     assert len(PCEngineConfig.default_palette) == 16
     for word in PCEngineConfig.default_palette:
         assert 0 <= word <= 511
+
+
+def test_generate_sprite_or_tile_data_prefers_sprite_cell_format_for_16_multiple_sizes():
+    from pipeline.processing import SpriteConverter
+
+    img = _indexed_image(16, 16, seed=11)
+    converter = SpriteConverter(platform=PCEngineConfig)
+
+    result = converter.generate_sprite_or_tile_data(img)
+
+    assert result == PCEngineConfig.generate_sprite_data(img)
+    # Both are 128 bytes for a 16x16 image, but the sprite-cell (plane-
+    # sequential) and bg-tile (row-interleaved-plane) layouts diverge in
+    # content for non-degenerate pixels -- assert inequality explicitly so
+    # a mutation that silently ignores the hasattr branch is caught.
+    assert result != PCEngineConfig.generate_tile_data(img)
+
+
+def test_generate_sprite_or_tile_data_falls_back_when_not_multiple_of_16():
+    from pipeline.processing import SpriteConverter
+
+    img = _indexed_image(24, 24, seed=12)
+    converter = SpriteConverter(platform=PCEngineConfig)
+
+    result = converter.generate_sprite_or_tile_data(img)
+
+    assert result == PCEngineConfig.generate_tile_data(img)
+
+
+def test_generate_sprite_or_tile_data_falls_back_for_platforms_without_sprite_cells():
+    from pipeline.platforms import NESConfig
+    from pipeline.processing import SpriteConverter
+
+    img = _indexed_image(16, 16, seed=13)
+    converter = SpriteConverter(platform=NESConfig)
+
+    result = converter.generate_sprite_or_tile_data(img)
+
+    assert result == NESConfig.generate_tile_data(img)
+
+
+def test_platform_registry_resolves_pce_via_get_platform_for_all_cli_aliases():
+    for alias in ("pce", "pcengine", "turbografx", "tg16"):
+        assert get_platform(alias) is PCEngineConfig

@@ -76,7 +76,7 @@ Examples:
     python -m tools.pipeline.cli --batch input/ -o output/ --max-gens 10 --max-cost 1.00
 
 Platforms:
-    nes, c64, genesis, snes, gameboy, sms, pce, amiga
+    nes, c64, genesis, snes, gameboy, sms, pce (or pcengine/turbografx/tg16), amiga
 
 Safety:
     - Dry-run is ON by default (use --no-dry-run to disable)
@@ -101,7 +101,8 @@ Safety:
     # Platform
     parser.add_argument('--platform', '-p', default='genesis',
                        choices=['nes', 'c64', 'commodore64', 'genesis', 'megadrive', 'snes',
-                               'gameboy', 'gb', 'sms', 'pce', 'amiga'],
+                               'gameboy', 'gb', 'sms', 'pce', 'pcengine', 'turbografx', 'tg16',
+                               'amiga'],
                        help='Target platform (default: genesis)')
 
     # Processing
@@ -113,6 +114,17 @@ Safety:
                        help='Asset category (player, enemy, etc.)')
     parser.add_argument('--collision', action='store_true',
                        help='Generate collision data')
+
+    # PC Engine multi-bank background export
+    parser.add_argument('--background', action='store_true',
+                       help='Export a whole-image PC Engine multi-bank background '
+                            'instead of per-sprite tiles (PC Engine platforms only)')
+    parser.add_argument('--pce-max-banks', type=int, default=16,
+                       help='Max PC Engine background palette banks to design, '
+                            '1-16 (default: 16, --background only)')
+    parser.add_argument('--pce-colors-per-bank', type=int, default=16,
+                       help='Colors per PC Engine background bank including backdrop, '
+                            '2-16 (default: 16, --background only)')
 
     # AI
     parser.add_argument('--ai', type=str,
@@ -179,6 +191,9 @@ def build_config(args) -> PipelineConfig:
     export = ExportConfig(
         generate_res_file=not args.no_res,
         generate_headers=not args.no_headers,
+        generate_background_screen=args.background,
+        pce_max_banks=args.pce_max_banks,
+        pce_colors_per_bank=args.pce_colors_per_bank,
     )
 
     return PipelineConfig(
