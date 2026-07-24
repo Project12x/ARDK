@@ -2,6 +2,33 @@
 
 ## Unreleased
 
+- Added `pipeline.pce_screen`, a per-tile PC Engine background palette-bank
+  optimizer. Unlike the C64 multicolor solver's exhaustive search (tractable
+  only because VIC-II's globals are chosen from a tiny fixed 16-entry
+  palette), the PCE's 512-point CRAM lattice has no small candidate set to
+  brute-force, so this is a genuine palette-*design* problem: dedup 8x8
+  tiles by exact lattice-snapped content, greedily cluster by smallest
+  color-set union until at most `max_banks` remain, design each cluster's
+  15-color palette via k-means in CIELab space, then Lloyd-refine with an
+  exact per-tile any-bank reassignment alternated against a palette
+  recompute until stable. The shared backdrop occupies index 0 of every
+  bank. 30 tests, mutation-verified (5 mutations across the squared-error
+  metric, backdrop exclusion, clustering merge direction, unused-bank
+  pruning, and the lab/rgb distance-metric mapping). One real algorithmic
+  bug found and fixed during development: the Lloyd loop's assignment step
+  was ranking banks by plain nearest-color distance while k-means (which
+  recomputes each bank's palette) minimizes sum-of-*squared* distance —
+  a mismatch between what the two alternating steps each optimize that
+  broke the classical monotonicity guarantee. Two mutations (clustering
+  merge direction, unused-bank pruning) initially survived because the
+  algorithm's own correctness makes both scenarios hard to trigger through
+  realistic image fixtures — each cluster's k-means palette is generally
+  such a good local fit for its own members that a bank is essentially
+  never organically starved of tiles by a better-fitting rival. Closed via
+  targeted tests instead: a hand-built 3-signature case with a
+  provably-diverging smallest-vs-largest union merge choice, and a
+  white-box test that mocks `reassign_tiles_to_banks` to force an
+  otherwise-unreachable all-tiles-on-one-bank assignment.
 - Modernized `PCEngineConfig` (`pipeline.platforms`) onto the canonical
   `pipeline.pce_format` codec. The legacy stub delegated background tiles
   to the SNES encoder (a mismatched layout, mislabeled as sprite format)
