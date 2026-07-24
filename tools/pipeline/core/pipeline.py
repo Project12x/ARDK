@@ -215,9 +215,14 @@ class Pipeline:
 
         if input_type == InputType.PROMPT:
             return self.generate(input_path, output_dir)
-        elif input_type == InputType.ASEPRITE:
-            return self._process_aseprite(input_path, output_dir, category)
-        elif input_type == InputType.PNG:
+        elif input_type == InputType.DIRECTORY:
+            return self.process_batch(input_path, output_dir)
+        elif input_type in (InputType.ASEPRITE, InputType.PNG):
+            dry_run_result = self._dry_run_report_for_export(input_path)
+            if dry_run_result is not None:
+                return dry_run_result
+            if input_type == InputType.ASEPRITE:
+                return self._process_aseprite(input_path, output_dir, category)
             if self.config.export.generate_background_screen:
                 if self.config.platform.lower() != 'pce':
                     return {
@@ -229,13 +234,34 @@ class Pipeline:
                     }
                 return self._process_pce_background(input_path, output_dir)
             return self._process_image(input_path, output_dir, category)
-        elif input_type == InputType.DIRECTORY:
-            return self.process_batch(input_path, output_dir)
         else:
             return {
                 "success": False,
                 "error": f"Unknown input type: {input_path}"
             }
+
+    def _dry_run_report_for_export(self, input_path: str) -> Optional[Dict[str, Any]]:
+        """Return a dry-run report dict if dry-run is active, else None.
+
+        Mirrors generate()'s check_dry_run/DryRunActive pattern for the
+        non-AI conversion paths (_process_image/_process_pce_background/
+        _process_aseprite), which previously had no safeguard gate at all
+        and wrote real files even with dry_run=True (the CLI's documented
+        default). Deliberately does NOT call check_budget(): that method
+        enforces PixelLab AI-generation cost limits, which plain local
+        image/aseprite conversion never consumes.
+        """
+        try:
+            self.safeguards.check_dry_run(f"process {input_path}")
+        except DryRunActive:
+            return {
+                "success": True,
+                "dry_run": True,
+                "report": self.safeguards.generate_dry_run_report([
+                    {"type": "process", "name": input_path}
+                ]),
+            }
+        return None
 
     def generate(
         self,

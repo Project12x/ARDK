@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+- Fixed the pipeline's dry-run safeguard not being enforced on image
+  export. `Pipeline.process()` validated input/output paths but never
+  called `Safeguards.check_dry_run()` before dispatching to
+  `_process_image`/`_process_pce_background`/`_process_aseprite` -- unlike
+  `generate()`, which correctly gates on it -- so `dry_run=True` (the CLI's
+  documented default: "Dry-run is ON by default") silently did nothing for
+  plain PNG/background/Aseprite conversion and wrote real files anyway.
+  Added a single gate in `process()` (`Pipeline._dry_run_report_for_export`)
+  covering all three real-write paths, mirroring `generate()`'s
+  check_dry_run/DryRunActive/dry-run-report pattern; deliberately does not
+  call `check_budget()` since that enforces PixelLab AI-generation cost
+  limits, which local conversion never consumes. Batch mode
+  (`process_batch()`) inherits the gate per-file through its existing
+  per-file `process()` calls, producing one dry-run report per file rather
+  than a single batch-level summary -- acceptable for now, flagged as a
+  possible future UX refinement, not a correctness gap. 4 new tests
+  (sprite export, background export, Aseprite dispatch, and a sanity check
+  that `dry_run=False` still performs real writes), 3/3 mutations caught.
 - Fixed two bugs in the PC Engine background export found by an independent
   Codex adversarial review of the CLI-wiring commits below: (1)
   `Pipeline._process_pce_background` pre-converted the source image to RGB

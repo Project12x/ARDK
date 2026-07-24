@@ -208,6 +208,126 @@ class TestSafeguardEnforcement:
         pipeline.confirm()
         assert pipeline.safeguards._confirmed
 
+    def test_dry_run_blocks_real_sprite_export(self, temp_dir):
+        """process() must not write real files when dry_run=True.
+
+        Previously process()/_process_image() never called
+        check_dry_run() anywhere in their call chain (unlike generate(),
+        which correctly gates on it) -- dry-run mode silently did nothing
+        for plain image conversion despite being the CLI's documented
+        default. Mirrors generate()'s dry-run report shape."""
+        img = Image.new("RGBA", (32, 32), (0, 0, 0, 255))
+        pixels = img.load()
+        for y in range(8, 24):
+            for x in range(8, 24):
+                pixels[x, y] = (255, 0, 0, 255)
+        img_path = Path(temp_dir) / "sprite.png"
+        img.save(img_path)
+
+        config = PipelineConfig(
+            platform="nes",
+            safeguards=SafeguardConfig(
+                dry_run=True,
+                require_confirmation=False,
+                cache_dir=str(Path(temp_dir) / ".cache"),
+            ),
+        )
+        pipeline = Pipeline(config)
+        pipeline.confirm()
+
+        output_dir = Path(temp_dir) / "output"
+        result = pipeline.process(str(img_path), str(output_dir))
+
+        assert result["success"] is True
+        assert result["dry_run"] is True
+        assert "report" in result
+        assert not output_dir.exists() or not any(output_dir.iterdir())
+
+    def test_dry_run_blocks_pce_background_export(self, temp_dir):
+        """process() must not write real files for --background exports
+        either when dry_run=True (same gap as the plain sprite path)."""
+        img = Image.new("RGB", (16, 8), (255, 0, 0))
+        img_path = Path(temp_dir) / "bg.png"
+        img.save(img_path)
+
+        config = PipelineConfig(
+            platform="pce",
+            export=ExportConfig(generate_background_screen=True),
+            safeguards=SafeguardConfig(
+                dry_run=True,
+                require_confirmation=False,
+                cache_dir=str(Path(temp_dir) / ".cache"),
+            ),
+        )
+        pipeline = Pipeline(config)
+        pipeline.confirm()
+
+        output_dir = Path(temp_dir) / "output"
+        result = pipeline.process(str(img_path), str(output_dir))
+
+        assert result["success"] is True
+        assert result["dry_run"] is True
+        assert not output_dir.exists() or not any(output_dir.iterdir())
+
+    def test_dry_run_blocks_aseprite_export_before_dispatch(self, temp_dir, monkeypatch):
+        """The dry-run gate must fire before _process_aseprite is ever
+        called, not just before _process_image/_process_pce_background --
+        a single gate in process() should cover all three real-write paths."""
+        calls = {"aseprite": 0}
+        monkeypatch.setattr(
+            Pipeline, "_process_aseprite",
+            lambda self, *a, **kw: calls.__setitem__("aseprite", calls["aseprite"] + 1),
+        )
+
+        ase_path = Path(temp_dir) / "character.ase"
+        ase_path.write_bytes(b"")  # content irrelevant -- dispatch must never reach it
+
+        config = PipelineConfig(
+            safeguards=SafeguardConfig(
+                dry_run=True,
+                require_confirmation=False,
+                cache_dir=str(Path(temp_dir) / ".cache"),
+            ),
+        )
+        pipeline = Pipeline(config)
+        pipeline.confirm()
+
+        result = pipeline.process(str(ase_path), str(Path(temp_dir) / "output"))
+
+        assert result["success"] is True
+        assert result["dry_run"] is True
+        assert calls["aseprite"] == 0
+
+    def test_no_dry_run_still_writes_real_sprite_export(self, temp_dir):
+        """Sanity check: dry_run=False (the existing tested path) must
+        still perform real conversion -- the new gate must not block it."""
+        img = Image.new("RGBA", (32, 32), (0, 0, 0, 255))
+        pixels = img.load()
+        for y in range(8, 24):
+            for x in range(8, 24):
+                pixels[x, y] = (255, 0, 0, 255)
+        img_path = Path(temp_dir) / "sprite.png"
+        img.save(img_path)
+
+        config = PipelineConfig(
+            platform="nes",
+            safeguards=SafeguardConfig(
+                dry_run=False,
+                require_confirmation=False,
+                cache_dir=str(Path(temp_dir) / ".cache"),
+            ),
+        )
+        pipeline = Pipeline(config)
+        pipeline.confirm()
+
+        output_dir = Path(temp_dir) / "output"
+        result = pipeline.process(str(img_path), str(output_dir))
+
+        assert result["success"] is True
+        assert "dry_run" not in result
+        assert output_dir.exists()
+        assert any(output_dir.iterdir())
+
 
 class TestEventEmitting:
     """Tests for event emission."""
