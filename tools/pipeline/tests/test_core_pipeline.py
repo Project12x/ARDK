@@ -474,6 +474,51 @@ class TestProcessMethods:
         # Dry-run should report success without doing work
         assert "dry_run" in result or "error" not in result
 
+    def test_pipeline_extract_palette_for_pce_uses_real_quantized_colors(self, temp_dir):
+        """_extract_palette's default (non-c64, non-forced, offline) path
+        previously fell through to the generic NES-oriented extractor for
+        every platform including pce, whose 'palette indices' PCEngineConfig
+        then silently misinterpreted as raw GRB333 words unrelated to the
+        actual sprite pixels. A transparent background + solid red sprite
+        must now produce a palette whose entries genuinely trace back to
+        the real pixel content -- verified via an exact round-trip (pure
+        red survives GRB333 quantization losslessly), which the old
+        NES-index misinterpretation could not have produced by chance."""
+        from pipeline.platforms import PCEngineConfig
+
+        img = Image.new("RGBA", (32, 32), (0, 0, 0, 0))
+        pixels = img.load()
+        for y in range(8, 24):
+            for x in range(8, 24):
+                pixels[x, y] = (255, 0, 0, 255)
+        img_path = Path(temp_dir) / "sprite.png"
+        img.save(img_path)
+
+        config = PipelineConfig(
+            platform="pce",
+            offline_mode=True,
+            safeguards=SafeguardConfig(
+                dry_run=False,
+                require_confirmation=False,
+                cache_dir=str(Path(temp_dir) / ".cache"),
+            ),
+        )
+        pipeline = Pipeline(config)
+        pipeline.confirm()
+
+        result = pipeline.process(str(img_path), str(Path(temp_dir) / "output"))
+
+        assert result["success"] is True
+        palette = result["palette"]
+        assert len(palette) == 16
+        assert all(0 <= word <= 511 for word in palette)
+        # Slot 0 is the reserved transparent placeholder (black).
+        assert palette[0] == 0x000
+        # The dominant real color (red, the only opaque content in the
+        # image) must appear and decode losslessly -- (255,0,0) is an
+        # exact GRB333 lattice point, so this is not a tolerance match.
+        assert PCEngineConfig.get_palette_rgb([palette[1]])[0] == (255, 0, 0)
+
     def test_pipeline_process_rejects_background_flag_for_non_pce_platform(self, temp_dir):
         """--background only makes sense for PC Engine's multi-bank export;
         every other platform's generate_tile_data uses one global palette."""

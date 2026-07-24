@@ -604,6 +604,61 @@ class PaletteConverter:
 
         return result[:max_colors]
 
+    def extract_pce_indices_from_image(self, img, max_colors: int = 16,
+                                       reserve_transparent: bool = True) -> List[int]:
+        """Choose deterministic GRB333 palette words for a PCE sprite image.
+
+        Unlike C64's fixed 16-entry VIC-II palette, the PC Engine has no
+        small candidate set to select from -- every color must be
+        genuinely quantized from the source pixels via
+        pce_format.rgb888_to_grb333, not looked up in a table (this is why
+        PCEngineConfig.get_palette_rgb previously received unrelated NES
+        palette indices from the generic extractor and silently
+        misinterpreted them as raw GRB333 words). When reserve_transparent
+        is true, slot zero is a placeholder that never carries real color
+        data -- PC Engine hardware sprite color 0 is genuinely transparent
+        (see PCEngineConfig.sprite_transparent), unlike C64's convention of
+        merely avoiding that slot.
+        """
+        if not 1 <= max_colors <= 16:
+            raise ValueError("max_colors must be in the range 1-16")
+
+        from .pce_format import rgb888_to_grb333
+
+        rgba = img.convert("RGBA")
+        counts: Dict[int, int] = {}
+        has_transparency = False
+        pixel_data = (rgba.get_flattened_data() if hasattr(rgba, "get_flattened_data")
+                      else rgba.getdata())
+        for r, g, b, a in pixel_data:
+            if a < 128:
+                has_transparency = True
+                continue
+            word = rgb888_to_grb333(r, g, b)
+            counts[word] = counts.get(word, 0) + 1
+
+        ranked = [word for word, _ in sorted(counts.items(), key=lambda item: (-item[1], item[0]))]
+
+        result: List[int] = []
+        if reserve_transparent or has_transparency:
+            result.append(0x000)
+
+        for word in ranked:
+            if len(result) >= max_colors:
+                break
+            if word not in result:
+                result.append(word)
+
+        # Not enough distinct colors to fill every slot: repeat the most
+        # common real color rather than inventing arbitrary fallback
+        # entries (unlike C64, which has a small fixed palette to draw
+        # spare entries from).
+        fill_value = ranked[0] if ranked else 0x000
+        while len(result) < max_colors:
+            result.append(fill_value)
+
+        return result[:max_colors]
+
     # =========================================================================
     # GAMEBOY (4 shades)
     # =========================================================================

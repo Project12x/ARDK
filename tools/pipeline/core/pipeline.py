@@ -699,6 +699,19 @@ class Pipeline:
                 img, max_colors=colors, reserve_transparent=True
             )
 
+        if self.config.platform.lower() == 'pce':
+            # PCE has no fixed candidate palette (unlike c64's small
+            # enumerable VIC-II table) -- colors must be genuinely
+            # quantized from the real pixels, not selected from a table.
+            # Without this branch, PCE fell through to the generic
+            # NES-oriented extractor below, whose NES palette indices
+            # PCEngineConfig.get_palette_rgb then silently misinterpreted
+            # as raw GRB333 words unrelated to the source art.
+            from ..palette_converter import PaletteConverter
+            return PaletteConverter().extract_pce_indices_from_image(
+                img, max_colors=colors, reserve_transparent=True
+            )
+
         if self.config.processing.palette_name:
             from ..palettes import get_genesis_palette
             return get_genesis_palette(self.config.processing.palette_name)

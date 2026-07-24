@@ -978,6 +978,11 @@ class PCEngineConfig(PlatformConfig):
     tile_height = 8
     bits_per_pixel = 4
     colors_per_palette = 16
+    # Per the console capability registry's pce component, the sprite
+    # access group's index_zero_behavior is "transparent" (distinct from
+    # the background access group's "shared_universal_background") --
+    # opaque pixels must not compete for palette slot 0.
+    sprite_transparent = True
     max_sprite_width = 32        # 16 or 32 px wide
     max_sprite_height = 64       # Up to 64 px tall
     max_sprites_total = 64       # SATB holds 64 objects

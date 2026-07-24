@@ -22,7 +22,9 @@ from pipeline.pce_format import (  # noqa: E402
     decode_palette_entry,
     encode_bg_tile,
     encode_sprite_cell,
+    rgb888_to_grb333,
 )
+from pipeline.palette_converter import PaletteConverter  # noqa: E402
 from pipeline.platforms import PCEngineConfig, get_platform  # noqa: E402
 
 
@@ -200,3 +202,106 @@ def test_generate_sprite_or_tile_data_falls_back_for_platforms_without_sprite_ce
 def test_platform_registry_resolves_pce_via_get_platform_for_all_cli_aliases():
     for alias in ("pce", "pcengine", "turbografx", "tg16"):
         assert get_platform(alias) is PCEngineConfig
+
+
+def test_sprite_transparent_is_enabled_for_hardware_transparent_index_0():
+    # Per the console capability registry's pce component, the sprite
+    # access group's index_zero_behavior is "transparent" (distinct from
+    # the background access group's "shared_universal_background") --
+    # SpriteConverter.index_sprite only excludes index 0 from opaque-pixel
+    # nearest-color search when this flag is set (getattr default False).
+    assert PCEngineConfig.sprite_transparent is True
+
+
+def test_extract_pce_indices_reserves_transparent_sprite_code():
+    img = Image.new("RGBA", (3, 1))
+    img.putdata([(0, 0, 0, 0), (255, 0, 0, 255), (0, 255, 0, 255)])
+    indices = PaletteConverter().extract_pce_indices_from_image(img, max_colors=4)
+
+    assert len(indices) == 4
+    assert indices[0] == 0x000
+    assert indices[1] == rgb888_to_grb333(255, 0, 0)
+    assert indices[2] == rgb888_to_grb333(0, 255, 0)
+
+
+def test_extract_pce_indices_ranks_by_pixel_frequency():
+    img = Image.new("RGBA", (4, 1))
+    # Green appears 3x, red 1x -- green must rank first among real colors.
+    img.putdata([(0, 255, 0, 255), (0, 255, 0, 255), (0, 255, 0, 255), (255, 0, 0, 255)])
+    indices = PaletteConverter().extract_pce_indices_from_image(
+        img, max_colors=3, reserve_transparent=False
+    )
+
+    assert indices[0] == rgb888_to_grb333(0, 255, 0)
+    assert indices[1] == rgb888_to_grb333(255, 0, 0)
+
+
+def test_extract_pce_indices_dedupes_colors_quantizing_to_the_same_word():
+    # (250, 2, 2) and (255, 0, 0) both round to the same 3-bit-per-channel
+    # GRB333 lattice point -- they must collapse to ONE palette entry, not
+    # waste two slots on what is hardware-indistinguishable color. Supplies
+    # exactly 2 genuinely distinct quantized colors for max_colors=2 so the
+    # padding-when-too-few-colors logic (tested separately) cannot mask a
+    # dedup failure by re-repeating the duplicate anyway.
+    img = Image.new("RGBA", (3, 1))
+    img.putdata([(250, 2, 2, 255), (255, 0, 0, 255), (0, 0, 255, 255)])
+    indices = PaletteConverter().extract_pce_indices_from_image(
+        img, max_colors=2, reserve_transparent=False
+    )
+
+    assert len(indices) == 2
+    assert indices.count(rgb888_to_grb333(255, 0, 0)) == 1
+    assert indices.count(rgb888_to_grb333(0, 0, 255)) == 1
+
+
+def test_extract_pce_indices_pads_to_exactly_max_colors_when_too_few_distinct():
+    img = Image.new("RGBA", (1, 1), (255, 0, 0, 255))
+    indices = PaletteConverter().extract_pce_indices_from_image(img, max_colors=16)
+
+    assert len(indices) == 16
+
+
+def test_extract_pce_indices_handles_fully_transparent_image():
+    img = Image.new("RGBA", (2, 2), (0, 0, 0, 0))
+    indices = PaletteConverter().extract_pce_indices_from_image(img, max_colors=16)
+
+    assert len(indices) == 16
+    assert all(0 <= value <= 511 for value in indices)
+
+
+def test_extract_pce_indices_ignores_rgb_behind_transparent_alpha():
+    # A fully-transparent pixel's RGB channels are meaningless (many
+    # editors leave arbitrary color data behind alpha=0) and must never
+    # contribute to the visible palette, even though that garbage color
+    # would otherwise rank as genuinely distinct from the real content.
+    img = Image.new("RGBA", (2, 1))
+    img.putdata([(123, 45, 67, 0), (255, 0, 0, 255)])
+    indices = PaletteConverter().extract_pce_indices_from_image(
+        img, max_colors=2, reserve_transparent=False
+    )
+
+    garbage_word = rgb888_to_grb333(123, 45, 67)
+    assert garbage_word not in indices
+
+
+def test_extract_pce_indices_does_not_duplicate_the_reserved_transparent_slot_value():
+    # Real opaque BLACK pixels quantize to the same 0x000 word as the
+    # reserved transparent placeholder. That must not consume a second
+    # slot and silently starve a genuinely different color out of the
+    # limited palette -- black is common in real sprite art (outlines,
+    # shading).
+    img = Image.new("RGBA", (4, 1))
+    img.putdata([(0, 0, 0, 255), (0, 0, 0, 255), (0, 0, 0, 255), (255, 0, 0, 255)])
+    indices = PaletteConverter().extract_pce_indices_from_image(
+        img, max_colors=2, reserve_transparent=True
+    )
+
+    assert indices == [0x000, rgb888_to_grb333(255, 0, 0)]
+
+
+def test_extract_pce_indices_rejects_invalid_max_colors():
+    img = Image.new("RGBA", (1, 1), (0, 0, 0, 255))
+    with pytest.raises(ValueError, match="1-16"):
+        PaletteConverter().extract_pce_indices_from_image(img, max_colors=0)
+    with pytest.raises(ValueError, match="1-16"):
+        PaletteConverter().extract_pce_indices_from_image(img, max_colors=17)

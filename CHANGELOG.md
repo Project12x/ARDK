@@ -2,6 +2,36 @@
 
 ## Unreleased
 
+- Built a real PC Engine sprite palette quantizer, closing a semantic
+  mismatch found by an independent Codex adversarial review of the
+  CLI-wiring commits. `Pipeline._extract_palette` had no PC Engine special
+  case (only C64 did), so PCE sprite export fell through to the generic,
+  NES-only `PaletteExtractor.extract_from_image`, whose NES palette
+  indices (0x00-0x3F) `PCEngineConfig.get_palette_rgb` then silently
+  misinterpreted as raw 9-bit GRB333 CRAM words -- PCE sprite output
+  colors were unrelated to the source art. Unlike C64's small fixed
+  16-color VIC-II table, PCE has no small candidate palette to select
+  from; colors must be genuinely quantized from the real pixels. Added
+  `PaletteConverter.extract_pce_indices_from_image` (palette_converter.py,
+  structurally parallel to the established `extract_c64_indices_from_image`
+  pattern): samples real opaque pixel content, quantizes via
+  `pce_format.rgb888_to_grb333`, ranks by frequency, dedupes colors that
+  quantize to the same GRB333 lattice point, and pads to exactly
+  `max_colors` entries. Wired into `_extract_palette` as a new `platform
+  == 'pce'` branch (case-insensitive, ahead of the AI/generic paths).
+  Also added `PCEngineConfig.sprite_transparent = True` (previously unset;
+  only `C64Config` had it) so `SpriteConverter.index_sprite`'s existing
+  `first_opaque_index` guard stops letting opaque pixels compete for
+  palette slot 0 -- PC Engine hardware sprite color 0 is genuinely
+  transparent (`index_zero_behavior: "transparent"` in the console
+  capability registry's sprite access group), a different policy from the
+  background group's shared-backdrop convention `pce_screen.py` already
+  implements. 12 new tests (reservation, frequency ranking, dedup against
+  both same-quantized-color duplicates and the reserved placeholder,
+  padding, fully-transparent images, an end-to-end pipeline test proving
+  a lossless red round-trip), plus 2 tests added after mutation testing
+  surfaced real edge-case gaps (transparent-alpha RGB leakage, black
+  colliding with the reserved slot). 6/6 mutations caught.
 - Fixed PC Engine sprite export silently accepting hardware-invalid
   composite sizes. `PCEngineConfig.generate_sprite_data`'s guard only
   checked `width % 16 or height % 16`, so a size like 48x48 -- which tiles
