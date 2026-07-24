@@ -1,0 +1,108 @@
+"""PC Engine platform-config coverage: image export through pce_format.
+
+The legacy PCEngineConfig stub delegated background tiles to the SNES
+encoder (layout-equivalent by coincidence, documented as sprites — wrong on
+both counts) and had no sprite export at all. These tests pin the platform
+config to the canonical ``pipeline.pce_format`` codec.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+import random
+import sys
+
+import pytest
+from PIL import Image
+
+TOOLS_ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(TOOLS_ROOT))
+
+from pipeline.pce_format import (  # noqa: E402
+    decode_palette_entry,
+    encode_bg_tile,
+    encode_sprite_cell,
+)
+from pipeline.platforms import PCEngineConfig, get_platform  # noqa: E402
+
+
+def _indexed_image(width: int, height: int, seed: int = 7) -> Image.Image:
+    # Random (not arithmetic) pixel values: an earlier arithmetic formula
+    # here accidentally made the tile at (tx=1, ty=0) byte-identical to the
+    # tile at (tx=0, ty=1) for a 16x16 image (shifting x or y by 8 each
+    # added the same +8 mod 16 to every pixel), which let a tx/ty loop-order
+    # mutation in generate_tile_data slip past this test undetected.
+    rng = random.Random(seed)
+    img = Image.new("P", (width, height))
+    img.putdata([rng.randrange(16) for _ in range(width * height)])
+    return img
+
+
+def _pixels(img: Image.Image) -> list[list[int]]:
+    data = list(img.getdata())
+    w, h = img.size
+    return [[data[y * w + x] & 0x0F for x in range(w)] for y in range(h)]
+
+
+def test_platform_registry_resolves_pce_aliases():
+    for alias in ("pce", "pcengine", "turbografx"):
+        assert get_platform(alias) is PCEngineConfig
+
+
+def test_identity_metadata_is_populated():
+    assert PCEngineConfig.full_name == "NEC PC Engine / TurboGrafx-16"
+    assert PCEngineConfig.manufacturer == "NEC"
+    assert PCEngineConfig.year == 1987
+    assert PCEngineConfig.screen_width == 256
+    assert PCEngineConfig.screen_height == 239
+    assert PCEngineConfig.max_sprites_total == 64
+    assert PCEngineConfig.max_sprites_per_line == 16
+
+
+def test_tile_data_matches_the_canonical_bg_codec():
+    img = _indexed_image(16, 16)
+    data = PCEngineConfig.generate_tile_data(img)
+    assert len(data) == 4 * 32
+    grid = _pixels(img)
+    expected = bytearray()
+    for ty in range(2):
+        for tx in range(2):
+            tile = [row[tx * 8 : tx * 8 + 8] for row in grid[ty * 8 : ty * 8 + 8]]
+            expected.extend(encode_bg_tile(tile))
+    assert data == bytes(expected)
+
+
+def test_sprite_data_matches_the_canonical_cell_codec():
+    # 2x2 cells (not 1 row): a cy/cx loop-order bug is invisible with only
+    # one cell row, the same gap the bg-tile test fixture had.
+    img = _indexed_image(32, 32, seed=3)
+    data = PCEngineConfig.generate_sprite_data(img)
+    assert len(data) == 4 * 128
+    grid = _pixels(img)
+    expected = bytearray()
+    for cy in range(2):
+        for cx in range(2):
+            cell = [row[cx * 16 : cx * 16 + 16] for row in grid[cy * 16 : cy * 16 + 16]]
+            expected.extend(encode_sprite_cell(cell))
+    assert data == bytes(expected)
+
+
+def test_sprite_data_rejects_non_cell_dimensions():
+    with pytest.raises(ValueError, match="multiple of 16"):
+        PCEngineConfig.generate_sprite_data(_indexed_image(24, 16))
+
+
+def test_palette_rgb_uses_full_range_scaling():
+    # Channel value 7 must scale to 255, not the legacy 252 (7 * 36).
+    white = PCEngineConfig.get_palette_rgb([0b111_111_111])[0]
+    assert white == (255, 255, 255)
+    # Word 0b101_011_110: g=5, r=3, b=6 -> rounded 255*v/7 per channel.
+    g, r, b = decode_palette_entry(0b101_011_110)
+    rgb = PCEngineConfig.get_palette_rgb([0b101_011_110])[0]
+    assert rgb == (round(r * 255 / 7), round(g * 255 / 7), round(b * 255 / 7))
+
+
+def test_default_palette_entries_are_valid_9bit_words():
+    assert len(PCEngineConfig.default_palette) == 16
+    for word in PCEngineConfig.default_palette:
+        assert 0 <= word <= 511

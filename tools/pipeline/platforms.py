@@ -959,20 +959,42 @@ class AmigaAGAConfig(AmigaConfig):
 
 
 class PCEngineConfig(PlatformConfig):
-    """NEC PC Engine / TurboGrafx-16"""
+    """NEC PC Engine / TurboGrafx-16
+
+    Tile/sprite/palette encoding delegates to ``pipeline.pce_format``, the
+    byte-exact codec for the console registry's ``pce`` target (see
+    ``configs/console_registry.py`` / ``profiles/capabilities/
+    console_registry.v1.json``). Import is deferred to method bodies:
+    platforms.py has no intra-package imports at module scope and
+    pce_format has no reason to depend on platforms.py.
+    """
 
     name = "PCEngine"
+    full_name = "NEC PC Engine / TurboGrafx-16"
+    manufacturer = "NEC"
+    year = 1987
+    generation = 4
     tile_width = 8
     tile_height = 8
     bits_per_pixel = 4
     colors_per_palette = 16
-    max_sprite_width = 32       # 16 or 32 px wide
-    max_sprite_height = 64      # Up to 64 px tall
-    bytes_per_tile = 32         # 4bpp
+    max_sprite_width = 32        # 16 or 32 px wide
+    max_sprite_height = 64       # Up to 64 px tall
+    max_sprites_total = 64       # SATB holds 64 objects
+    max_sprites_per_line = 16    # ares vdc.hpp: adaptive_array<Object, 16>
+    bytes_per_tile = 32          # 4bpp background tile (pce_4bpp_planar)
     output_extension = ".bin"
+    screen_width = 256
+    screen_height = 239
+    video_chip = "VDC/VCE"
+    cpu_name = "HuC6280"
+    cpu_family = "6502"
+    cpu_bits = 8
+    cpu_endian = "little"
+    vram_size = 65536
 
-    # PC Engine 9-bit RGB (512 colors)
-    # Format: GGGRRRBBB
+    # PC Engine 9-bit GRB CRAM word (512 colors). Values are pce_grb333
+    # words as produced by pipeline.pce_format.encode_palette_entry.
     palette_rgb = {}
     default_palette = [0x000, 0x1B6, 0x0DB, 0x1FF,
                        0x092, 0x124, 0x1B6, 0x007,
@@ -981,10 +1003,10 @@ class PCEngineConfig(PlatformConfig):
 
     @classmethod
     def _pce_to_rgb(cls, pce: int) -> Tuple[int, int, int]:
-        g = ((pce >> 6) & 0x7) * 36
-        r = ((pce >> 3) & 0x7) * 36
-        b = (pce & 0x7) * 36
-        return (r, g, b)
+        from pipeline.pce_format import decode_palette_entry
+
+        g, r, b = decode_palette_entry(pce)
+        return (round(r * 255 / 7), round(g * 255 / 7), round(b * 255 / 7))
 
     @classmethod
     def get_palette_rgb(cls, palette_indices: List[int]) -> List[Tuple[int, int, int]]:
@@ -992,9 +1014,62 @@ class PCEngineConfig(PlatformConfig):
 
     @classmethod
     def generate_tile_data(cls, indexed_img: Image.Image) -> bytes:
-        """PCE tile format: similar to SNES 4bpp"""
-        # PCE uses same interleaved format as SNES for sprites
-        return SNESConfig.generate_tile_data(indexed_img)
+        """Encode an indexed image as consecutive 8x8 pce_4bpp_planar tiles.
+
+        Tiles are read left-to-right, top-to-bottom; image dimensions must
+        be exact multiples of 8x8.
+        """
+        from pipeline.pce_format import encode_bg_tile
+
+        width, height = indexed_img.size
+        if width % 8 or height % 8:
+            raise ValueError(
+                f"PCE background tile export requires dimensions that are a "
+                f"multiple of 8x8; got {width}x{height}"
+            )
+        pixels = list(indexed_img.getdata())
+        out = bytearray()
+        for ty in range(height // 8):
+            for tx in range(width // 8):
+                tile = [
+                    [
+                        pixels[(ty * 8 + row) * width + (tx * 8 + col)] & 0x0F
+                        for col in range(8)
+                    ]
+                    for row in range(8)
+                ]
+                out.extend(encode_bg_tile(tile))
+        return bytes(out)
+
+    @classmethod
+    def generate_sprite_data(cls, indexed_img: Image.Image) -> bytes:
+        """Encode an indexed image as consecutive 16x16 sprite cells.
+
+        Cells are read left-to-right, top-to-bottom; image dimensions must
+        be exact multiples of 16x16 (the PCE's smallest hardware sprite
+        cell; 16/32-wide and 16/32/48/64-tall sprites are built from these).
+        """
+        from pipeline.pce_format import encode_sprite_cell
+
+        width, height = indexed_img.size
+        if width % 16 or height % 16:
+            raise ValueError(
+                f"PCE sprite cell export requires dimensions that are a "
+                f"multiple of 16x16; got {width}x{height}"
+            )
+        pixels = list(indexed_img.getdata())
+        out = bytearray()
+        for cy in range(height // 16):
+            for cx in range(width // 16):
+                cell = [
+                    [
+                        pixels[(cy * 16 + row) * width + (cx * 16 + col)] & 0x0F
+                        for col in range(16)
+                    ]
+                    for row in range(16)
+                ]
+                out.extend(encode_sprite_cell(cell))
+        return bytes(out)
 
 
 class C64Config(PlatformConfig):

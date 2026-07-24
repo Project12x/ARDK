@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- Modernized `PCEngineConfig` (`pipeline.platforms`) onto the canonical
+  `pipeline.pce_format` codec. The legacy stub delegated background tiles
+  to the SNES encoder (a mismatched layout, mislabeled as sprite format)
+  and had no sprite export at all. `generate_tile_data` now emits
+  `pce_4bpp_planar` tiles and a new `generate_sprite_data` emits
+  `pce_sprite_16x16_4bpp_planar` cells, both via `pce_format`; palette RGB
+  conversion now decodes the real GRB333 channel layout and scales to the
+  full 0-255 range (was a stale 7*36=252 ceiling). Identity/hardware
+  metadata (full name, manufacturer, year, screen resolution, sprite
+  limits, CPU) is populated to match the console registry's `pce` target.
+  7 tests, mutation-verified (tile loop order, sprite-cell loop order,
+  RGB channel divisor) after two of the three initial test fixtures
+  turned out to have accidental symmetries that hid real mutations —
+  documented in the test file so the gap doesn't recur.
 - Added `pipeline.pce_format`, the byte-exact PC Engine codec for the
   registry's three `pce` format contracts: 32-byte `pce_4bpp_planar`
   background tiles (row-interleaved plane pairs), 128-byte
