@@ -76,7 +76,7 @@ Examples:
     python -m tools.pipeline.cli --batch input/ -o output/ --max-gens 10 --max-cost 1.00
 
 Platforms:
-    nes, c64, genesis, snes, gameboy, sms, pce (or pcengine/turbografx/tg16), amiga
+    See --platform's own help for the full, registry-derived alias list.
 
 Safety:
     - Dry-run is ON by default (use --no-dry-run to disable)
@@ -98,11 +98,14 @@ Safety:
     parser.add_argument('--status', action='store_true',
                        help='Show pipeline status and exit')
 
-    # Platform
+    # Platform. Choices are derived directly from platforms.PLATFORMS
+    # rather than hand-copied, so this list can never again drift out of
+    # sync with what the registry actually supports (it previously
+    # covered only 8 of 16 platform families, silently rejecting fully
+    # working platforms like gba/neogeo/msx/lynx/cga/atari2600/gbc/amigaaga).
+    from pipeline.platforms import PLATFORMS
     parser.add_argument('--platform', '-p', default='genesis',
-                       choices=['nes', 'c64', 'commodore64', 'genesis', 'megadrive', 'snes',
-                               'gameboy', 'gb', 'sms', 'pce', 'pcengine', 'turbografx', 'tg16',
-                               'amiga'],
+                       choices=sorted(PLATFORMS.keys()),
                        help='Target platform (default: genesis)')
 
     # Processing

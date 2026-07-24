@@ -2,6 +2,49 @@
 
 ## Unreleased
 
+- Unified the pipeline's four drifted platform-alias sources, closing a
+  gap found by an independent Codex adversarial review of the CLI-wiring
+  commits. Platform aliases were independently maintained in cli.py's
+  argparse choices, `PipelineConfig._validate()`'s allowlist,
+  `platforms.PLATFORMS`, and the console capability registry
+  (`tools/configs/console_registry.py`) -- and had already drifted: 8 of
+  `PLATFORMS`' 16 platform families (gba, neogeo, msx, lynx, cga,
+  atari2600, gbc, amigaaga) were fully wired and resolvable via
+  `get_platform()` directly, but `PipelineConfig(platform='gba')` and
+  `--platform gba` both raised/rejected anyway, since cli.py and
+  `_validate()` each hand-maintained a separate, narrower 8-family list.
+  Investigated whether the console capability registry could become the
+  single source of truth for all four locations (per its explicit design
+  as the upstream fact source for Genesis and PCE's byte-exact codecs) and
+  found this unrealistic for now: it models only 5 of 16 platform families
+  and its `ConsoleTarget`/`DisplayDomain` dataclasses carry pure hardware-
+  capability data with no equivalent to `PlatformConfig`'s executable
+  image-encoding classmethods (`generate_tile_data`,
+  `get_palette_rgb`, etc.), so it cannot replace `PLATFORMS`' dispatch
+  role. Instead:
+  - `platforms.PLATFORMS` is now the single source `cli.py`'s
+    `--platform` choices and `PipelineConfig._validate()` both derive
+    from (`sorted(PLATFORMS.keys())` / delegating to `get_platform()`)
+    rather than hand-copying a separate list, so these two can no longer
+    drift from `PLATFORMS` for anything already registered there.
+  - `get_platform()`'s normalization now strips underscores in addition
+    to hyphens/spaces, matching the registry's `normalize_console_token`,
+    closing `pc_engine`/`mega_drive`-style aliases.
+  - Added the specific alias gaps found against the registry for the 5
+    platform families it models: `fc` (NES), `segagenesis`/`sega_genesis`
+    (Genesis), `supernintendo`/`super_nintendo`/`super nintendo` (SNES),
+    `turbografx16` (PCE, an exact spelling mismatch underscore-stripping
+    alone can't fix). Game Boy was already fully aligned and needed no
+    change.
+  - Extended `PipelineConfig._validate()`'s canonical-form normalization
+    (needed because `Pipeline.platform_config`'s actual dispatch and the
+    c64/genesis/pce exact-string special cases elsewhere don't go through
+    `get_platform()`'s stronger normalization) to cover the new
+    behaviorally-significant aliases (`sega_genesis`->`genesis`,
+    `turbografx16`/`pc_engine`->`pce`).
+  - New `test_platforms_registry.py` (parametrized over every
+    `PLATFORMS` entry) plus 2 new `PipelineConfig` tests. 6/6 mutations
+    caught.
 - Built a real PC Engine sprite palette quantizer, closing a semantic
   mismatch found by an independent Codex adversarial review of the
   CLI-wiring commits. `Pipeline._extract_palette` had no PC Engine special

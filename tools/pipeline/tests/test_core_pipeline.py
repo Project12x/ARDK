@@ -70,6 +70,29 @@ class TestPipelineConfig:
         for alias in ("pcengine", "turbografx", "tg16"):
             assert PipelineConfig(platform=alias).platform == "pce"
 
+    def test_all_platforms_registry_families_are_accepted(self):
+        """PipelineConfig must accept every alias platforms.PLATFORMS
+        supports, not a separately hand-maintained subset. Previously only
+        8 of 16 platform families were reachable via PipelineConfig even
+        though get_platform() already resolved all of them -- e.g.
+        PipelineConfig(platform='gba') raised ValueError despite
+        get_platform('gba') working fine."""
+        from pipeline.platforms import PLATFORMS
+
+        for alias in PLATFORMS:
+            PipelineConfig(platform=alias)  # must not raise
+
+    def test_new_registry_aliases_normalize_to_their_exact_string_significant_canonical_form(self):
+        """Aliases that some pipeline stage compares against with an exact
+        string (the genesis .res-file special case, the pce --background
+        gate) must normalize to that canonical spelling regardless of
+        which valid spelling was typed -- including the separator-
+        containing forms only reachable after widening get_platform()'s
+        normalization to also strip underscores."""
+        assert PipelineConfig(platform="sega_genesis").platform == "genesis"
+        assert PipelineConfig(platform="turbografx16").platform == "pce"
+        assert PipelineConfig(platform="pc_engine").platform == "pce"
+
     def test_custom_safeguards(self):
         """Custom safeguard config should be used."""
         safeguards = SafeguardConfig(

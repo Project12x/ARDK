@@ -307,22 +307,38 @@ class PipelineConfig:
         if self.safeguards is None:
             self.safeguards = SafeguardConfig()
 
-        # Validate platform
-        valid_platforms = ['nes', 'genesis', 'megadrive', 'snes', 'gameboy',
-                          'gb', 'sms', 'pce', 'pcengine', 'turbografx', 'tg16',
-                          'amiga', 'c64', 'commodore64']
-        if self.platform.lower() not in valid_platforms:
-            raise ValueError(f"Invalid platform: {self.platform}. "
-                           f"Valid: {', '.join(valid_platforms)}")
+        # Validate platform. Delegates to platforms.PLATFORMS (via
+        # get_platform's alias resolution) instead of maintaining a
+        # separate allowlist here -- a hand-copied list previously covered
+        # only 8 of PLATFORMS' 16 platform families, silently rejecting
+        # platforms (gba, neogeo, msx, lynx, cga, atari2600, gbc, amigaaga)
+        # that were already fully wired into the registry and reachable
+        # via get_platform() directly.
+        from ..platforms import PLATFORMS, get_platform
+        try:
+            get_platform(self.platform)
+        except ValueError:
+            raise ValueError(
+                f"Invalid platform: {self.platform}. "
+                f"Valid: {', '.join(sorted(PLATFORMS.keys()))}"
+            )
 
-        # Normalize platform name
+        # Normalize platform name to the canonical PLATFORMS spelling for
+        # every alias that some downstream stage compares against with an
+        # exact string (Pipeline.platform_config's bare
+        # PLATFORMS.get(x.lower()) dispatch does not strip separators the
+        # way get_platform() does; _extract_palette/_export_results/
+        # process()'s c64/genesis/pce special cases likewise need the
+        # canonical spelling regardless of which alias was typed).
         if self.platform.lower() == 'megadrive':
+            self.platform = 'genesis'
+        elif self.platform.lower().replace('_', '') == 'segagenesis':
             self.platform = 'genesis'
         elif self.platform.lower() == 'gb':
             self.platform = 'gameboy'
         elif self.platform.lower() == 'commodore64':
             self.platform = 'c64'
-        elif self.platform.lower() in ('pcengine', 'turbografx', 'tg16'):
+        elif self.platform.lower().replace('_', '') in ('pcengine', 'turbografx', 'turbografx16', 'tg16'):
             self.platform = 'pce'
 
         # Clamp palette size to the actual target hardware. The historical

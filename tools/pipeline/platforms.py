@@ -1925,6 +1925,7 @@ PLATFORMS: Dict[str, type] = {
     # Nintendo
     'nes': NESConfig,
     'famicom': NESConfig,
+    'fc': NESConfig,
     'gb': GameBoyConfig,
     'gameboy': GameBoyConfig,
     'dmg': GameBoyConfig,
@@ -1934,10 +1935,12 @@ PLATFORMS: Dict[str, type] = {
     'snes': SNESConfig,
     'superfamicom': SNESConfig,
     'sfc': SNESConfig,
+    'supernintendo': SNESConfig,
     # Sega
     'genesis': GenesisConfig,
     'megadrive': GenesisConfig,
     'md': GenesisConfig,
+    'segagenesis': GenesisConfig,
     'sms': MasterSystemConfig,
     'mastersystem': MasterSystemConfig,
     'gamegear': MasterSystemConfig,  # Same tile format, different palette
@@ -1946,6 +1949,7 @@ PLATFORMS: Dict[str, type] = {
     'pce': PCEngineConfig,
     'pcengine': PCEngineConfig,
     'turbografx': PCEngineConfig,
+    'turbografx16': PCEngineConfig,
     'tg16': PCEngineConfig,
     # Commodore
     'amiga': AmigaConfig,
@@ -1984,7 +1988,7 @@ PLATFORMS: Dict[str, type] = {
 
 def get_platform(name: str) -> PlatformConfig:
     """Get platform config by name"""
-    key = name.lower().replace('-', '').replace(' ', '')
+    key = name.lower().replace('-', '').replace(' ', '').replace('_', '')
     if key not in PLATFORMS:
         available = ', '.join(sorted(set(PLATFORMS.values().__class__.__name__ for v in PLATFORMS.values())))
         raise ValueError(f"Unknown platform: {name}. Available: {list(set(p.name for p in PLATFORMS.values()))}")
