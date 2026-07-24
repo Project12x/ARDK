@@ -1,8 +1,12 @@
 # Art Optimization Handoff
 
-Last updated: 2026-07-22
+Last updated: 2026-07-24
 
 ## Current Integration Status
+
+The next C64-specific, source-pinned background-catalog follow-up is scoped in
+`docs/C64_SOURCE_TILE_CATALOG_HANDOFF.md`. It is deliberately separate from the
+active PC Engine capability line and from consumer-specific Zelda data.
 
 - The original `codex/art-optimization-contract` line was fetched at
   `e6f9c40` and merged into local canonical `master` by merge commit `b827c18`.
