@@ -2,6 +2,26 @@
 
 ## Unreleased
 
+- Fixed PC Engine sprite export silently accepting hardware-invalid
+  composite sizes. `PCEngineConfig.generate_sprite_data`'s guard only
+  checked `width % 16 or height % 16`, so a size like 48x48 -- which tiles
+  cleanly into 16x16 cells but is not a shape any real PCE sprite can be
+  (hardware width is only ever 16 or 32) -- was silently accepted and
+  encoded as a 3x3-cell sprite blob for a composite that cannot exist on
+  real hardware. Added `PCEngineConfig.VALID_SPRITE_SIZES`, an explicit
+  frozenset of the 8 real HuC6270 SATB composites (width in {16, 32},
+  height in {16, 32, 48, 64} -- previously only prose in a docstring), and
+  tightened `generate_sprite_data`'s guard to check membership in it. The
+  existing, correct "not a 16-multiple falls back to background-tile
+  format" behavior (e.g. 24x24) is unchanged and still covered by its
+  existing test -- only sizes that tile cleanly but aren't real hardware
+  composites now raise, propagating through
+  `SpriteConverter.generate_sprite_or_tile_data`'s dispatcher rather than
+  silently downgrading to a different, mislabeled byte format. Found by an
+  independent Codex adversarial review of the CLI-wiring commits. 8 new
+  tests (constant contents, all 8 valid sizes accepted, 4 invalid-but-16-
+  multiple sizes rejected, dispatcher-level propagation), 3/3 mutations
+  caught.
 - Fixed the pipeline's dry-run safeguard not being enforced on image
   export. `Pipeline.process()` validated input/output paths but never
   called `Safeguards.check_dry_run()` before dispatching to

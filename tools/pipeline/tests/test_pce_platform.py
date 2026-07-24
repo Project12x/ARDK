@@ -88,8 +88,42 @@ def test_sprite_data_matches_the_canonical_cell_codec():
 
 
 def test_sprite_data_rejects_non_cell_dimensions():
-    with pytest.raises(ValueError, match="multiple of 16"):
+    with pytest.raises(ValueError, match="valid hardware sprite composite size"):
         PCEngineConfig.generate_sprite_data(_indexed_image(24, 16))
+
+
+def test_valid_sprite_sizes_constant_matches_the_real_hardware_composites():
+    # HuC6270 SATB encodes sprite width as 1 bit (16 or 32) and height as a
+    # 2-bit field (16/32/48/64) -- exactly 8 valid single-sprite composites.
+    # Not enumerated anywhere else in the codebase before this fix (was
+    # prose in generate_sprite_data's docstring only).
+    assert PCEngineConfig.VALID_SPRITE_SIZES == frozenset({
+        (16, 16), (16, 32), (16, 48), (16, 64),
+        (32, 16), (32, 32), (32, 48), (32, 64),
+    })
+
+
+@pytest.mark.parametrize("width,height", sorted(PCEngineConfig.VALID_SPRITE_SIZES))
+def test_sprite_data_accepts_every_valid_hardware_composite_size(width, height):
+    img = _indexed_image(width, height, seed=width * 100 + height)
+    data = PCEngineConfig.generate_sprite_data(img)
+    assert len(data) == (width // 16) * (height // 16) * 128
+
+
+@pytest.mark.parametrize("width,height", [
+    (48, 48),  # tiles cleanly into 16x16 cells, but width=48 is not a real hardware width
+    (64, 16),  # width=64 exceeds the max hardware sprite width (32)
+    (16, 80),  # height=80 is a 16-multiple but not in the valid {16,32,48,64} set
+    (32, 96),  # height=96 likewise not a real hardware height
+])
+def test_sprite_data_rejects_16_multiple_but_hardware_invalid_composite(width, height):
+    # These are the exact cases the old `width % 16 or height % 16` guard
+    # silently ACCEPTED (not even a fallback -- a genuine wrong-format
+    # accept), producing sprite-cell-formatted bytes for a composite size
+    # no real PCE hardware sprite can be. Found by an independent Codex
+    # adversarial review of the CLI-wiring commits.
+    with pytest.raises(ValueError, match="valid hardware sprite composite size"):
+        PCEngineConfig.generate_sprite_data(_indexed_image(width, height))
 
 
 def test_palette_rgb_uses_full_range_scaling():
@@ -133,6 +167,22 @@ def test_generate_sprite_or_tile_data_falls_back_when_not_multiple_of_16():
     result = converter.generate_sprite_or_tile_data(img)
 
     assert result == PCEngineConfig.generate_tile_data(img)
+
+
+def test_generate_sprite_or_tile_data_propagates_error_for_hardware_invalid_composite():
+    # 48x48 tiles cleanly into 16x16 cells (so the dispatcher's own
+    # width%16==0/height%16==0 check passes and it calls generate_sprite_data
+    # directly), but 48 is not a real PCE hardware sprite width -- the
+    # dispatcher must let generate_sprite_data's rejection propagate, not
+    # silently downgrade to background-tile-format bytes labeled as a
+    # sprite (the bug an independent Codex review flagged).
+    from pipeline.processing import SpriteConverter
+
+    img = _indexed_image(48, 48, seed=48)
+    converter = SpriteConverter(platform=PCEngineConfig)
+
+    with pytest.raises(ValueError, match="valid hardware sprite composite size"):
+        converter.generate_sprite_or_tile_data(img)
 
 
 def test_generate_sprite_or_tile_data_falls_back_for_platforms_without_sprite_cells():

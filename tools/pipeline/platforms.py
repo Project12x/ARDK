@@ -1001,6 +1001,16 @@ class PCEngineConfig(PlatformConfig):
                        0x038, 0x1C0, 0x03F, 0x1B6,
                        0x1F8, 0x0DB, 0x16D, 0x1FF]
 
+    # The HuC6270 SATB encodes sprite width as 1 bit (16 or 32) and height
+    # as a 2-bit field (16/32/48/64) -- exactly 8 valid single-sprite
+    # composite sizes built from 16x16 cells. Not every multiple-of-16
+    # width/height pair is a real hardware sprite shape (e.g. 48x48 tiles
+    # cleanly into cells but no such single sprite exists).
+    VALID_SPRITE_SIZES: frozenset = frozenset({
+        (16, 16), (16, 32), (16, 48), (16, 64),
+        (32, 16), (32, 32), (32, 48), (32, 64),
+    })
+
     @classmethod
     def _pce_to_rgb(cls, pce: int) -> Tuple[int, int, int]:
         from pipeline.pce_format import decode_palette_entry
@@ -1046,16 +1056,19 @@ class PCEngineConfig(PlatformConfig):
         """Encode an indexed image as consecutive 16x16 sprite cells.
 
         Cells are read left-to-right, top-to-bottom; image dimensions must
-        be exact multiples of 16x16 (the PCE's smallest hardware sprite
-        cell; 16/32-wide and 16/32/48/64-tall sprites are built from these).
+        be one of the 8 real hardware sprite composite sizes
+        (VALID_SPRITE_SIZES) -- not merely a multiple of 16x16, since e.g.
+        48x48 tiles cleanly into cells but is not a shape any single real
+        PCE sprite can be (width is only ever 16 or 32).
         """
         from pipeline.pce_format import encode_sprite_cell
 
         width, height = indexed_img.size
-        if width % 16 or height % 16:
+        if (width, height) not in cls.VALID_SPRITE_SIZES:
             raise ValueError(
-                f"PCE sprite cell export requires dimensions that are a "
-                f"multiple of 16x16; got {width}x{height}"
+                f"PCE sprite export requires a valid hardware sprite "
+                f"composite size (width in {{16, 32}}, height in "
+                f"{{16, 32, 48, 64}}); got {width}x{height}"
             )
         pixels = list(indexed_img.getdata())
         out = bytearray()
