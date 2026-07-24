@@ -219,7 +219,7 @@ class Pipeline:
             return self._process_aseprite(input_path, output_dir, category)
         elif input_type == InputType.PNG:
             if self.config.export.generate_background_screen:
-                if self.config.platform != 'pce':
+                if self.config.platform.lower() != 'pce':
                     return {
                         "success": False,
                         "error": (
@@ -418,7 +418,11 @@ class Pipeline:
         os.makedirs(output_dir, exist_ok=True)
 
         self._emit_progress(0, "Designing PC Engine background banks...", "pce_background")
-        img = Image.open(input_path).convert('RGB')
+        # Deliberately NOT converted to RGB here: optimize_pce_background_screen
+        # does its own alpha-transparency rejection based on the raw image
+        # mode before its own internal RGB conversion. Pre-converting here
+        # would silently discard genuine transparency instead of raising.
+        img = Image.open(input_path)
         screen = optimize_pce_background_screen(
             img,
             max_banks=self.config.export.pce_max_banks,

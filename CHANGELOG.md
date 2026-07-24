@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+- Fixed two bugs in the PC Engine background export found by an independent
+  Codex adversarial review of the CLI-wiring commits below: (1)
+  `Pipeline._process_pce_background` pre-converted the source image to RGB
+  before calling `optimize_pce_background_screen`, which silently defeated
+  that function's own alpha-transparency rejection check (it inspects the
+  raw input's mode before its own internal RGB conversion) -- genuinely
+  transparent PNG backgrounds were encoding arbitrary garbage RGB in place
+  of transparency instead of failing loudly; (2) the new `--background`
+  platform gate compared `self.config.platform != 'pce'` case-sensitively,
+  so `PipelineConfig(platform="PCE")` -- which `PipelineConfig` itself
+  already accepts without normalizing, unlike its `gb`/`commodore64`/
+  `megadrive` aliases -- was incorrectly rejected. 3 new tests. Several
+  other real findings from the same review (a PCE sprite palette semantic
+  mismatch, the sprite/tile dispatch's silent wrong-format fallback for
+  invalid PCE sprite dimensions, and alias drift across four separate
+  platform-name sources including the console capability registry) are
+  larger, separable design tasks and were deliberately left for follow-up
+  work rather than folded into this fix.
 - Wired PC Engine through the pipeline CLI's actual image export path.
   Previously `pce_format`/`pce_screen`/`PCEngineConfig` existed only as
   library pieces with nothing end-to-end calling them. Two independent gaps

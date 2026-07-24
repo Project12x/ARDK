@@ -423,6 +423,88 @@ class TestProcessMethods:
         assert metadata["height_tiles"] == 1
         assert 1 <= metadata["bank_count"] <= 2
 
+    def test_pipeline_process_pce_background_rejects_genuine_transparency(self, temp_dir):
+        """_process_pce_background must let optimize_pce_background_screen's
+        own alpha-transparency rejection fire, not silently discard alpha by
+        pre-converting to RGB before calling it. A background source with
+        real (non-fully-opaque) transparent pixels must fail loudly, not
+        quietly encode arbitrary garbage RGB in place of transparency.
+
+        Matches this pipeline's established convention (no other stage in
+        _process_image's call chain catches and dict-ifies internal
+        ValueErrors either -- they propagate to the CLI's top-level
+        try/except), rather than inventing a new catch-and-return pattern
+        just for this one method."""
+        from pipeline.pce_screen import PceScreenError
+
+        img = Image.new("RGBA", (8, 8), (255, 0, 0, 255))
+        pixels = img.load()
+        pixels[0, 0] = (0, 0, 0, 0)  # genuinely transparent, not just present alpha channel
+        img_path = Path(temp_dir) / "bg.png"
+        img.save(img_path)
+
+        config = PipelineConfig(
+            platform="pce",
+            export=ExportConfig(generate_background_screen=True),
+            safeguards=SafeguardConfig(
+                dry_run=False,
+                require_confirmation=False,
+                cache_dir=str(Path(temp_dir) / ".cache"),
+            ),
+        )
+        pipeline = Pipeline(config)
+        pipeline.confirm()
+
+        with pytest.raises(PceScreenError, match="alpha transparency"):
+            pipeline.process(str(img_path), str(Path(temp_dir) / "output"))
+
+    def test_pipeline_process_pce_background_accepts_opaque_rgba(self, temp_dir):
+        """A fully-opaque RGBA source (alpha channel present but always 255)
+        must still succeed -- only genuine transparency should be rejected."""
+        img = Image.new("RGBA", (8, 8), (255, 0, 0, 255))
+        img_path = Path(temp_dir) / "bg.png"
+        img.save(img_path)
+
+        config = PipelineConfig(
+            platform="pce",
+            export=ExportConfig(generate_background_screen=True),
+            safeguards=SafeguardConfig(
+                dry_run=False,
+                require_confirmation=False,
+                cache_dir=str(Path(temp_dir) / ".cache"),
+            ),
+        )
+        pipeline = Pipeline(config)
+        pipeline.confirm()
+
+        result = pipeline.process(str(img_path), str(Path(temp_dir) / "output"))
+
+        assert result["success"] is True
+
+    def test_pipeline_process_pce_background_accepts_uppercase_platform_string(self, temp_dir):
+        """The background-vs-non-PCE gate must not be case-sensitive: an
+        uppercase or mixed-case platform string that PipelineConfig already
+        accepts and normalizes must not be silently treated as 'not PCE'."""
+        img = Image.new("RGB", (8, 8), (255, 0, 0))
+        img_path = Path(temp_dir) / "bg.png"
+        img.save(img_path)
+
+        config = PipelineConfig(
+            platform="PCE",
+            export=ExportConfig(generate_background_screen=True),
+            safeguards=SafeguardConfig(
+                dry_run=False,
+                require_confirmation=False,
+                cache_dir=str(Path(temp_dir) / ".cache"),
+            ),
+        )
+        pipeline = Pipeline(config)
+        pipeline.confirm()
+
+        result = pipeline.process(str(img_path), str(Path(temp_dir) / "output"))
+
+        assert result["success"] is True
+
     def test_pipeline_process_pce_sprite_path_calls_generate_sprite_or_tile_data(self, temp_dir, monkeypatch):
         """Regression guard for the _convert_sprites wiring change: PCE
         sprite export must go through generate_sprite_or_tile_data (which
