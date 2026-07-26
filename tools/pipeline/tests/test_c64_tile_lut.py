@@ -148,6 +148,35 @@ def test_tile_lut_rejects_conflicting_duplicate_keys_but_accepts_identical_sampl
         build_c64_tile_lut((profile,), (first, conflict))
 
 
+def test_tile_lut_can_mix_exact_hires_glyphs_with_multicolor_tiles():
+    profile = _profile("mixed")
+    roles = Image.new("L", (8, 8), 0)
+    pixels = roles.load()
+    for x, y in ((3, 0), (4, 0), (2, 1), (5, 1), (1, 2), (6, 2)):
+        pixels[x, y] = 3
+    hires = C64TileLutSample(
+        C64TileLutKey("mixed", 0, 1),
+        _source(1),
+        roles,
+        target_mode="hires",
+        hires_color=1,
+    )
+    multicolor = C64TileLutSample(
+        C64TileLutKey("mixed", 0, 2),
+        _source(5),
+        _solid_roles(0),
+    )
+
+    bundle = build_c64_tile_lut((profile,), (hires, multicolor))
+
+    hires_index = bundle.character_lut[1]
+    assert bundle.charset[hires_index * 8 : hires_index * 8 + 8] == bytes(
+        (0x18, 0x24, 0x42, 0, 0, 0, 0, 0)
+    )
+    assert bundle.color_lut[1] == 1
+    assert 0x08 <= bundle.color_lut[2] <= 0x0F
+
+
 def test_tile_lut_uses_the_full_256_character_vic_ii_budget_not_a_legacy_64_cap():
     profile = _code_profile()
     samples = [_coded_sample(0, tile_id, tile_id) for tile_id in range(65)]

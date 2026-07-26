@@ -70,8 +70,9 @@ allows the base optimizer to resolve them.
   followed by zero padding.
 - `*.characters.lut.bin` — one character index byte per fixed-stride lookup
   entry.
-- `*.colors.lut.bin` — one legal multicolor color-RAM byte (`$08`–`$0F`) per
-  entry.
+- `*.colors.lut.bin` — one legal color-RAM byte per entry: `$08`–`$0F`
+  selects multicolor characters and `$00`–`$07` selects hires characters
+  while the screen remains in VIC-II multicolor text mode.
 - `*.validity.lut.bin` — one byte per entry, `0` or `1`; this is required
   because character index zero is valid.
 - `*.profiles.bin` — three bytes per profile in sorted profile order:
@@ -99,6 +100,12 @@ and resolves to one entry.  Repeating it with different normalized bytes is an
 error, even if the current color policy would happen to pack both to the same
 target character.  That prevents order-dependent or silently discarded source
 variants.
+
+`C64TileLutSample(target_mode="hires")` preserves all eight horizontal source
+pixels as a 1bpp character. `hires_background_role` selects the transparent
+semantic role and `hires_color` selects the foreground color. Hires and
+multicolor samples share one deduplicated charset, allowing sharp fonts and
+HUD glyphs alongside four-color scene tiles.
 
 ## Scope and provenance
 

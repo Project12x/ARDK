@@ -30,8 +30,8 @@ from .palette_converter import C64_PALETTE
 
 
 C64_TILE_LUT_SCHEMA = "ardk.c64-role-tile-lut.v1"
-C64_TILE_LUT_GENERATOR_VERSION = "1.0.0"
-C64_TILE_LUT_ALGORITHM = "role-aware-vicii-multicolor-tile-lut.v1"
+C64_TILE_LUT_GENERATOR_VERSION = "1.1.0"
+C64_TILE_LUT_ALGORITHM = "role-aware-vicii-mixed-mode-tile-lut.v1"
 C64_TILE_LUT_ATTRIBUTE_ROLE_COUNT = 4
 C64_TILE_LUT_TILE_ID_COUNT = 256
 C64_TILE_LUT_ENTRIES_PER_PROFILE = (
@@ -256,6 +256,9 @@ class C64TileLutSample:
     key: C64TileLutKey
     image: Image.Image
     role_map: Image.Image
+    target_mode: str = "multicolor"
+    hires_color: int = 1
+    hires_background_role: int = 0
 
     def __post_init__(self) -> None:
         if not isinstance(self.key, C64TileLutKey):
@@ -266,6 +269,10 @@ class C64TileLutSample:
             raise C64TileLutError("tile samples and role maps must be exactly 8x8 pixels")
         if self.role_map.mode not in ("L", "P"):
             raise C64TileLutError("tile role maps must be 8-bit L or P images")
+        if self.target_mode not in ("multicolor", "hires"):
+            raise C64TileLutError("target_mode must be 'multicolor' or 'hires'")
+        _uint(self.hires_color, 7, "hires_color")
+        _uint(self.hires_background_role, 255, "hires_background_role")
 
 
 @dataclass(frozen=True)
@@ -340,8 +347,8 @@ class C64TileLutBundle:
                 continue
             if self.character_lut[index] >= self.character_count:
                 raise C64TileLutError("valid character LUT entry exceeds character_count")
-            if not 0x08 <= self.color_lut[index] <= 0x0F:
-                raise C64TileLutError("valid color LUT entries must be VIC-II multicolor color-RAM bytes")
+            if not 0x00 <= self.color_lut[index] <= 0x0F:
+                raise C64TileLutError("valid color LUT entries must be VIC-II color-RAM bytes")
 
     @property
     def artifact_hashes(self) -> dict[str, str]:
@@ -377,7 +384,7 @@ class C64TileLutBundle:
                 "charset_bytes": C64_TILE_LUT_CHARSET_BYTES,
                 "profile_descriptor_bytes": C64_TILE_LUT_PROFILE_DESCRIPTOR_BYTES,
                 "character_lut_encoding": "byte character index; validity LUT distinguishes index 0",
-                "color_lut_encoding": "VIC-II multicolor color-RAM byte ($08-$0F)",
+                "color_lut_encoding": "VIC-II color-RAM byte: hires $00-$07 or multicolor $08-$0F",
                 "validity_lut_encoding": "one byte per entry, 0 or 1",
             },
             "profile_count": len(self.profiles),
@@ -432,6 +439,9 @@ class _NormalizedSample:
     key: C64TileLutKey
     rgb_bytes: bytes
     role_bytes: bytes
+    target_mode: str
+    hires_color: int
+    hires_background_role: int
 
     @property
     def source_rgb_sha256(self) -> str:
@@ -446,6 +456,9 @@ class _NormalizedSample:
             "key": self.key.to_dict(),
             "source_rgb_sha256": self.source_rgb_sha256,
             "role_map_sha256": self.role_map_sha256,
+            "target_mode": self.target_mode,
+            "hires_color": self.hires_color,
+            "hires_background_role": self.hires_background_role,
         }
 
 
@@ -469,6 +482,21 @@ def _normalize_sample(sample: C64TileLutSample) -> _NormalizedSample:
         key=sample.key,
         rgb_bytes=rgb_image.tobytes(),
         role_bytes=role_bytes,
+        target_mode=sample.target_mode,
+        hires_color=sample.hires_color,
+        hires_background_role=sample.hires_background_role,
+    )
+
+
+def _pack_hires_character(sample: _NormalizedSample) -> bytes:
+    """Pack an exact 8x8 1bpp character from semantic source roles."""
+
+    return bytes(
+        sum(
+            int(sample.role_bytes[y * 8 + x] != sample.hires_background_role) << (7 - x)
+            for x in range(8)
+        )
+        for y in range(8)
     )
 
 
@@ -540,7 +568,7 @@ def build_c64_tile_lut(
             )
         existing = normalized_samples.get(normalized.key)
         if existing is not None:
-            if existing.rgb_bytes != normalized.rgb_bytes or existing.role_bytes != normalized.role_bytes:
+            if existing != normalized:
                 raise C64TileLutError(
                     "conflicting duplicate tile sample for "
                     f"({normalized.key.profile_id!r}, {normalized.key.attribute_role}, "
@@ -552,6 +580,15 @@ def build_c64_tile_lut(
     resolved_tiles: list[_ResolvedTile] = []
     for key in sorted(normalized_samples):
         normalized = normalized_samples[key]
+        if normalized.target_mode == "hires":
+            resolved_tiles.append(
+                _ResolvedTile(
+                    sample=normalized,
+                    character=_pack_hires_character(normalized),
+                    color_ram=normalized.hires_color,
+                )
+            )
+            continue
         profile = profiles_by_id[key.profile_id]
         variant = profile.variants[key.attribute_role]
         image = Image.frombytes("RGB", (8, 8), normalized.rgb_bytes)
