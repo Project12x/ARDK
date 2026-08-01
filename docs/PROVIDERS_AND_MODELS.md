@@ -158,6 +158,11 @@ the receipt schema and tool identity even when no request will be sent. From a
 clean checkout of that pinned commit, install it without resolving unrelated
 dependencies:
 
+The current pin is `b9416ce234a29f18c41ff509756a70309c0a2da3`. It follows the
+shared tool's initial contract commit with only generic visual-schema alignment
+and an input-bound regression; it adds no provider transport, execution path,
+asset retention, or paid operation to ARDK.
+
 ```powershell
 git -C D:\Code\gamedev\visual-toolchain rev-parse HEAD
 # Must equal the sole value in ARDK\VISUAL_TOOLCHAIN_PIN.txt.
