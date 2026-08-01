@@ -1,0 +1,9 @@
+{
+  "job_id": "job_fixture_01",
+  "status": "completed",
+  "progress": 100,
+  "result_url": "https://api.pixellab.ai/results/job_fixture_01.zip",
+  "request_id": "request_fixture_01",
+  "seed": 42,
+  "cost_usd": "0.01"
+}

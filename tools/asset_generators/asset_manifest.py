@@ -143,6 +143,7 @@ class AssetEntry:
     generation_prompt: str = ""      # AI prompt used
     generation_model: str = ""       # AI model used
     generation_seed: Optional[int] = None
+    generation_receipt_sha256: str = ""  # Sanitized shared-tool receipt identity
 
     # Source tracking
     source_file: str = ""            # Original AI output
@@ -720,10 +721,13 @@ class UnifiedAssetManifest:
         return f"{base}_{timestamp_hash}"
 
     def _compute_file_hash(self, path: str) -> str:
-        """Compute MD5 hash of a file."""
+        """Compute SHA-256 hash of a file for portable provenance."""
         try:
             with open(path, 'rb') as f:
-                return hashlib.md5(f.read()).hexdigest()
+                digest = hashlib.sha256()
+                for block in iter(lambda: f.read(1024 * 1024), b''):
+                    digest.update(block)
+                return digest.hexdigest()
         except (IOError, OSError):
             return ""
 

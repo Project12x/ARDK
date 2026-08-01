@@ -22,6 +22,26 @@ primary target today is **Sega Genesis / Mega Drive (SGDK)**.
 - **API keys** (optional) — copy `.env.example` to `.env`; PixelLab and/or
   Pollinations enable AI image generation
 
+### Shared paid-image contract (optional)
+
+ARDK's legacy local/free provider package remains usable after the documented
+requirements install. The opt-in PixelLab v2 and OpenRouter image adapters also
+require the shared first-party visual contract at the exact commit recorded in
+`VISUAL_TOOLCHAIN_PIN.txt`. Install it from the shared tooling checkout, then
+verify its source identity before selecting either paid adapter:
+
+```powershell
+python -m pip install --no-deps D:\Code\gamedev\visual-toolchain
+git -C D:\Code\gamedev\visual-toolchain rev-parse HEAD
+# must equal the sole value in ARDK\VISUAL_TOOLCHAIN_PIN.txt
+```
+
+`python -m tools.pipeline.cli generate plan` is still zero-network and
+zero-write, but it refuses an absent or mismatched shared contract. `execute`
+also requires an explicit provider allowlist, ZDR/data-collection/fallback
+protections, positive per-call/session budgets, and an output root; it does not
+select an HTTP transport on its own.
+
 ## Layout
 
 ```text

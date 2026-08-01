@@ -1,408 +1,254 @@
-# ARDK Pollinations.AI Provider & Models Reference
-## Last Updated: January 2026
+# ARDK Provider & Models Reference
 
-This document catalogs all available Pollinations.AI models and establishes per-tier protocols for the ARDK sprite generation pipeline.
+> **Last verified:** 2026-08-01
+> **Scope:** opt-in AI image generation and model discovery for ARDK. This is
+> an integration guide, not a permanent catalog of third-party model names,
+> prices, or quotas.
 
----
+## Read this first
 
-## API Endpoints
+ARDK is a deterministic retro-development toolchain first. AI generation is
+optional and may produce **candidate source art only**. Conversion, palette
+planning, tile optimization, exports, builds, emulator captures, and tests
+must remain deterministic and must not contact an AI provider.
 
-| Service | Endpoint |
-|---------|----------|
-| Unified Generation | `https://gen.pollinations.ai/v1/chat/completions` |
-| Image Generation | `https://image.pollinations.ai/prompt/{prompt}` |
-| Text Models List | `https://text.pollinations.ai/models` |
-| Image Models List | `https://gen.pollinations.ai/image/models` |
-| All Models List | `https://gen.pollinations.ai/v1/models` |
+The maintained path is deliberately fixture-first:
 
----
+- `python -m tools.pipeline.cli generate plan` is always zero-network and
+  zero-write. It emits sanitized request metadata and a SHA-256 identity of the
+  prompt, never the prompt itself.
+- `generate execute` validates an explicit paid-generation policy, but it does
+  **not** submit a request, download an image, or create output. A host must
+  choose and wire a provider adapter and transport after that gate.
+- A request must name one allowed provider, use HTTPS, set positive per-call
+  and session cost caps, set an explicit output root, require ZDR, deny data
+  collection, and disable fallback routing.
+- Receipts retain only auditable metadata: provider/endpoint/model/route,
+  request or job identity, observed cost, optional seed, SHA-256 identities,
+  and the terms URL/check time. They do not retain raw prompts, credentials,
+  signed URLs, base64 images, image bytes, or raw provider responses.
 
-## Text/Chat Models (23 Available as of January 2026)
+Use `<PROVIDER_API_KEY>` in examples. Never place a credential, authorization
+header, raw prompt, signed asset URL, base64 payload, or provider response in
+the repository, a fixture, a log, or a receipt. Any credential that appeared in
+an earlier revision of this file should be considered exposed and rotated.
 
-### OpenAI Family
-| Model ID | Aliases | Description | Vision | Speed | Best For |
-|----------|---------|-------------|--------|-------|----------|
-| `openai` | - | GPT-5 Mini | Yes | Medium | General tasks, default |
-| `openai-fast` | `gpt-oss`, `gpt-oss-20b` | GPT-OSS 20B Reasoning (OVH) | No | Fast | Quick reasoning |
-| `openai-large` | - | GPT-5.2 | **Yes** | Slow | **Palette extraction, complex vision** |
-| `openai-audio` | - | Audio processing | No | Medium | TTS/STT |
+## ARDK integration map
 
-### Claude Family
-| Model ID | Description | Vision | Speed | Best For |
-|----------|-------------|--------|-------|----------|
-| `claude` | Standard Claude | Yes | Medium | Balanced analysis |
-| `claude-fast` | Speed-optimized Claude | No | Fast | Quick text tasks |
-| `claude-large` | Enhanced Claude | **Yes** | Slow | Deep analysis |
+| Surface | Status | What it does | Source of truth |
+| --- | --- | --- | --- |
+| `tools/pipeline/generation_contract.py` | Maintained | Enforces the opt-in paid-generation policy; creates sanitized requests and receipts. | Code and its tests |
+| `tools/pipeline/ai_providers/pixellab.py` | Maintained seam | Builds a guarded PixelLab v2 8-direction character request and parses completed-job fixtures. | [PixelLab v2 docs](https://api.pixellab.ai/v2/docs) |
+| `tools/pipeline/ai_providers/openrouter_images.py` | Maintained seam | Builds a guarded OpenRouter Images request and parses URL-only completion fixtures. | [OpenRouter Image Generation](https://openrouter.ai/docs/guides/overview/multimodal/image-generation) |
+| `tools/pipeline/ai_providers/registry.py` | Legacy | Registers the older `pixie_haus`, `pollinations`, and `sd_local` fallback chain. It does **not** register the two maintained seams above. | Code, not this guide |
+| `tools/asset_generators/model_config.py` | Historical | January-era aliases, prices, and model preferences for older generator scripts. It is not a current inventory or pricing source. | Provider discovery endpoints |
 
-### Gemini Family (Google)
-| Model ID | Aliases | Description | Vision | Tools | Best For |
-|----------|---------|-------------|--------|-------|----------|
-| `gemini` | `gemini-2.5-flash-lite` | Gemini 2.5 Flash Lite | **Yes** | code_execution | Vision + code |
-| `gemini-fast` | - | Speed-optimized Gemini | **Yes** | code_execution | **Fast sprite detection** |
-| `gemini-large` | - | Large Gemini variant | **Yes** | code_execution | Complex vision |
-| `gemini-search` | - | Gemini with Google Search | No | google_search | Research |
+The exports in `tools/pipeline/ai_providers/__init__.py` make the PixelLab and
+OpenRouter adapters importable; they do not make them active registry defaults.
+Do not silently add them to the legacy fallback chain: the current paid route
+requires an explicit provider allowlist and **no fallback**.
 
-### Specialized Models
-| Model ID | Description | Vision | Speed | Best For |
-|----------|-------------|--------|-------|----------|
-| `qwen-coder` | Qwen3-Coder-30B | No | Medium | **6502 assembly, code generation** |
-| `deepseek` | DeepSeek V3.2 | No | Fast | Reasoning, optimization |
-| `grok` | xAI Grok | No | Medium | General chat |
-| `mistral` | Mistral Small 3.2 24B | No | Fast | Efficient inference |
-| `perplexity-fast` | Speed Perplexity | No | Fast | Search queries |
-| `perplexity-reasoning` | Reasoning Perplexity | No | Slow | Complex reasoning |
-| `kimi` | Kimi model | No | Medium | General |
-| `nova-fast` | Amazon Nova Micro | No | **Very Fast** | Ultra-low-cost |
-| `glm` | GLM model | No | Medium | General |
-| `minimax` | MiniMax model | No | Medium | General |
+## Provider routes supported by the maintained seam
 
-### Community/Special Purpose
-| Model ID | Description | Vision | Best For |
-|----------|-------------|--------|----------|
-| `bidara` | NASA Biomimetic Designer | **Yes** | Scientific analysis |
-| `chickytutor` | Language Tutor | No | Educational |
-| `midijourney` | Music/MIDI generation | No | Audio asset generation |
+### PixelLab v2 — original pixel-art characters
 
----
+Use PixelLab when an original character needs a coherent 8-direction candidate
+set before ARDK's deterministic sprite/palette pipeline. The adapter currently
+builds:
 
-## Image Generation Models (10 Available)
+| Purpose | Method and endpoint | ARDK behaviour |
+| --- | --- | --- |
+| Start a directional character | `POST https://api.pixellab.ai/v2/create-character-8dir` | Sends a bounded `description` only after the positive policy gate. |
+| Poll a background job | `GET https://api.pixellab.ai/v2/job-status/{job_id}` | Accepts only a simple job ID and parses completed fixtures with HTTPS result URLs. |
 
-| Model ID | Aliases | Description | Quality | Speed | Resolution | Best For |
-|----------|---------|-------------|---------|-------|------------|----------|
-| `flux` | - | Flux Schnell | High | Fast | 1280x1280 | **Pixel art, sprites** |
-| `turbo` | - | SDXL Turbo (single-step) | Medium | **Very Fast** | Standard | Quick prototypes |
-| `gptimage` | `gpt-image`, `gpt-image-1-mini` | GPT Image 1 Mini | High | Medium | Standard | General |
-| `gptimage-large` | `gpt-image-1.5` | GPT Image 1.5 | **Very High** | Slow | **4K** | High-quality assets |
-| `seedream` | - | Seedream 4.0 (ByteDance) | High | Medium | Standard | Good gradients |
-| `seedream-pro` | - | Seedream 4.5 Pro | **Very High** | Slow | **4K, Multi** | Production assets |
-| `kontext` | - | FLUX.1 Kontext | High | Medium | Variable | **Image editing** |
-| `nanobanana` | - | Gemini 2.5 Flash Image | Medium | Fast | Standard | Quick gen |
-| `nanobanana-pro` | - | Gemini 3 Pro Image | High | Slow | **4K, Thinking** | Complex scenes |
-| `zimage` | `z-image`, `z-image-turbo` | Z-Image Turbo (6B Flux) | High | Fast | **2x upscale** | Upscaling |
+PixelLab documents asynchronous job states such as `pending`, `processing`,
+`completed`, and `failed`; a completed job can expose progress and a result URL.
+Treat that result as transient external data. Before an asset becomes an ARDK
+input, intentionally download it outside the planning step, inspect/license it,
+then run the normal deterministic ingest, palette, and platform-export stages.
 
----
+The current adapter deliberately does not claim coverage for every PixelLab v2
+endpoint, model, control, image size, animation mode, or price. Consult the
+[official v2 documentation](https://api.pixellab.ai/v2/docs) at the time of the
+run and record the selected service/model details in the receipt—not in a
+hard-coded table here.
 
-## Vision-Capable Models (Confirmed)
+### OpenRouter Images — explicitly routed image candidates
 
-Models that support image INPUT for analysis:
+The adapter targets `POST https://openrouter.ai/api/v1/images`. It requires a
+full OpenRouter image-model ID and defaults to an explicit `openai` route. Its
+request body fixes the safety-relevant provider settings below:
 
-| Model ID | Provider | Speed | Recommended Use |
-|----------|----------|-------|-----------------|
-| `openai-large` | OpenAI GPT-5.2 | Slow | **Primary: Palette extraction** |
-| `gemini-fast` | Google Gemini | Fast | **Primary: Sprite detection** |
-| `gemini` | Google Gemini | Medium | Sprite analysis |
-| `gemini-large` | Google Gemini | Slow | Complex analysis |
-| `claude` | Anthropic | Medium | Fallback analysis |
-| `claude-large` | Anthropic | Slow | Deep analysis |
-| `bidara` | NASA | Medium | Scientific sprites |
-
----
-
-## Rate Limits & Tiers
-
-### API Key Types
-| Key Type | Prefix | Use Case | Rate Limit |
-|----------|--------|----------|------------|
-| Publishable | `pk_` | Client-side demos | 1 pollen/hour per IP+key |
-| Secret | `sk_` | Server-side (production) | **No rate limits** |
-
-### User Tiers
-| Tier | Interval | Concurrent | Models | Daily Pollen |
-|------|----------|------------|--------|--------------|
-| Anonymous | 6-7s | 1 | Restricted | 0 |
-| Seed (Free) | 7s | Tier-based | Standard | Small grant |
-| Flower (Paid) | 1s | 20 | All | Medium grant |
-| Nectar (Enterprise) | 1s | Unlimited | All | Large grant |
-
-### Authenticated (enter.pollinations.ai)
-- **Interval**: 1 second (vs 6-7s default)
-- **Concurrent**: 20 requests
-- **Access**: All models
-
-### Pollen Credits
-- $1 ≈ 1 Pollen
-- Free models cost 0 Pollen
-- Purchased Pollen never expires
-
----
-
-## ARDK Pipeline Model Assignments
-
-### Universal Model Selection (All Tiers)
-
-Models are **consistent across all tiers** - what differs is the **generation configuration**.
-
-| Pipeline Stage | Primary Model | Fallback | Reason |
-|----------------|---------------|----------|--------|
-| **Sprite Detection** | `gemini-fast` | `gemini` | Fast vision, accurate bounding boxes |
-| **Palette Extraction** | `openai-large` | `gemini-large` | Best color analysis (GPT-5.2) |
-| **Sprite Generation** | `flux` | `turbo` | Clean output, good for downsampling |
-| **Code Generation** | `qwen-coder` | `deepseek` | Assembly expertise (6502/68K/Z80) |
-| **Animation Analysis** | `gemini` | `claude` | Frame detection, timing |
-| **Tilemap Analysis** | `gemini-large` | `openai-large` | Pattern recognition |
-
----
-
-## Per-Tier Image Generation Configuration
-
-Each tier generates at its **"best in class" resolution** to preserve detail for the downsampling/dithering pipeline.
-
-### Tier 0: MINIMAL (NES, GB, GBC, SMS, C64)
-**Target**: 4 colors per sprite, 8x8 or 16x16 tiles
-
-```python
-TIER_MINIMAL_CONFIG = {
-    "model": "flux",
-    "width": 256,           # 16x scale of 16px sprite
-    "height": 256,
-    "seed": 42,
-    "prompt_prefix": "pixel art, 8-bit style, limited palette, sharp edges, no anti-aliasing, ",
-    "prompt_suffix": ", NES aesthetic, chunky pixels, high contrast",
-    "negative": "gradient, smooth shading, blur, soft edges, realistic",
-
-    # Downsampling config
-    "target_size": 16,      # Final sprite size
-    "colors": 4,            # Max colors per sprite palette
-    "dither": "none",       # No dithering for 4-color
-    "resampling": "NEAREST" # Preserve hard edges
+```json
+{
+  "provider": {
+    "only": ["openai"],
+    "allow_fallbacks": false,
+    "require_parameters": true,
+    "data_collection": "deny",
+    "zdr": true
+  }
 }
 ```
 
-### Tier 1: MINIMAL_PLUS (SMS, MSX2, Neo Geo Pocket)
-**Target**: 4-16 colors, 8x16 or 16x16 tiles
+Those controls are intentional. They prevent a silent route change, require the
+chosen endpoint to support the requested parameters, reject providers that may
+collect the data, and restrict routing to zero-data-retention endpoints. Change
+the route only through review and an explicit policy-aware call; do not turn on
+fallbacks for convenience.
 
-```python
-TIER_MINIMAL_PLUS_CONFIG = {
-    "model": "flux",
-    "width": 512,           # Higher source resolution
-    "height": 512,
-    "seed": 42,
-    "prompt_prefix": "pixel art, 16-bit handheld style, clean palette, ",
-    "prompt_suffix": ", Game Gear aesthetic, vibrant colors",
-    "negative": "gradient, blur, realistic, photographic",
+OpenRouter's image catalog changes independently of ARDK. Discover the current
+set—and each model's capabilities and supported parameters—immediately before
+a run:
 
-    # Downsampling config
-    "target_size": 16,
-    "colors": 16,
-    "dither": "ordered",    # Light ordered dithering OK
-    "resampling": "NEAREST"
-}
+```text
+GET https://openrouter.ai/api/v1/images/models
 ```
 
-### Tier 2: STANDARD (Genesis, SNES, PCE, Amiga OCS)
-**Target**: 16 colors per palette, 16x16 to 32x32 tiles
+The fixture's `openai/gpt-image-1-mini` is a contract-test identifier, **not** a
+standing recommendation. Select a current model only after checking the
+discovery result, its endpoint capabilities, the provider route, terms, and
+observed price. See [OpenRouter's image-model discovery
+reference](https://openrouter.ai/docs/guides/overview/multimodal/image-generation)
+and [provider-routing reference](https://openrouter.ai/docs/guides/routing/provider-selection).
 
-```python
-TIER_STANDARD_CONFIG = {
-    "model": "flux",
-    "width": 1024,          # High detail for downsampling
-    "height": 1024,
-    "seed": 42,
-    "prompt_prefix": "16-bit pixel art, detailed sprites, clean shading, ",
-    "prompt_suffix": ", Genesis/SNES quality, smooth color bands",
-    "negative": "blur, noise, over-detailed, realistic photo",
+### Pollinations — legacy adapter, dynamic catalog
 
-    # Downsampling config
-    "target_size": 32,
-    "colors": 16,
-    "dither": "floyd_steinberg",  # FS dithering for gradients
-    "resampling": "LANCZOS"       # Better edge preservation
-}
+ARDK still contains an older, network-capable Pollinations provider and legacy
+model configuration. It is useful only for existing workflows that have been
+separately reviewed; it is not covered by the guarded PixelLab/OpenRouter seam
+and must not be presented as a reliable free or no-limit fallback.
+
+Do not copy the former static model list, capability matrix, price estimates, or
+rate-limit claims from this document into new work. Pollinations exposes its
+current image model metadata, aliases, pricing, and modalities at:
+
+```text
+GET https://gen.pollinations.ai/image/models
 ```
 
-### Tier 3: STANDARD_PLUS (Neo Geo, 32X, Sega CD)
-**Target**: 256 colors, large sprites (64x64+)
+The general OpenAI-compatible model list is available at:
 
-```python
-TIER_STANDARD_PLUS_CONFIG = {
-    "model": "flux",
-    "width": 1280,          # Max flux resolution
-    "height": 1280,
-    "seed": 42,
-    "prompt_prefix": "arcade quality sprite, detailed shading, smooth gradients, ",
-    "prompt_suffix": ", Neo Geo quality, professional game art",
-    "negative": "pixelated, low-res, amateur",
-
-    # Downsampling config
-    "target_size": 64,
-    "colors": 256,
-    "dither": "floyd_steinberg",
-    "resampling": "LANCZOS"
-}
+```text
+GET https://gen.pollinations.ai/v1/models
 ```
 
-### Tier 4: EXTENDED (GBA, DS, PSP)
-**Target**: Full color, high detail
+The documented image URL route is `https://gen.pollinations.ai/image/{prompt}`
+with model selection as a query parameter. Authenticate and operate it only as
+the current service documentation requires; access, permitted models, and
+prices can vary by key and provider policy. Check the [Pollinations API
+documentation](https://enter.pollinations.ai/api/docs/index) for every run.
 
-```python
-TIER_EXTENDED_CONFIG = {
-    "model": "flux",        # Or gptimage-large for 4K
-    "width": 1280,
-    "height": 1280,
-    "seed": 42,
-    "prompt_prefix": "high quality game sprite, detailed, professional, ",
-    "prompt_suffix": ", handheld console quality, polished",
-    "negative": "blurry, low quality",
+### Pixie.haus and local Stable Diffusion — legacy adapters
 
-    # Downsampling config
-    "target_size": 128,
-    "colors": 256,          # Or 32768 for DS
-    "dither": "none",       # Full color, no dithering needed
-    "resampling": "LANCZOS"
-}
+`PixieHausProvider` and `StableDiffusionLocalProvider` remain in the legacy
+registry for older workflows. ARDK currently does not maintain a current
+provider contract, tested price/rate-limit guidance, or safe remote execution
+surface for them. A local Stable Diffusion endpoint is still a network service
+from ARDK's point of view; do not assume it is available or silently use it as a
+fallback.
+
+## Safe workflow
+
+### Prerequisite: install the pinned shared contract
+
+Both `plan` and `execute` first verify the first-party `visual-toolchain`
+package against the one exact commit in `VISUAL_TOOLCHAIN_PIN.txt`. This guards
+the receipt schema and tool identity even when no request will be sent. From a
+clean checkout of that pinned commit, install it without resolving unrelated
+dependencies:
+
+```powershell
+git -C D:\Code\gamedev\visual-toolchain rev-parse HEAD
+# Must equal the sole value in ARDK\VISUAL_TOOLCHAIN_PIN.txt.
+python -m pip install --no-deps D:\Code\gamedev\visual-toolchain
 ```
 
----
+If the package is absent or its identity does not match the pin, the CLI fails
+closed before it hashes or displays the planned request. Do not bypass that
+error with a sibling working tree or copied schema files.
 
-## Generation-to-Platform Pipeline
+### 1. Plan without transmitting a prompt
 
-The pipeline generates at the **highest tier** needed, then downsamples to all target platforms:
+Run this from the ARDK repository. Substitute the provider endpoint and a
+model ID discovered at run time; the command prints only the prompt SHA-256 and
+sanitized route metadata.
 
-```
-┌─────────────────────────────────────────────────────────────────────┐
-│  AI Generation (flux @ 1024x1024)                                   │
-│  "cyberpunk soldier character, side view, game sprite"              │
-└─────────────────────────────────────────────────────────────────────┘
-                                    │
-                                    ▼
-┌─────────────────────────────────────────────────────────────────────┐
-│  unified_pipeline.py --multi-platform                               │
-└─────────────────────────────────────────────────────────────────────┘
-          │              │              │              │
-          ▼              ▼              ▼              ▼
-    ┌─────────┐    ┌─────────┐    ┌─────────┐    ┌─────────┐
-    │   NES   │    │ Genesis │    │  SNES   │    │   GBA   │
-    │ 16x16   │    │  32x32  │    │  32x32  │    │  64x64  │
-    │ 4 color │    │16 color │    │16 color │    │256 color│
-    │ NEAREST │    │ LANCZOS │    │ LANCZOS │    │ LANCZOS │
-    │ no dith │    │ FS dith │    │ FS dith │    │ no dith │
-    └─────────┘    └─────────┘    └─────────┘    └─────────┘
-         │              │              │              │
-         ▼              ▼              ▼              ▼
-    sprites.chr   sprites.bin   sprites.chr   sprites.raw
+```powershell
+python -m tools.pipeline.cli generate plan `
+  --provider openrouter `
+  --endpoint https://openrouter.ai/api/v1/images `
+  --model <current-image-model-id> `
+  "original 16-bit guardian sprite, transparent background"
 ```
 
-### Multi-Platform Generation Example
+### 2. Deliberately open the policy gate
 
-```python
-# Generate once, output for all platforms
-python tools/unified_pipeline.py \
-    --input ai_generated/soldier.png \
-    --multi-platform nes,genesis,snes,gba \
-    --output assets/processed/
+This command is a validation checkpoint, not a network call. It exits after
+confirming that an embedding host may choose an adapter/transport.
 
-# Output:
-# assets/processed/nes/soldier.chr      (4-color, 16x16)
-# assets/processed/genesis/soldier.bin  (16-color, 32x32)
-# assets/processed/snes/soldier.chr     (16-color, 32x32)
-# assets/processed/gba/soldier.raw      (256-color, 64x64)
+```powershell
+python -m tools.pipeline.cli generate execute `
+  --provider openrouter `
+  --endpoint https://openrouter.ai/api/v1/images `
+  --model <current-image-model-id> `
+  --execute `
+  --allow-provider openrouter `
+  --max-call-usd 0.25 `
+  --max-session-usd 1.00 `
+  --output-root candidate-output `
+  "original 16-bit guardian sprite, transparent background"
 ```
 
----
+For PixelLab, use provider `pixellab` with endpoint
+`https://api.pixellab.ai/v2/create-character-8dir` and
+`--allow-provider pixellab`. The host integration is responsible for keeping
+credentials outside ARDK, submitting the request only after this gate, enforcing
+the actual budget, and writing a sanitized receipt after inspecting the result.
 
-## Pipeline Implementation
+### 3. Treat the result as an untrusted candidate
 
-### Sprite Detection (gemini-fast)
-```python
-prompt = """Analyze this sprite sheet. Find the FIRST {sprite_type} sprite.
-Return ONLY JSON: {"x": <left>, "y": <top>, "width": <w>, "height": <h>}"""
-model = "gemini-fast"  # Fast vision, good for bounding boxes
-```
+1. Confirm that the prompt and reference material were lawful, original, and
+   permitted by the selected provider's current terms.
+2. Review the image manually. Do not trust its dimensions, palette, frame
+   layout, alpha, or licensing metadata.
+3. Make the approved image a normal ARDK input and run the deterministic
+   platform pipeline with its usual dry-run safeguards.
+4. Record only the sanitized receipt/provenance needed to reproduce the
+   decision—not provider payloads or secrets.
 
-### Palette Extraction (openai-large)
-```python
-prompt = """Analyze colors for NES conversion. Pick 4 NES colors.
-First MUST be $0F (black). Pick dark, mid, bright spread.
-Return ONLY JSON: {"palette": ["$0F", "$XX", "$XX", "$XX"], "reason": "brief"}"""
-model = "openai-large"  # GPT-5.2, best color understanding
-max_tokens = 500
-```
+## Project-specific boundaries
 
-### Sprite Generation (flux)
-```python
-url = f"https://image.pollinations.ai/prompt/{encoded_prompt}"
-params = {
-    "model": "flux",
-    "width": 1024,
-    "height": 1024,
-    "seed": 42  # For reproducibility
-}
-# Flux produces clean, pixel-art friendly output
-```
+| Project or experiment | Appropriate use of generation | Boundary that must hold |
+| --- | --- | --- |
+| **EPOCH** (active SGDK/Genesis game) | Original hero, Fenrir, enemy, projectile, UI, or environment candidates before Genesis quantization and resource export. | A candidate is not game-ready until it meets the 16-color/palette, tile, VRAM, and sprite-budget constraints in the deterministic pipeline. Builds and emulator tests do not generate art. |
+| **ARDK demos / ardk-assets** | Small, explicitly reviewed visual experiments and staging of approved original inputs. | Keep provenance with the asset; do not store provider responses, credentials, or raw prompts alongside assets. |
+| **Neon Survivors / archived NES prototype** | Original synthwave-style candidates only, if work resumes. | The NES requires legal 2bpp/4-color tile data; input art remains a disposable candidate, not an engine dependency. |
+| **Jazz MD** | Only a future original commercial content pack may use original-art candidates. | The current Jazz Jackrabbit data is a local, ignored content pack used to exercise a reusable SGDK engine. Do not transmit JJ1 files, extracted assets, screenshots, or derived material to an AI provider; do not commit them through ARDK. |
+| **Zelda C64, cleanroom C64, and PC Engine research ports** | Normally none for source-derived or reference-derived material. | Never send private ROMs, extracted data, upstream disassembly, screenshots containing protected source assets, or other confidential research inputs to a provider. Preserve each experiment's documented private/research boundary. |
+| **Manyweather** (`D:\Code\24`) | Its original material/solver brief may inform an ARDK **dry-run** candidate plan when its separately documented M8-C authoring path is ready. | This is not an adopted runtime integration. No paid or network action may run from Manyweather builds, tests, captures, packaging, or launch; candidates belong in its disposable shared work area and require curation, provenance, and an independently committed/pinned toolchain before any release-asset use. |
 
-### Code Generation (qwen-coder)
-```python
-prompt = """Generate 6502 assembly for NES sprite rendering.
-Use ca65 syntax. Include OAM DMA setup."""
-model = "qwen-coder"  # Specialized for code
-```
+## Updating this guide
 
----
+Provider models, aliases, availability, price, quota, maximum resolution, and
+retention terms are external state. Do not update them by memory or paste a
+large static vendor catalog into this file.
 
-## API Request Examples
+When provider behaviour changes:
 
-### Vision Request (Sprite Detection)
-```python
-import urllib.request
-import json
-import base64
+1. Read the official provider documentation and query its current discovery
+   endpoint when available.
+2. Verify the ARDK adapter, request schema, response parser, and tests match
+   the change before documenting it.
+3. Update the **Last verified** date and link the official source.
+4. Add or refresh a redacted fixture and a contract test; fixtures may retain
+   identifiers and HTTPS URL identities only, never payloads or credentials.
+5. Keep a newly chosen model/route/cost/terms check in the per-run receipt or
+   project record, not in a permanent claimed-inventory table.
 
-payload = {
-    "model": "gemini-fast",
-    "messages": [{
-        "role": "user",
-        "content": [
-            {"type": "text", "text": "Find sprite bounding box..."},
-            {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{img_b64}"}}
-        ]
-    }],
-    "max_tokens": 200
-}
+## Official references
 
-headers = {
-    "Content-Type": "application/json",
-    "Authorization": "Bearer sk_pHTAsUugsKvRUwFfxzOnpStVkpROBgzM"
-}
-
-req = urllib.request.Request(
-    "https://gen.pollinations.ai/v1/chat/completions",
-    data=json.dumps(payload).encode(),
-    headers=headers
-)
-```
-
-### Image Generation Request
-```
-GET https://image.pollinations.ai/prompt/NES%20pixel%20art%20character%2016x16?model=flux&width=256&height=256&seed=42
-```
-
----
-
-## Best Practices
-
-1. **Always use `gemini-fast` for sprite detection** - fastest vision model
-2. **Use `openai-large` for palette extraction** - best color understanding (GPT-5.2)
-3. **Use `flux` for sprite generation** - cleanest pixel-art output
-4. **Use `qwen-coder` for assembly generation** - specialized for code
-5. **Set `max_tokens: 500+` for palette extraction** - JSON needs space
-6. **Use secret keys (`sk_`) for production** - no rate limits
-7. **Implement fallback models** - handle API failures gracefully
-
----
-
-## Changelog
-
-- **2026-01-12**: Revised per-tier protocols - consistent model choices, tier-specific generation CONFIG
-- **2026-01-12**: Complete documentation with confirmed models and pipeline assignments
-- **2026-01-05**: Flux model restored, Qwen3-Coder-30B added
-- **2025-12-29**: GPT Image 1.5 available as `gptimage-large`
-- **2025-12-15**: `openai-large` upgraded to GPT-5.2, Gemini tools enabled
-- **2025-12-07**: Video generation (Veo, Seedance), Perplexity/Gemini web search
-
----
-
-## Sources
-
-- [Pollinations GitHub](https://github.com/pollinations/pollinations)
-- [Pollinations API Docs](https://github.com/pollinations/pollinations/blob/main/APIDOCS.md)
-- [Pollen FAQ](https://github.com/pollinations/pollinations/blob/master/enter.pollinations.ai/POLLEN_FAQ.md)
+- [PixelLab API v2 documentation](https://api.pixellab.ai/v2/docs)
+- [OpenRouter image generation and image-model discovery](https://openrouter.ai/docs/guides/overview/multimodal/image-generation)
+- [OpenRouter provider routing and privacy controls](https://openrouter.ai/docs/guides/routing/provider-selection)
+- [Pollinations API documentation and model discovery](https://enter.pollinations.ai/api/docs/index)

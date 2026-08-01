@@ -1,0 +1,9 @@
+{
+  "id": "img_fixture_01",
+  "model": "openai/gpt-image-1-mini",
+  "data": [
+    {
+      "url": "https://openrouter.ai/generated/img_fixture_01.png"
+    }
+  ]
+}

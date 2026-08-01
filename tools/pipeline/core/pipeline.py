@@ -152,6 +152,30 @@ class Pipeline:
             )
         return self._pixellab_client
 
+    def plan_external_generation(
+        self,
+        prompt: str,
+        *,
+        provider: str,
+        endpoint: str,
+        model: str,
+        parameters: Optional[Dict[str, Any]] = None,
+        input_sha256: tuple[str, ...] = (),
+    ) -> Dict[str, Any]:
+        """Create a hashed, zero-write provider plan without importing a client."""
+        from ..generation_contract import GenerationRequest, prompt_hash
+
+        self.safeguards.validate_prompt(prompt)
+        request = GenerationRequest(
+            provider=provider,
+            endpoint=endpoint,
+            model=model,
+            prompt_sha256=prompt_hash(prompt),
+            parameters=parameters or {},
+            input_sha256=input_sha256,
+        )
+        return request.to_sanitized_dict()
+
     def _detect_input_type(self, input_path: str) -> InputType:
         """Detect the type of input."""
         p = Path(input_path)

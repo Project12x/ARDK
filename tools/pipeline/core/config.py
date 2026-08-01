@@ -116,6 +116,13 @@ class GenerationConfig:
     max_poll_attempts: int = 30
     poll_interval: float = 10.0
 
+    # Provider-neutral opt-in seam. These values identify a candidate route;
+    # PaidGenerationPolicy still owns execution, budget, privacy, and output
+    # authority in generation_contract.py.
+    external_provider: Optional[str] = None
+    external_endpoint: Optional[str] = None
+    external_model: Optional[str] = None
+
 
 @dataclass
 class ProcessingConfig:

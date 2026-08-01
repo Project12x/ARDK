@@ -239,7 +239,14 @@ def sanitize_for_logging(data: dict) -> dict:
     """
     sensitive_keys = {
         'api_key', 'apikey', 'token', 'secret', 'password', 'passwd',
-        'auth', 'authorization', 'credential', 'private_key'
+        'auth', 'authorization', 'credential', 'private_key', 'signed_url',
+        'presigned_url', 'download_url', 'b64_json', 'base64', 'image_data',
+        'image_bytes', 'data_url',
+    }
+    fully_redacted_keys = {
+        'auth', 'authorization', 'credential', 'private_key', 'signed_url',
+        'presigned_url', 'download_url', 'b64_json', 'base64', 'image_data',
+        'image_bytes', 'data_url',
     }
 
     result = {}
@@ -250,7 +257,9 @@ def sanitize_for_logging(data: dict) -> dict:
         is_sensitive = any(term in key_lower for term in sensitive_keys)
 
         if is_sensitive:
-            if isinstance(value, str):
+            if any(term in key_lower for term in fully_redacted_keys):
+                result[key] = "***"
+            elif isinstance(value, str):
                 result[key] = mask_api_key(value)
             else:
                 result[key] = "***"

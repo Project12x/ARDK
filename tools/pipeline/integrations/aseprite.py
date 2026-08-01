@@ -43,6 +43,7 @@ MCP Server (optional):
 """
 
 import subprocess
+import hashlib
 import json
 import shutil
 from pathlib import Path
@@ -181,6 +182,35 @@ class AsepriteExportResult:
         if self.sheet_path.exists():
             return Image.open(self.sheet_path)
         return None
+
+
+@dataclass(frozen=True)
+class AsepriteExecutableIdentity:
+    """Versioned identity of an externally installed authoring executable."""
+
+    path: Path
+    version: str
+    sha256: str
+
+
+def inspect_aseprite_executable(exe_path: str | Path) -> Optional[AsepriteExecutableIdentity]:
+    """Inspect an existing Aseprite binary without downloading or copying it."""
+    path = Path(exe_path)
+    if not path.is_file() or path.stat().st_size > 512 * 1024 * 1024:
+        return None
+    try:
+        result = subprocess.run(
+            [str(path), "--version"], capture_output=True, text=True, timeout=5
+        )
+    except (subprocess.SubprocessError, OSError):
+        return None
+    if result.returncode != 0 or not result.stdout.strip():
+        return None
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(block)
+    return AsepriteExecutableIdentity(path.resolve(), result.stdout.strip(), digest.hexdigest())
 
 
 # =============================================================================

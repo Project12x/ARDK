@@ -81,6 +81,8 @@ __all__ = [
     'PollinationsGenerationProvider',
     'PixieHausProvider',
     'StableDiffusionLocalProvider',
+    'PixelLabV2Provider',
+    'OpenRouterImageProvider',
     # Registry
     'get_generation_provider',
     'get_available_providers',
@@ -90,3 +92,19 @@ __all__ = [
     'ProviderRegistry',
     'NoProvidersAvailableError',
 ]
+
+
+def __getattr__(name: str):
+    """Load paid-image adapters only when explicitly selected.
+
+    The shared visual-toolchain package is deliberately optional for ARDK's
+    established local and free providers. The first-party paid adapters verify
+    `VISUAL_TOOLCHAIN_PIN.txt` before constructing a transport.
+    """
+    if name == "PixelLabV2Provider":
+        from .pixellab import PixelLabV2Provider
+        return PixelLabV2Provider
+    if name == "OpenRouterImageProvider":
+        from .openrouter_images import OpenRouterImageProvider
+        return OpenRouterImageProvider
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

@@ -29,9 +29,12 @@ Usage:
 """
 
 import argparse
+from decimal import Decimal, InvalidOperation
+import json
 import sys
 import os
 from pathlib import Path
+from typing import Optional
 
 # Add parent to path for imports
 sys.path.insert(0, str(Path(__file__).parent.parent))
@@ -235,9 +238,74 @@ def print_status(pipeline: Pipeline):
     print("=" * 60 + "\n")
 
 
-def main():
+def run_generation_command(argv: list[str]) -> int:
+    """Run the provider-neutral `ardk generate` planning surface.
+
+    This entry point owns no HTTP client. Planning is always zero-write and
+    zero-network; `execute` validates the explicit paid policy before a host
+    application may select an adapter/transport.
+    """
+    from pipeline.generation_contract import (
+        GenerationContractError,
+        GenerationRequest,
+        PaidGenerationPolicy,
+        prompt_hash,
+        require_visual_toolchain_pin,
+    )
+
+    parser = argparse.ArgumentParser(prog="ardk generate")
+    parser.add_argument("action", choices=("plan", "execute"))
+    parser.add_argument("--provider", required=True)
+    parser.add_argument("--endpoint", required=True)
+    parser.add_argument("--model", required=True)
+    parser.add_argument("--allow-provider", action="append", default=[])
+    parser.add_argument("--execute", action="store_true")
+    parser.add_argument("--max-call-usd", default="0")
+    parser.add_argument("--max-session-usd", default="0")
+    parser.add_argument("--output-root")
+    parser.add_argument("prompt")
+    args = parser.parse_args(argv)
+
+    try:
+        require_visual_toolchain_pin(Path(__file__).resolve().parents[2] / "VISUAL_TOOLCHAIN_PIN.txt")
+        request = GenerationRequest(
+            provider=args.provider,
+            endpoint=args.endpoint,
+            model=args.model,
+            prompt_sha256=prompt_hash(args.prompt),
+            parameters={},
+            input_sha256=(),
+        )
+        if args.action == "plan":
+            print(json.dumps({"mode": "dry-run", "network": "disabled", "writes": "disabled", "request": request.to_sanitized_dict()}, sort_keys=True))
+            return 0
+
+        policy = PaidGenerationPolicy(
+            execute=args.execute,
+            provider_allowlist=tuple(args.allow_provider),
+            max_call_usd=Decimal(args.max_call_usd),
+            max_session_usd=Decimal(args.max_session_usd),
+            output_root=Path(args.output_root) if args.output_root else None,
+        )
+        policy.require_execution(args.provider)
+    except (GenerationContractError, InvalidOperation) as error:
+        print(str(error), file=sys.stderr)
+        return 2
+
+    print(
+        "explicit policy accepted; select a provider adapter and host transport to execute",
+        file=sys.stderr,
+    )
+    return 3
+
+
+def main(argv: Optional[list[str]] = None):
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv and argv[0] == "generate":
+        return run_generation_command(argv[1:])
+
     parser = create_parser()
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     # Load config from file if specified
     if args.config:

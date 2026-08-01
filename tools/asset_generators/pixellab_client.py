@@ -45,6 +45,12 @@ Usage:
         reference_image=sprite,
         n_frames=4,
     )
+
+Safe pipeline note:
+    New work should enter through ``tools.pipeline.generation_contract`` and
+    its fixture-first ``PixelLabV2Provider`` adapter. This legacy client is
+    retained for existing ARDK workflows; it is not imported by `ardk generate
+    plan` and must not be used by build/test/release automation.
 """
 
 import json
