@@ -30,6 +30,31 @@
     perturbs hue enough that "hue differs" passed with no shift applied;
     and a saturated base cannot reach white however far its value is
     pushed, so the white-avoidance check needed a near-grey base.
+  - `shading_tiers()` now gradates inward from both edges rather than
+    emitting only three distinct values. Previously a `tiers=5` request
+    allocated five ramp entries and painted three, so asking for more
+    depth silently bought none. Tier counts either side of the base now
+    step further into the form; at `tiers=3` the behaviour is unchanged
+    (only the outermost ring shades, keeping a broad authored interior,
+    which is what classic pixel art does).
+  - `shade_sprite()` forwards `value_spread` and `saturation_spread` to
+    the ramp builder. They were accepted by `build_ramp()` but
+    unreachable through the top-level call, so callers tuning contrast
+    were silently ignored.
+  - Measured across all seven Link frames, every variant at IoU 1.000:
+    3 tiers gives 9 colours (SSIM 0.886-0.912), 4 gives 11-12
+    (0.849-0.908), 5 gives 11-13 (0.808-0.867). Falling SSIM here is the
+    shading doing its job, not damage -- more of the interior is being
+    repainted.
+  - **Hybrid pass validated.** Feeding the 5-tier shaded sprite as
+    PixelLab's `init_image`, with the deterministic ramps as the forced
+    `color_image`, gives the generator correctly-ramped hardware-legal art
+    so its only remaining job is semantic detail geometry cannot infer.
+    7/7 frames passed at 8-13 colours, IoU 0.970-1.000. That is a slight
+    geometric regression against the pure deterministic pass in exchange
+    for sharper faces and belts, so the two are complementary rather than
+    ranked: deterministic for bulk conversion, hybrid where a sprite needs
+    to read as a character.
 
 - Added `pipeline/sprite_quality.py`, an automated pass/fail gate for
   enhanced sprite art. Judging generative output by eye does not scale

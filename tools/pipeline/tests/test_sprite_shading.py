@@ -119,6 +119,27 @@ def test_reversing_the_light_reverses_the_tiers():
     assert lit[6][6] == 0 and flipped[6][6] == 2
 
 
+def test_more_tiers_gradate_inward_from_both_edges():
+    # With 5 tiers there are two gradation steps either side of the base,
+    # so a ramp entry must not go unused: without inward gradation the
+    # extra colours are allocated and never painted.
+    tiers = shading_tiers(_blob(), light=(-1, -1), tiers=5)
+    assert tiers[1][1] == 4      # lit edge, brightest
+    assert tiers[2][2] == 3      # one step in from the lit edge
+    assert tiers[6][6] == 0      # back edge, darkest
+    assert tiers[5][5] == 1      # one step in from the back edge
+    used = {t for row in tiers for t in row if t is not None}
+    assert used == {0, 1, 2, 3, 4}
+
+
+def test_three_tiers_keep_a_broad_base_region():
+    # At 3 tiers only the outermost ring shades, which is what classic
+    # pixel art does; the interior must stay the authored colour.
+    tiers = shading_tiers(_blob(), light=(-1, -1), tiers=3)
+    assert tiers[3][3] == 1
+    assert tiers[4][4] == 1
+
+
 def test_transparent_pixels_have_no_tier():
     tiers = shading_tiers(_blob(), light=(-1, -1))
     assert tiers[0][0] is None
@@ -181,6 +202,17 @@ def test_shading_respects_a_colour_budget():
             image.putpixel((x, y), (*(GREEN if x < 2 else SKIN), 255))
     with pytest.raises(ShadingError, match="budget"):
         shade_sprite(image, light=(-1, -1), tiers=4, max_colors=4)
+
+
+def test_ramp_shaping_reaches_shade_sprite():
+    # Without pass-through these tune nothing, silently ignoring the caller.
+    subtle = shade_sprite(_blob(), light=(-1, -1), value_spread=0.1)
+    strong = shade_sprite(_blob(), light=(-1, -1), value_spread=0.9)
+    assert list(subtle.getdata()) != list(strong.getdata())
+
+    narrow = shade_sprite(_blob(), light=(-1, -1), hue_shift=0.0)
+    wide = shade_sprite(_blob(), light=(-1, -1), hue_shift=0.12)
+    assert list(narrow.getdata()) != list(wide.getdata())
 
 
 def test_shading_rejects_an_empty_sprite():

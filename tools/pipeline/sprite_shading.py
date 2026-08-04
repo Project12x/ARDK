@@ -113,10 +113,24 @@ def shading_tiers(
     width, height = rgba.size
     alpha = rgba.load()
     light_x, light_y = light
-    highlight, shadow, base = tiers - 1, 0, (tiers - 1) // 2
+    base = (tiers - 1) // 2
+    # Gradation steps available either side of the base tier. At 3 tiers
+    # this is 1, so only the outermost ring shades and the interior keeps
+    # the authored colour -- what classic pixel art does. Higher tier
+    # counts step further inward instead of leaving ramp entries unpainted.
+    steps = max(base, tiers - 1 - base)
 
     def opaque(x: int, y: int) -> bool:
         return 0 <= x < width and 0 <= y < height and alpha[x, y][3] > 0
+
+    def depth(x: int, y: int, dx: int, dy: int) -> int:
+        """Opaque pixels between here and leaving the shape in a direction."""
+        distance = 0
+        while distance <= steps:
+            if not opaque(x + dx * (distance + 1), y + dy * (distance + 1)):
+                return distance
+            distance += 1
+        return steps + 1
 
     result: list[list[int | None]] = []
     for y in range(height):
@@ -124,10 +138,13 @@ def shading_tiers(
         for x in range(width):
             if not opaque(x, y):
                 row.append(None)
-            elif not opaque(x + light_x, y + light_y):
-                row.append(highlight)
-            elif not opaque(x - light_x, y - light_y):
-                row.append(shadow)
+                continue
+            toward = depth(x, y, light_x, light_y)
+            away = depth(x, y, -light_x, -light_y)
+            if toward < steps and toward <= away:
+                row.append(min(tiers - 1, base + (steps - toward)))
+            elif away < steps:
+                row.append(max(0, base - (steps - away)))
             else:
                 row.append(base)
         result.append(row)
@@ -141,6 +158,8 @@ def shade_sprite(
     tiers: int = 3,
     ramps: Mapping[RGB, Sequence[RGB]] | None = None,
     hue_shift: float = 0.04,
+    value_spread: float = 0.45,
+    saturation_spread: float = 0.25,
     quantizer: Quantizer | None = None,
     max_colors: int | None = None,
 ) -> Image.Image:
@@ -174,7 +193,9 @@ def shade_sprite(
             table[material] = list(ramps[material])
         else:
             table[material] = build_ramp(
-                material, tiers=tiers, hue_shift=hue_shift, quantizer=quantizer
+                material, tiers=tiers, hue_shift=hue_shift,
+                value_spread=value_spread, saturation_spread=saturation_spread,
+                quantizer=quantizer,
             )
 
     assigned = shading_tiers(image, light=light, tiers=tiers)
