@@ -2,6 +2,41 @@
 
 ## Unreleased
 
+- API keys now resolve through the OS credential store instead of living in
+  a `.env` file. `configs/api_keys.py` looks them up in three layers --
+  runtime override, environment variable, then `keyring` (Windows
+  Credential Manager / macOS Keychain / Secret Service) -- taking the first
+  non-blank hit.
+  - **Why:** this repository is routinely handed to AI coding agents with
+    file-read access, and a `.env` in the working tree is exactly the kind
+    of file that gets read and echoed into a transcript, log, or summary.
+    `.gitignore` does nothing about that. Moving secrets out of the
+    filesystem removes the accidental-disclosure path. It is explicitly
+    *not* a defence against code running as the same user, which can read
+    the credential store just as easily.
+  - **Fixed along the way:** the old module snapshotted `os.environ` at
+    import time, so a key exported after the process started stayed
+    invisible for that process's whole life. Lookup is now live per call,
+    which also means a newly stored credential works without restarting a
+    long-running session.
+  - Env vars still win over the keyring, so a per-shell export remains a
+    valid override and CI keeps working unchanged. A missing or broken
+    keyring backend degrades to "no key" rather than raising, so headless
+    images without a credential store are unaffected. Blank-but-exported
+    variables no longer mask a good stored credential.
+  - `python tools/configs/api_keys.py store <service>` prompts without
+    echoing and writes straight to the credential store; `status` reports
+    where each key resolves from without printing values.
+  - `PIXELLAB_API_KEY`/`POLLINATIONS_API_KEY`/`BFL_API_KEY` module
+    constants are retained so existing callers keep working, but they are
+    import-time snapshots and now deprecated; new code should call
+    `get_api_key()`. `pixellab_client.py` was moved onto it so a stored
+    PixelLab key is picked up per instance.
+  - New dependency: `keyring`. Mutation-tested at 0% survival (8/8). One
+    first-pass survivor exposed a genuinely vacuous test -- an autouse
+    fixture stubbed the very function the broken-backend case meant to
+    exercise, so the assertion never reached the error handling.
+
 - Added a NES **source**-format codec (`tools/pipeline/nes_format.py`), the
   first import-side format in a pipeline that until now only encoded
   outward to targets. The motivating job is enhancement work on ported

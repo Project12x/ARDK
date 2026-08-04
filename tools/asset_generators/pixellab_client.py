@@ -73,7 +73,7 @@ except ImportError:
 
 import sys
 sys.path.insert(0, str(Path(__file__).parent.parent))
-from configs.api_keys import PIXELLAB_API_KEY
+from configs.api_keys import get_api_key
 
 # Configure logging
 logger = logging.getLogger('PixelLabClient')
@@ -261,12 +261,18 @@ class PixelLabClient:
         Initialize PixelLab client.
 
         Args:
-            api_key: PixelLab API key. If not provided, uses PIXELLAB_API_KEY.
+            api_key: PixelLab API key. If not provided, resolves from the
+                PIXELLAB_API_KEY environment variable or the OS credential
+                store. Resolved per instance rather than at import, so a key
+                configured after startup is picked up.
             max_calls: Maximum API calls per session (default 1 for safety).
         """
-        self.api_key = api_key or PIXELLAB_API_KEY
+        self.api_key = api_key or get_api_key('pixellab')
         if not self.api_key:
-            logger.warning("PixelLab API key not set. Set PIXELLAB_API_KEY environment variable.")
+            logger.warning(
+                "PixelLab API key not set. Set PIXELLAB_API_KEY, or store it with "
+                "'python tools/configs/api_keys.py store pixellab'."
+            )
 
         self._session_cost = 0.0
         self._call_count = 0
