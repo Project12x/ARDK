@@ -24,7 +24,7 @@ color for backgrounds.
 
 from __future__ import annotations
 
-from typing import NamedTuple, Sequence
+from typing import Iterable, NamedTuple, Sequence
 
 __all__ = [
     "NES_MASTER_PALETTE",
@@ -43,6 +43,7 @@ __all__ = [
     "nes_color_to_rgb888",
     "NesPaletteSet",
     "PPU_PALETTE_TRANSFER_BYTES",
+    "collect_palettes",
     "parse_ppu_palette_transfer",
 ]
 
@@ -279,6 +280,27 @@ def parse_ppu_palette_transfer(
         )
 
     return NesPaletteSet(background=rows(0), sprite=rows(16))
+
+
+def collect_palettes(
+    palette_sets: Iterable[NesPaletteSet], *, kind: str = "sprite"
+) -> list[tuple[int, int, int, int]]:
+    """Gather the distinct palettes used across several palette loads.
+
+    NES games swap palettes per area because only four sprite and four
+    background rows exist at once, so the set a game *authors* is usually
+    larger than the set it can *show*. Counting the distinct rows across
+    every area measures how much of that swapping a wider palette budget
+    would make unnecessary. Order follows first appearance.
+    """
+    if kind not in ("sprite", "background"):
+        raise NesFormatError(f"kind must be 'sprite' or 'background'; got {kind!r}")
+
+    seen: dict[tuple[int, int, int, int], None] = {}
+    for palettes in palette_sets:
+        for row in getattr(palettes, kind):
+            seen.setdefault(row, None)
+    return list(seen)
 
 
 def apply_palette(

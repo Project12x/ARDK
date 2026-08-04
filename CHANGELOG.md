@@ -39,7 +39,23 @@
   explicit colors (`--palette 0F,29,27,17`) or a transfer-record file
   (`--palette-source`), so a project needs no glue code of its own to get a
   reference sheet.
-- Test quality: both new modules were mutation-tested (8/8 and 9/9
+- Added palette-budget analysis and per-cell recoloring, the pieces needed
+  to answer "how much of this game's palette swapping does a wider target
+  make unnecessary?"
+  - `collect_palettes()` gathers the distinct palettes across several
+    palette loads. A NES game reloads palettes per area because only four
+    sprite rows exist at once, so the set it *authors* is usually larger
+    than the set it can *show*; the distinct count is what a target's
+    palette budget has to hold to end the swapping.
+  - `render_sheet()` now takes either one `palette` for every cell (as
+    before) or `cell_palettes` giving each cell its own, and
+    `build_palette_matrix()` repeats one set of art once per palette. Both
+    exist to show recolors together that were mutually exclusive on the
+    source hardware.
+  - First result, on Zelda 1: 12 distinct sprite palettes across all ten
+    level blocks, against 4 the NES holds at once and 16 the PCE holds --
+    so the entire authored set fits simultaneously with 4 banks spare.
+- Test quality: both new modules were mutation-tested (8/8, 9/9, and 10/10
   mutations caught, 0% survival). The first pass had one survivor -- a
   removed up-front payload-length check still raised, but from a downstream
   per-tile error that misreported the caller's input size -- so the test now

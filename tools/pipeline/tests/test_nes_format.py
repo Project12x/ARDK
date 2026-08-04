@@ -34,6 +34,7 @@ from pipeline.nes_format import (  # noqa: E402
     join_horizontal,
     nes_color_to_grb333,
     nes_color_to_rgb888,
+    collect_palettes,
     parse_ppu_palette_transfer,
 )
 from pipeline.pce_format import rgb888_to_grb333  # noqa: E402
@@ -265,6 +266,39 @@ def test_palette_transfer_rejects_color_indices_above_the_6_bit_range():
     record[4] = 0x40
     with pytest.raises(NesFormatError):
         parse_ppu_palette_transfer(bytes(record))
+
+
+def test_collect_palettes_dedupes_across_sources_preserving_order():
+    # Two "levels" that share a first row but differ in the last: the shape
+    # of a game that reserves most rows and varies one per area.
+    first = parse_ppu_palette_transfer(_palette_transfer_record())
+    second_record = bytearray(_palette_transfer_record())
+    second_record[31:35] = bytes([0x0F, 0x0A, 0x1A, 0x2A])
+    second = parse_ppu_palette_transfer(bytes(second_record))
+
+    collected = collect_palettes([first, second])
+    assert collected[0] == (0x0F, 0x29, 0x27, 0x17)
+    assert (0x0F, 0x0C, 0x1C, 0x2C) in collected
+    assert (0x0F, 0x0A, 0x1A, 0x2A) in collected
+    # 4 rows each, 3 shared, so 5 distinct rather than 8.
+    assert len(collected) == 5
+    assert len(set(collected)) == len(collected)
+
+
+def test_collect_palettes_reads_the_background_half_on_request():
+    palettes = parse_ppu_palette_transfer(_palette_transfer_record())
+    collected = collect_palettes([palettes], kind="background")
+    assert collected[0] == (0x0F, 0x30, 0x00, 0x12)
+
+
+def test_collect_palettes_rejects_an_unknown_kind():
+    palettes = parse_ppu_palette_transfer(_palette_transfer_record())
+    with pytest.raises(NesFormatError, match="kind"):
+        collect_palettes([palettes], kind="sprites")
+
+
+def test_collect_palettes_of_nothing_is_empty():
+    assert collect_palettes([]) == []
 
 
 def test_apply_palette_maps_indices_and_makes_index_0_transparent():

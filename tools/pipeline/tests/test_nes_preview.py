@@ -11,7 +11,7 @@ TOOLS_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(TOOLS_ROOT))
 
 from pipeline.nes_format import NesFormatError  # noqa: E402
-from pipeline.nes_preview import render_sheet  # noqa: E402
+from pipeline.nes_preview import build_palette_matrix, render_sheet  # noqa: E402
 
 # Link's overworld sprite row: transparent, tunic green, skin, brown.
 LINK_PALETTE = [0x0F, 0x29, 0x27, 0x17]
@@ -74,6 +74,64 @@ def test_sheet_uses_a_custom_backdrop_color():
         background=(255, 0, 255),
     )
     assert image.convert("RGB").getpixel((0, 0)) == (255, 0, 255)
+
+
+def test_sheet_paints_each_cell_with_its_own_palette():
+    # The whole point of a wider palette budget: colors that the source
+    # hardware could only show one at a time, shown together.
+    blue = [0x0F, 0x02, 0x22, 0x30]
+    image = render_sheet(
+        [_solid(1), _solid(1)],
+        cell_palettes=[LINK_PALETTE, blue],
+        columns=2, scale=1, gutter=0,
+    )
+    rgb = image.convert("RGB")
+    assert rgb.getpixel((0, 0)) == GREEN
+    assert rgb.getpixel((8, 0)) == (0x14, 0x12, 0xA7)
+
+
+def test_sheet_requires_exactly_one_palette_source():
+    with pytest.raises(NesFormatError, match="palette"):
+        render_sheet([_solid(1)])
+    with pytest.raises(NesFormatError, match="palette"):
+        render_sheet([_solid(1)], LINK_PALETTE, cell_palettes=[LINK_PALETTE])
+
+
+def test_sheet_requires_one_palette_per_cell():
+    with pytest.raises(NesFormatError, match="one palette per cell"):
+        render_sheet([_solid(1), _solid(2)], cell_palettes=[LINK_PALETTE])
+
+
+def test_palette_matrix_repeats_the_art_once_per_palette():
+    blue = [0x0F, 0x02, 0x22, 0x30]
+    cells = [_solid(1), _solid(2)]
+    matrix_cells, matrix_palettes = build_palette_matrix(cells, [LINK_PALETTE, blue])
+    # One row per palette, in palette order, art order preserved within a row.
+    assert len(matrix_cells) == 4 and len(matrix_palettes) == 4
+    assert matrix_cells[0] == cells[0] and matrix_cells[1] == cells[1]
+    assert matrix_palettes[:2] == [LINK_PALETTE, LINK_PALETTE]
+    assert matrix_palettes[2:] == [blue, blue]
+
+
+def test_palette_matrix_row_width_drives_the_sheet_layout():
+    blue = [0x0F, 0x02, 0x22, 0x30]
+    cells = [_solid(1), _solid(1)]
+    matrix_cells, matrix_palettes = build_palette_matrix(cells, [LINK_PALETTE, blue])
+    image = render_sheet(
+        matrix_cells, cell_palettes=matrix_palettes,
+        columns=len(cells), scale=1, gutter=0,
+    )
+    rgb = image.convert("RGB")
+    assert image.size == (16, 16)
+    assert rgb.getpixel((0, 0)) == GREEN                  # row 0, palette 0
+    assert rgb.getpixel((0, 8)) == (0x14, 0x12, 0xA7)     # row 1, palette 1
+
+
+def test_palette_matrix_rejects_empty_inputs():
+    with pytest.raises(NesFormatError):
+        build_palette_matrix([], [LINK_PALETTE])
+    with pytest.raises(NesFormatError):
+        build_palette_matrix([_solid(1)], [])
 
 
 def test_sheet_rejects_an_empty_cell_list():
