@@ -2,6 +2,36 @@
 
 ## Unreleased
 
+- Added `pipeline/sprite_form.py`: shading driven by light direction over
+  thickness-normalised regions, replacing shade-inward-from-every-edge.
+  - **Why.** A literature survey established that the existing approach in
+    `sprite_shading` has a name, and it is a named beginner defect:
+    radiating tone inward from the outline is *pillow shading* (Derek Yu:
+    it "almost never occurs naturally in real life"), and uniform tier
+    width is *banding*. That single diagnosis explains all three symptoms
+    previously logged as separate — flat interiors, no sense of volume,
+    subtle rather than sculpted — because distance-from-edge is constant
+    across an interior and carries no light term at all.
+  - **Segmentation is exact and free here.** The source is indexed art, so
+    connected components of one palette colour *are* the parts of the
+    figure. No luminance thresholding. This is precisely the segmentation
+    the normal-map literature reports automated methods cannot recover
+    from a finished image — our input format hands it to us.
+  - **Thickness normalisation** scales each region's falloff by its own
+    depth (the principle behind Teddy's inflation and the Shape Diameter
+    Function), so a 2px limb and a 10px torso both round off. A fixed step
+    count gives the limb a single flat tone.
+  - Lighting is Valve's half-Lambert wrap, `((N·L + 1) / 2)²`, chosen
+    because it stops the far side flattening when only 3-4 bands exist.
+  - Alpha is still never written, so the silhouette guarantee is unchanged.
+  - Measured against the previous method on Link and a dungeon enemy bank:
+    both pass the gate at IoU 1.000, with form shading using *fewer*
+    colours (8-10 vs 11-12 on Link) because tone is spent on the lit
+    gradient rather than an outline rim.
+  - `sprite_shading` is retained rather than replaced: its edge mode is
+    still the right choice for background tiles, where "form" is not a
+    meaningful notion for a wall texture.
+
 - **Background tiles are now shadable.** Two modes were needed, because a
   background is not a small sprite:
   - `edges="material"` derives edges from colour boundaries instead of the
