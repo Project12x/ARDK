@@ -2,6 +2,30 @@
 
 ## Unreleased
 
+- **Pure black no longer collapses to a single tone.** `build_ramp()`
+  scaled brightness multiplicatively, and zero times anything is zero, so
+  a black material produced an identical colour at every tier and gained
+  no depth at all. Real palettes do use black as a material -- Zelda's UW4
+  sprite row is `0F 0F 18 28` -- and this was the sole cause of the only
+  two failures in a 221-cell bulk run. Tier steps are now taken against
+  `max(value, MIN_STEP_REFERENCE)`, so dark materials separate while
+  bright ones ramp exactly as before.
+- Added batch gating to `sprite_quality`: `gate_batch()` scores many
+  original/enhanced pairs and returns a `BatchReport` with the pass rate,
+  named failures, and a histogram of failure *reasons* -- a bulk run needs
+  to know which failure dominates, not merely how many there were.
+  `is_blank()` identifies unused padding cells, which sprite banks contain
+  and which must be counted separately: scoring them as either passes or
+  failures distorts the reported rate.
+- **Whole-game validation.** The deterministic pass now runs over every
+  sprite bank in the Zelda 1 port -- Link and items, the demo set, the
+  overworld sprites, four underworld enemy banks and three boss banks --
+  under each bank's own level palette: **221/221 cells pass, IoU 1.000 on
+  every one**, 2-12 colours from an original 2-3, all PCE-legal, plus 3
+  padding cells correctly skipped. The silhouette result is not a
+  statistic but a structural consequence of never writing alpha, and it
+  held across content nothing was tuned against.
+
 - Added `pipeline/sprite_shading.py`: deterministic ramp shading, the
   non-generative route to colour depth. Shading tiers come from the
   sprite's own silhouette geometry and colours from hue-shifted ramps.

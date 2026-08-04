@@ -41,6 +41,11 @@ Quantizer = Callable[[RGB], RGB]
 MAX_HIGHLIGHT_VALUE = 0.95
 #: Keep some chroma in highlights for the same reason.
 MIN_HIGHLIGHT_SATURATION = 0.15
+#: Floor on the brightness a tier step is computed against. Scaling value
+#: multiplicatively collapses dark materials -- zero times anything is zero
+#: -- so pure black would gain no tones at all. Real palettes do use black
+#: as a material, so steps are taken against at least this much brightness.
+MIN_STEP_REFERENCE = 0.25
 
 
 class ShadingError(ValueError):
@@ -76,7 +81,7 @@ def build_ramp(
         # -1 at the darkest tier, +1 at the lightest.
         offset = (index - middle) / max(middle, tiers - 1 - middle)
 
-        tier_value = value * (1 + offset * value_spread)
+        tier_value = value + offset * value_spread * max(value, MIN_STEP_REFERENCE)
         # Shadows gain chroma, highlights shed a little.
         tier_saturation = saturation * (1 - offset * saturation_spread)
         tier_hue = (hue + offset * hue_shift) % 1.0

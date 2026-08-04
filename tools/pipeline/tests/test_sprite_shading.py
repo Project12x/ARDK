@@ -97,6 +97,38 @@ def test_ramp_can_snap_to_a_target_grid():
     assert all(snap8(color) == color for color in ramp)
 
 
+def test_black_still_produces_distinct_tiers():
+    # Scaling brightness multiplicatively collapses black to one tone --
+    # zero times anything is zero -- so a black material would silently
+    # gain no depth at all. Real palettes do use pure black as a material
+    # (Zelda's UW4 sprite row is 0F 0F 18 28).
+    ramp = build_ramp((0, 0, 0), tiers=3)
+    assert len(set(ramp)) > 1, "a black material must still gain tones"
+
+
+def test_very_dark_colours_separate():
+    ramp = build_ramp((36, 36, 36), tiers=4)
+    assert len(set(ramp)) >= 3
+
+
+def test_shading_black_art_adds_colours():
+    image = Image.new("RGBA", (6, 6), (0, 0, 0, 0))
+    for y in range(1, 5):
+        for x in range(1, 5):
+            image.putpixel((x, y), (0, 0, 0, 255))
+    shaded = shade_sprite(image, light=(-1, -1))
+    used = {p[:3] for p in shaded.getdata() if p[3]}
+    assert len(used) > 1
+
+
+def test_bright_colours_keep_their_existing_spread():
+    # The dark-colour fix must not change how normal colours ramp.
+    ramp = build_ramp(GREEN, tiers=3)
+    values = [colorsys.rgb_to_hsv(*(c / 255 for c in rgb))[2] for rgb in ramp]
+    assert values[2] > values[1] > values[0]
+    assert values[2] - values[0] > 0.2
+
+
 def test_ramp_rejects_a_degenerate_tier_count():
     with pytest.raises(ShadingError):
         build_ramp(GREEN, tiers=1)

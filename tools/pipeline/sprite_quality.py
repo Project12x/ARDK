@@ -21,18 +21,21 @@ input unchanged is a silently wasted call rather than a success.
 
 from __future__ import annotations
 
-from typing import Callable, NamedTuple, Sequence
+from typing import Callable, NamedTuple, Sequence  # noqa: F401
 
 import numpy as np
 from PIL import Image
 from skimage.metrics import structural_similarity
 
 __all__ = [
+    "BatchReport",
     "QualityReport",
     "SpriteQualityError",
     "compare_sprites",
-    "pce_grid_checker",
+    "gate_batch",
     "grid_checker",
+    "is_blank",
+    "pce_grid_checker",
 ]
 
 PaletteChecker = Callable[[Sequence[tuple[int, int, int]]], bool]
@@ -65,6 +68,79 @@ class QualityReport(NamedTuple):
         if self.failures:
             line += "\n  " + "\n  ".join(self.failures)
         return line
+
+
+class BatchReport(NamedTuple):
+    """Aggregate verdict over a sheet or bank of sprites."""
+
+    total: int
+    blank: int
+    gated: int
+    passed: int
+    results: list[tuple[str, QualityReport]]
+    failures: list[tuple[str, list[str]]]
+    reason_counts: dict[str, int]
+
+    @property
+    def pass_rate(self) -> float:
+        return self.passed / self.gated if self.gated else 0.0
+
+    def summary(self) -> str:
+        line = (f"{self.passed}/{self.gated} passed "
+                f"({self.pass_rate * 100:.1f}%)")
+        if self.blank:
+            line += f", {self.blank} blank skipped"
+        for reason, count in sorted(
+            self.reason_counts.items(), key=lambda item: -item[1]
+        ):
+            line += f"\n  {count:4}  {reason}"
+        return line
+
+
+def is_blank(image: Image.Image) -> bool:
+    """True when nothing is drawn. Sprite banks pad with unused cells."""
+    return not _opaque_mask(image).any()
+
+
+def gate_batch(
+    items: Sequence[tuple[str, Image.Image, Image.Image]],
+    **thresholds,
+) -> BatchReport:
+    """Gate many original/enhanced pairs and aggregate the verdicts.
+
+    ``items`` is ``(name, original, enhanced)``. Pairs where either image
+    is blank are counted separately rather than passed or failed: unused
+    cells are padding in the source bank, and scoring them either way
+    distorts the rate a bulk run reports.
+
+    Extra keyword arguments are forwarded to :func:`compare_sprites`.
+    """
+    results: list[tuple[str, QualityReport]] = []
+    failures: list[tuple[str, list[str]]] = []
+    reason_counts: dict[str, int] = {}
+    blank = 0
+
+    for name, original, enhanced in items:
+        if is_blank(original) or is_blank(enhanced):
+            blank += 1
+            continue
+        report = compare_sprites(original, enhanced, **thresholds)
+        results.append((name, report))
+        if not report.passed:
+            failures.append((name, report.failures))
+            for reason in report.failures:
+                key = reason.split(":")[0]
+                reason_counts[key] = reason_counts.get(key, 0) + 1
+
+    return BatchReport(
+        total=len(items),
+        blank=blank,
+        gated=len(results),
+        passed=sum(1 for _name, report in results if report.passed),
+        results=results,
+        failures=failures,
+        reason_counts=reason_counts,
+    )
 
 
 def grid_checker(levels: int) -> PaletteChecker:

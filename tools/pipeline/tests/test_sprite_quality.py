@@ -21,6 +21,8 @@ from PIL import Image  # noqa: E402
 from pipeline.sprite_quality import (  # noqa: E402
     SpriteQualityError,
     compare_sprites,
+    gate_batch,
+    is_blank,
     pce_grid_checker,
 )
 
@@ -156,6 +158,58 @@ def test_thresholds_are_configurable():
     lenient = compare_sprites(original, shifted, min_iou=0.0, min_ssim=-1.0)
     assert strict.passed is False
     assert lenient.passed is True
+
+
+def test_is_blank_identifies_padding_cells():
+    # Sprite banks contain unused cells. They are padding, not failures,
+    # and counting them as either passes or failures distorts a bulk run.
+    assert is_blank(Image.new("RGBA", (8, 8))) is True
+    assert is_blank(_sprite(BLOB, FLAT)) is False
+
+
+def test_gate_batch_summarises_a_whole_sheet():
+    good = _sprite(["....", ".bc.", ".ca.", "...."], SHADED)
+    drifted = _sprite(SHIFTED, FLAT)
+    original = _sprite(BLOB, FLAT)
+    report = gate_batch([
+        ("cell0", original, good),
+        ("cell1", original, drifted),
+        ("cell2", original, Image.new("RGBA", (4, 4))),   # blank output
+    ])
+    assert report.total == 3
+    assert report.blank == 1
+    assert report.gated == 2
+    assert report.passed == 1
+    assert report.pass_rate == pytest.approx(0.5)
+
+
+def test_gate_batch_names_the_failures():
+    original = _sprite(BLOB, FLAT)
+    report = gate_batch([("bad", original, _sprite(SHIFTED, FLAT))])
+    assert [name for name, _ in report.failures] == ["bad"]
+    assert any("silhouette" in reason
+               for _name, reasons in report.failures for reason in reasons)
+
+
+def test_gate_batch_histograms_failure_reasons():
+    # A bulk run needs to know which failure dominates, not just the count.
+    original = _sprite(BLOB, FLAT)
+    drifted = _sprite(SHIFTED, FLAT)
+    report = gate_batch([("a", original, drifted), ("b", original, drifted)])
+    assert report.reason_counts["silhouette drifted"] == 2
+
+
+def test_gate_batch_passes_thresholds_through():
+    original = _sprite(BLOB, FLAT)
+    drifted = _sprite(SHIFTED, FLAT)
+    lenient = gate_batch([("a", original, drifted)], min_iou=0.0, min_ssim=-1.0)
+    assert lenient.passed == 1
+
+
+def test_gate_batch_of_nothing_is_empty_not_an_error():
+    report = gate_batch([])
+    assert report.total == 0
+    assert report.pass_rate == 0.0
 
 
 def test_report_renders_a_readable_summary():
