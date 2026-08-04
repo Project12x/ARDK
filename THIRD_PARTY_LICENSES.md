@@ -53,6 +53,14 @@ because ARDK does not reuse the upstream Opus component.
   `src/Palette.cpp`, `src/Palette.h`, `src/Common.h`, `src/Color.h`, and
   `src/Map.cpp`
 - Reuse mode: pattern-only reference and output verification; no source copied
+- **Also built and used as an external validator** (2026-08-04). It has
+  genuine PC Engine support -- `Mode.h` declares the mode identifiers
+  `pce` and `pce_sprite` -- which makes it an independent implementation
+  to byte-compare our own PCE encoder against. Nothing in ARDK links
+  against it; it is invoked as a separate executable. Local build:
+  `cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release` with MinGW
+  g++ 13.1 (the bundled Makefile needs GNU make, which this machine does
+  not have; the CMake + Ninja path works and vendors {fmt} itself).
 
 Upstream license notice:
 
@@ -169,6 +177,110 @@ WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
 ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
 OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 ```
+
+## rilden/tiledpalettequant
+
+- Repository: <https://github.com/rilden/tiledpalettequant>
+- Pinned commit: `e7658c2a900cd3828d71d41e96292a8787c05df7`
+- SPDX license identifier: `MIT`
+- Files inspected: `worker.js` (the quantizer), `enums.js`, `script.js`
+- Reuse mode: to be determined pending inspection; the intent is a
+  close-port of its tiled palette-assignment algorithm into Python. It
+  solves the problem ARDK has *not* built -- distributing a limited number
+  of hardware palettes across many tiles under the constraint that each
+  tile may use only one -- which the PC Engine's 16 background palettes
+  require. It is a self-contained browser tool (no build step, no
+  dependencies); `worker.js` carries the algorithm, including explicit
+  `ColorZeroBehaviour` handling that matches the PCE rule that background
+  palette entry 0 is shared.
+
+Upstream license notice:
+
+```text
+MIT License
+
+Copyright (c) 2022 rilden
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+## Quickmarble/censor
+
+- Repository: <https://github.com/Quickmarble/censor>
+- Pinned commit: `129d42b2d00e8732898fa80acee1c6a99dceeb00`
+- SPDX license identifier: `MIT`
+- Reuse mode: to be determined pending inspection; the intent is
+  pattern-only or close-port of its palette *analysis* -- CAM16-UCS colour
+  handling, ramp detection in an unordered palette, close-colour
+  detection, and bit-depth approximation. Directly relevant because ARDK's
+  own ramp extraction from Lospec palettes was written without consulting
+  it and produced incoherent ramps twice.
+- Note: the upstream `LICENSE` file states "Copyright © 2021" without
+  naming a holder on that line; the repository owner is Quickmarble.
+
+Upstream license notice:
+
+```text
+The MIT License (MIT)
+
+Copyright © 2021
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+```
+
+## krush62/KPal — GPL, behaviour reference only
+
+- Repository: <https://github.com/krush62/KPal>
+- Pinned commit: `837942274e23eb103b15048d97ddc245e9bef090`
+- SPDX license identifier: **`GPL-3.0`**
+- Reuse mode: **clean-room / behaviour-only. No source may be copied,
+  quoted, or closely ported into ARDK.**
+
+**Licensing correction worth recording:** a research pass described this
+project as MIT. It is not -- the repository's `LICENSE` is the GNU General
+Public License Version 3, 29 June 2007, verified on the pinned commit.
+Copying from it would impose GPL terms on ARDK, which is MIT. Anyone
+revisiting this should re-verify rather than trust the earlier claim.
+
+It is consulted only for *what its features achieve* -- ramp linking, and
+evening out perceptual (CIELAB delta-L\*) spacing along a ramp -- because
+ARDK has a measured defect in that exact area: ramps generated in float
+and then snapped to a hardware colour grid come back non-monotonic in
+lightness 3-5% of the time at 4 steps and 12-22% at 5 steps, silently
+inverting the shading. The full GPL-3.0 text is not reproduced here since
+no GPL code is distributed with ARDK; see the upstream repository.
 
 ## fogleman/nes
 

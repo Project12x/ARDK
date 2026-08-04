@@ -2,6 +2,29 @@
 
 ## Unreleased
 
+- Pinned four upstream reference checkouts under `D:\Code\.refs\` and
+  recorded them in THIRD_PARTY_LICENSES.md, closing a
+  reference-code-first gap: recent shading and palette work was written
+  without inspecting permissively-licensed tools that already solve
+  adjacent problems, and it showed twice -- ramp construction shipped a
+  monotonicity defect, and Lospec ramp extraction was reinvented badly
+  across two failed iterations.
+  - **Optiroc/SuperFamiconv** (MIT) is now *built* as well as inspected.
+    It has genuine PC Engine support (`Mode.h` declares `pce` and
+    `pce_sprite`), giving us an independent implementation to byte-compare
+    our own PCE encoder against — which has never been checked against
+    anything external. Build on Windows via CMake + Ninja + MinGW g++; the
+    bundled Makefile needs GNU make, which is absent here.
+  - **rilden/tiledpalettequant** (MIT) solves tiled palette assignment,
+    which ARDK has not built and the PCE's 16 background palettes require.
+    Self-contained browser tool, no build step; `worker.js` holds the
+    algorithm and already models a shared colour-zero constraint.
+  - **Quickmarble/censor** (MIT) for palette analysis and ramp detection.
+  - **krush62/KPal** — **GPL-3.0, not MIT as a research pass claimed.**
+    Verified on the pinned commit. Recorded as clean-room/behaviour-only;
+    no source may be copied into ARDK. Consulted solely for what its
+    perceptual ramp-spacing achieves.
+
 - Added `pipeline/sprite_form.py`: shading driven by light direction over
   thickness-normalised regions, replacing shade-inward-from-every-edge.
   - **Why.** A literature survey established that the existing approach in
