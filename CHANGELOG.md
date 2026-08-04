@@ -2,6 +2,36 @@
 
 ## Unreleased
 
+- `PixelLabClient.create_image_bitforge()` adds the image-to-image path for
+  **enhancing existing art**, which the client previously could not do at
+  all. The older `generate_image_bitforge()` targets v1, whose endpoint has
+  no `init_image` parameter, so it can only generate fresh art; the new
+  method targets v2's `/create-image-bitforge`.
+  - `init_image` + `init_image_strength` seed generation with your own
+    sprite so silhouette and pose survive. Measured behaviour on a 16x16
+    NES sprite: ~600 returns the input essentially unchanged (4 colours, no
+    shading), ~300 admits real shading while holding the pose, ~100 lets
+    the pose drift. 300 is the documented default.
+  - `color_image` forces the output palette, accepting either a PIL image
+    or a list of RGB triples (rendered to a 1-pixel-tall swatch). This is
+    not cosmetic: without it, hues drifted badly -- tan skin came back pink.
+    With a swatch snapped to the PCE's 3-3-3 grid, every output pixel came
+    back hardware-legal, so the result needs no lossy re-quantization.
+  - `max_colors` rejects a forced palette wider than the target can encode,
+    rather than generating art that cannot be exported.
+  - v2 takes image inputs as `{"type","base64"}` objects rather than bare
+    base64 strings, and returns `{"usage", "image"}`. The client's generic
+    `_decode_image_response` mishandles that shape and silently yields no
+    image, so this method decodes the response itself.
+  - `GenerationResult` gained a `generations` field. PixelLab bills v2
+    image calls against a monthly **generation allowance**, not the
+    pay-as-you-go credit balance, and reports which pool each call used;
+    verified live, where six calls consumed generations and left the credit
+    balance untouched. Reporting only `cost_usd` misstated what was spent.
+  - Mutation-tested at 0% survival (10/10). Proven end to end against the
+    live API: a 3-colour NES sprite came back with 10 colours, all
+    PCE-legal, pose intact.
+
 - Added a desktop shell (`python tools/ardk_gui.py`) with a Credentials
   pane for storing API keys. Tkinter, so it adds no dependency to a
   repository whose other entry points are all CLI, and it works on macOS

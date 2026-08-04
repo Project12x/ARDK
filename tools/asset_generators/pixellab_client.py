@@ -224,6 +224,11 @@ class GenerationResult:
     image: Optional[Image.Image] = None
     images: Optional[List[Image.Image]] = None  # For animations
     cost_usd: float = 0.0
+    # Subscription generations consumed. PixelLab bills v2 image calls
+    # against a monthly generation allowance rather than the pay-as-you-go
+    # credit balance, and reports which pool it used per response, so a
+    # dollar figure alone would misreport what a call actually cost.
+    generations: float = 0.0
     error: Optional[str] = None
     metadata: Dict[str, Any] = field(default_factory=dict)
 
@@ -638,6 +643,162 @@ class PixelLabClient:
 
         except Exception as e:
             return GenerationResult(success=False, error=str(e))
+
+    def create_image_bitforge(
+        self,
+        description: str,
+        width: int = 16,
+        height: int = 16,
+        init_image: Optional[Image.Image] = None,
+        init_image_strength: int = 300,
+        color_image: Optional[Union[Image.Image, List[Tuple[int, int, int]]]] = None,
+        max_colors: Optional[int] = None,
+        style_image: Optional[Image.Image] = None,
+        style_strength: Optional[float] = None,
+        inpainting_image: Optional[Image.Image] = None,
+        mask_image: Optional[Image.Image] = None,
+        outline: str = "single color black outline",
+        shading: str = "detailed shading",
+        detail: str = "highly detailed",
+        view: str = "low top-down",
+        direction: str = "south",
+        no_background: bool = True,
+        text_guidance_scale: float = 8.0,
+        seed: Optional[int] = None,
+    ) -> GenerationResult:
+        """Re-author existing pixel art via the v2 bitforge endpoint.
+
+        This is the path for *enhancing* art you already have, as opposed
+        to generating fresh art: ``init_image`` seeds the generation with
+        your sprite so the silhouette and pose survive, and ``color_image``
+        forces the output palette.
+
+        The v1 :meth:`generate_image_bitforge` cannot do this -- the v1
+        endpoint has no ``init_image`` -- so this method targets v2's
+        ``/create-image-bitforge`` and decodes its response shape.
+
+        Args:
+            description: Text prompt.
+            width/height: 16-200 px; PixelLab generates natively at sprite
+                resolution, so pass the real tile size rather than
+                generating large and downsampling.
+            init_image: Existing art to start from.
+            init_image_strength: 1-999. Higher holds closer to the source;
+                around 600 returns it essentially unchanged, around 300
+                admits shading while holding the pose, and low values let
+                the pose drift.
+            color_image: Forced output palette, either a PIL image or a
+                list of RGB triples (rendered to a 1-pixel-tall swatch).
+                Without it, hues drift away from the source.
+            max_colors: Reject a ``color_image`` larger than the target
+                hardware can encode, rather than producing art that cannot
+                be exported.
+            style_image/style_strength: Borrow style from a different
+                image. Distinct from init_image, which preserves content.
+            inpainting_image/mask_image: Regenerate only the white area of
+                the mask.
+            seed: Fixed seed for reproducible comparisons.
+
+        Returns:
+            GenerationResult; ``generations`` reports subscription usage.
+        """
+        if not (16 <= width <= 200 and 16 <= height <= 200):
+            return GenerationResult(
+                success=False, error="Bitforge dimensions must be 16-200px"
+            )
+        if not (1 <= init_image_strength <= 999):
+            return GenerationResult(
+                success=False,
+                error="init_image_strength must be between 1 and 999",
+            )
+        if style_strength is not None and not (0 <= style_strength <= 100):
+            return GenerationResult(
+                success=False, error="style_strength must be between 0 and 100"
+            )
+
+        swatch = None
+        if color_image is not None:
+            if isinstance(color_image, Image.Image):
+                swatch = color_image
+                color_count = len(set(swatch.convert("RGB").getdata()))
+            else:
+                colors = list(color_image)
+                if not colors:
+                    return GenerationResult(
+                        success=False, error="color_image palette is empty"
+                    )
+                color_count = len(colors)
+                swatch = Image.new("RGB", (len(colors), 1))
+                for index, color in enumerate(colors):
+                    swatch.putpixel((index, 0), tuple(color))
+            if max_colors is not None and color_count > max_colors:
+                return GenerationResult(
+                    success=False,
+                    error=(f"color_image has {color_count} colors, but the "
+                           f"target allows {max_colors}"),
+                )
+
+        payload: Dict[str, Any] = {
+            "description": description,
+            "image_size": {"width": width, "height": height},
+            "outline": outline,
+            "shading": shading,
+            "detail": detail,
+            "view": view,
+            "direction": direction,
+            "no_background": no_background,
+            "text_guidance_scale": text_guidance_scale,
+        }
+
+        def as_image_object(image: Image.Image) -> Dict[str, str]:
+            # v2 takes image inputs as objects, not bare base64 strings.
+            return {"type": "base64", "base64": self._image_to_base64(image)}
+
+        if init_image is not None:
+            payload["init_image"] = as_image_object(init_image)
+            payload["init_image_strength"] = init_image_strength
+        if swatch is not None:
+            payload["color_image"] = as_image_object(swatch)
+        if style_image is not None:
+            payload["style_image"] = as_image_object(style_image)
+            payload["style_strength"] = (
+                50.0 if style_strength is None else style_strength
+            )
+        if inpainting_image is not None:
+            payload["inpainting_image"] = as_image_object(inpainting_image)
+        if mask_image is not None:
+            payload["mask_image"] = as_image_object(mask_image)
+        if seed is not None:
+            payload["seed"] = seed
+
+        logger.info(
+            f"PixelLab bitforge v2: {width}x{height} "
+            f"(init={init_image is not None}, palette={swatch is not None})"
+        )
+
+        try:
+            result = self._make_request(
+                "/create-image-bitforge", payload, api_version=2
+            )
+        except Exception as error:  # noqa: BLE001 - surfaced to the caller
+            return GenerationResult(success=False, error=str(error))
+
+        payload_image = result.get("image")
+        if not payload_image:
+            return GenerationResult(
+                success=False, error=f"no image in response: {list(result)}"
+            )
+
+        # The generic decoder does not handle v2's {"type","base64"} object.
+        image = self._base64_to_image(payload_image)
+        usage = result.get("usage") or {}
+        generations = float(usage.get("generations", 0.0))
+        cost = float(result.get("cost_usd", 0.0))
+        self._session_cost += cost
+        return GenerationResult(
+            success=True, image=image, cost_usd=cost,
+            generations=generations, metadata={"usage": usage},
+        )
 
     def generate_image_bitforge(
         self,
