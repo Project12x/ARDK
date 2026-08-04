@@ -2,6 +2,38 @@
 
 ## Unreleased
 
+- Added `pipeline/sprite_quality.py`, an automated pass/fail gate for
+  enhanced sprite art. Judging generative output by eye does not scale
+  past a handful of frames, and the failures that matter are not all
+  visible: a sprite can look fine in isolation while its pose has moved,
+  which breaks a port's collision and animation code because those are
+  written against the original shape.
+  - `silhouette_iou` — intersection-over-union of the opaque masks, the
+    serious check. Catches pose and size drift.
+  - `structural_similarity` — SSIM over luminance, masked so the
+    transparent surround cannot inflate the score. Catches interior detail
+    collapsing (readable eyes turning to a smear), which IoU cannot see.
+  - Colour accounting — reports the gain, so an enhancement pass that
+    returned the input unchanged is flagged as a wasted call rather than
+    silently counted as success.
+  - `max_colors` and a pluggable `palette_checker` (`pce_grid_checker()`
+    ships) reject palettes the target hardware cannot encode.
+  - No new dependencies: numpy, scikit-image and Pillow were already
+    present.
+  - Validated against the real PixelLab runs from this session. It agrees
+    with the visual assessment and adds a tradeoff that was not visible by
+    eye: `init_image_strength` 400 preserves the silhouette perfectly
+    (IoU 1.000) for 6 colours, while 300 reaches 10 colours but drifts
+    slightly (IoU 0.975). It also correctly fails the strength-600 run for
+    gaining no colours at all.
+- Added `tools/fetch_lospec_palettes.py`, mirroring the Lospec palette list
+  (colour data only) to `profiles/palettes/lospec/`. These seed forced
+  palettes for generation (`color_image`) and give quantizer targets that
+  read as authored palettes rather than mechanically derived ramps. Lospec
+  attaches no single blanket licence to submissions, so every record keeps
+  `author`, `authorSlug` and `url`; see the generated README before
+  shipping anything that uses one.
+
 - `PixelLabClient.create_image_bitforge()` adds the image-to-image path for
   **enhancing existing art**, which the client previously could not do at
   all. The older `generate_image_bitforge()` targets v1, whose endpoint has
