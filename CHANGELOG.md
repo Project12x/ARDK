@@ -2,6 +2,35 @@
 
 ## Unreleased
 
+- Added `pipeline/sprite_shading.py`: deterministic ramp shading, the
+  non-generative route to colour depth. Shading tiers come from the
+  sprite's own silhouette geometry and colours from hue-shifted ramps.
+  - **Why this beats the generative path for the mechanical case:** only
+    existing opaque pixels are recoloured and alpha is never touched, so
+    the silhouette cannot move -- a guarantee rather than a measurement.
+    It is reproducible with no seed, no API call and no cost, and the
+    colour count is exactly `materials x tiers`, known before running.
+  - **Root cause it fixes.** The generative pass was producing
+    yellow-and-white highlights rather than shading, and the fault was the
+    palette we supplied, not the model. Ramps built by scaling RGB
+    brightness uniformly desaturate toward grey and push the top end to
+    near-white; the forced palette therefore contained `#FFDA24` and
+    `#FFFFFF` as its brightest entries and the model reached for them.
+    Real pixel-art ramps hue-shift -- shadows one way around the wheel with
+    rising saturation, highlights the other -- and stop short of pure
+    white. `build_ramp()` does that, and `MAX_HIGHLIGHT_VALUE` /
+    `MIN_HIGHLIGHT_SATURATION` keep highlights from blowing out.
+  - Applied to all seven Link frames: **IoU 1.000 on every frame**, 3 -> 9
+    colours, all PCE-legal, SSIM 0.886-0.912. Compare the generative pass
+    on the same frames, which needed a per-frame strength choice and still
+    drifted to 0.971 at worst.
+  - Mutation-tested at 0% survival (10/10) after fixing four genuinely
+    vacuous tests: binary 0/255 alpha could not detect an implementation
+    that forced every pixel opaque; the HSV->RGB->8-bit round trip
+    perturbs hue enough that "hue differs" passed with no shift applied;
+    and a saturated base cannot reach white however far its value is
+    pushed, so the white-avoidance check needed a near-grey base.
+
 - Added `pipeline/sprite_quality.py`, an automated pass/fail gate for
   enhanced sprite art. Judging generative output by eye does not scale
   past a handful of frames, and the failures that matter are not all
