@@ -30,6 +30,7 @@ Usage::
 from __future__ import annotations
 
 import os
+from typing import NamedTuple
 
 #: Environment variable consulted for each known service.
 SERVICE_ENV_VARS = {
@@ -107,19 +108,58 @@ def store_api_key(service: str, key: str) -> None:
     keyring.set_password(KEYRING_SERVICE, service.lower(), key)
 
 
-def describe_sources() -> list[tuple[str, str]]:
-    """Report where each known service's key resolves from, without values."""
+def delete_stored_key(service: str) -> bool:
+    """Remove a stored credential. Returns False if there was none."""
+    import keyring
+
+    if not _read_keyring(service.lower()).strip():
+        return False
+    try:
+        keyring.delete_password(KEYRING_SERVICE, service.lower())
+    except Exception:
+        return False
+    return True
+
+
+class KeyStatus(NamedTuple):
+    """Where one service's key resolves from. Carries no key material."""
+
+    service: str
+    env_var: str
+    source: str          # "runtime" | "environment" | "keyring" | "unset"
+    configured: bool
+    keyring_shadowed: bool
+
+
+def describe_sources() -> list[KeyStatus]:
+    """Report where each known service's key resolves from, without values.
+
+    ``keyring_shadowed`` marks the confusing case where a credential is
+    stored but a runtime override or exported variable outranks it, so
+    editing the stored value appears to do nothing.
+    """
     rows = []
     for name, variable in sorted(SERVICE_ENV_VARS.items()):
-        if _RUNTIME_KEYS.get(name, "").strip():
-            source = "runtime override"
-        elif os.environ.get(variable, "").strip():
-            source = f"environment ({variable})"
-        elif _read_keyring(name).strip():
-            source = f"keyring ({KEYRING_SERVICE}/{name})"
+        has_runtime = bool(_RUNTIME_KEYS.get(name, "").strip())
+        has_env = bool(os.environ.get(variable, "").strip())
+        has_stored = bool(_read_keyring(name).strip())
+
+        if has_runtime:
+            source = "runtime"
+        elif has_env:
+            source = "environment"
+        elif has_stored:
+            source = "keyring"
         else:
-            source = "not configured"
-        rows.append((name, source))
+            source = "unset"
+
+        rows.append(KeyStatus(
+            service=name,
+            env_var=variable,
+            source=source,
+            configured=source != "unset",
+            keyring_shadowed=has_stored and (has_runtime or has_env),
+        ))
     return rows
 
 
@@ -143,8 +183,15 @@ def _main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     if args.command == "status":
-        for name, source in describe_sources():
-            print(f"{name:14} {source}")
+        for row in describe_sources():
+            detail = {
+                "runtime": "runtime override",
+                "environment": f"environment ({row.env_var})",
+                "keyring": f"keyring ({KEYRING_SERVICE}/{row.service})",
+                "unset": "not configured",
+            }[row.source]
+            note = "  [stored key is shadowed]" if row.keyring_shadowed else ""
+            print(f"{row.service:14} {detail}{note}")
         return 0
 
     # Read without echoing; the value is handed straight to the credential

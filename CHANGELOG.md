@@ -2,6 +2,37 @@
 
 ## Unreleased
 
+- Added a desktop shell (`python tools/ardk_gui.py`) with a Credentials
+  pane for storing API keys. Tkinter, so it adds no dependency to a
+  repository whose other entry points are all CLI, and it works on macOS
+  and Linux as well.
+  - Structured as a shell plus a pane registry (`gui/app.py`'s `PANES`)
+    rather than a single dialog, because the intent is to grow this into a
+    real ARDK GUI. Adding a pane is one registry entry plus a `ttk.Frame`
+    subclass; the shell stays unaware of what any pane does.
+  - The pane is deliberately write-only about key material: it reports
+    where each key resolves from and never renders a stored value. A
+    "reveal" control would reintroduce exactly the shoulder-surfing and
+    screenshot exposure that moving secrets out of the working tree
+    removes. It also warns when an exported variable shadows a stored
+    credential, which is otherwise a silent no-op -- you save a key, and
+    nothing changes.
+  - `describe_sources()` now returns structured `KeyStatus` records
+    (service, env var, source, configured, keyring_shadowed) instead of
+    display strings, and `delete_stored_key()` was added for the pane's
+    delete action.
+  - `--self-test` builds every pane and exits without showing a window, so
+    the wiring is checkable in a headless run.
+- **Known issue found while testing this:** ARDK can load the same source
+  file twice under two module names (`configs.api_keys` and
+  `tools.configs.api_keys` were both in `sys.modules`), because import
+  roots are established ad hoc by per-file `sys.path.insert` calls with
+  different anchors. Two copies means module-level state diverges --
+  `set_api_key()`'s runtime override would be invisible to code holding
+  the other copy. Not introduced here, but newly demonstrated;
+  `test_gui_app.py` works around it by binding to the instance the GUI
+  resolved. Worth fixing at the import-configuration level.
+
 - API keys now resolve through the OS credential store instead of living in
   a `.env` file. `configs/api_keys.py` looks them up in three layers --
   runtime override, environment variable, then `keyring` (Windows
