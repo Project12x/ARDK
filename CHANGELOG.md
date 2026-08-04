@@ -2,6 +2,49 @@
 
 ## Unreleased
 
+- Added a NES **source**-format codec (`tools/pipeline/nes_format.py`), the
+  first import-side format in a pipeline that until now only encoded
+  outward to targets. The motivating job is enhancement work on ported
+  games: read original NES art, re-author it, re-export through an existing
+  target codec. zelda1-pce is the proving ground, but nothing in the module
+  is game-specific -- a Zelda 2 (or any other NES title) PCE port reuses it
+  unchanged.
+  - 2bpp planar tile decode/encode: plane 0 in bytes 0-7, plane 1 in bytes
+    8-15, bit 7 leftmost, values 0-3. Cross-checked against zelda1-pce's
+    `convert-nes2bpp.ps1`, whose output is byte-verified in MesenCE against
+    real gameplay.
+  - `group_tiles()` assembles decoded tiles under the NES sprite
+    conventions (`tiles8x8`, `sprites8x16` tall-sprite pairs,
+    `sprites16x16` metasprites) so callers stop hand-rolling pair math.
+  - `parse_ppu_palette_transfer()` reads the standard full-palette VRAM
+    transfer record (target `$3F00`, 32 bytes, four background then four
+    sprite palettes, `$FF` terminator) into structured palettes. Placed
+    here rather than in the consuming project deliberately: `$3F00` and the
+    16/16 split are PPU hardware facts, so every NES-sourced port needs the
+    same parse. `require_terminator=False` accommodates games whose
+    transfer lists use a different sentinel.
+  - The 64-entry master palette is a direct copy of fogleman/nes
+    `nes/palette.go` (pinned, MIT -- see THIRD_PARTY_LICENSES.md), the same
+    table zelda1-pce already uses, so both repos resolve NES color indices
+    identically. `nes_color_to_grb333()` bridges to the PCE codec and is
+    tested to agree with `pce_format.rgb888_to_grb333()` across all 64
+    entries.
+  - `apply_palette()` makes the sprite/background transparency rule
+    explicit rather than assumed: index 0 is transparent for sprites but
+    the opaque backdrop for backgrounds (`transparent_index=None`).
+- Added `tools/pipeline/nes_preview.py` and the `tools/render_nes_sheet.py`
+  CLI for rendering decoded patterns as palettized contact sheets. The
+  preview renderer is deliberately a separate module so the codec itself
+  stays PIL-free for importers that only need bytes. The CLI takes either
+  explicit colors (`--palette 0F,29,27,17`) or a transfer-record file
+  (`--palette-source`), so a project needs no glue code of its own to get a
+  reference sheet.
+- Test quality: both new modules were mutation-tested (8/8 and 9/9
+  mutations caught, 0% survival). The first pass had one survivor -- a
+  removed up-front payload-length check still raised, but from a downstream
+  per-tile error that misreported the caller's input size -- so the test now
+  pins which check fires, not merely that something did.
+
 - Unified the pipeline's four drifted platform-alias sources, closing a
   gap found by an independent Codex adversarial review of the CLI-wiring
   commits. Platform aliases were independently maintained in cli.py's

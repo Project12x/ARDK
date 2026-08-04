@@ -1,0 +1,93 @@
+"""Coverage for the NES pattern-sheet preview renderer."""
+
+from __future__ import annotations
+
+from pathlib import Path
+import sys
+
+import pytest
+
+TOOLS_ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(TOOLS_ROOT))
+
+from pipeline.nes_format import NesFormatError  # noqa: E402
+from pipeline.nes_preview import render_sheet  # noqa: E402
+
+# Link's overworld sprite row: transparent, tunic green, skin, brown.
+LINK_PALETTE = [0x0F, 0x29, 0x27, 0x17]
+GREEN = (0x88, 0xD8, 0x00)
+SKIN = (0xEA, 0x9E, 0x22)
+BACKDROP = (24, 26, 24)
+
+
+def _solid(value: int, width: int = 8, height: int = 8) -> list[list[int]]:
+    return [[value] * width for _ in range(height)]
+
+
+def test_sheet_geometry_accounts_for_scale_gutter_and_wrap():
+    # 3 cells of 8x8 at scale 2 in a 2-column grid wraps to 2 rows.
+    image = render_sheet(
+        [_solid(1), _solid(2), _solid(3)],
+        LINK_PALETTE,
+        columns=2,
+        scale=2,
+        gutter=4,
+    )
+    assert image.size == (2 * (16 + 4) + 4, 2 * (16 + 4) + 4)
+
+
+def test_sheet_paints_palette_colors_at_the_expected_scale():
+    image = render_sheet([_solid(1)], LINK_PALETTE, columns=1, scale=3, gutter=2)
+    rgb = image.convert("RGB")
+    assert rgb.getpixel((2, 2)) == GREEN
+    assert rgb.getpixel((2 + 23, 2 + 23)) == GREEN     # last cell pixel
+    assert rgb.getpixel((0, 0)) == BACKDROP            # gutter
+
+
+def test_sheet_shows_the_backdrop_through_transparent_pixels():
+    image = render_sheet([_solid(0)], LINK_PALETTE, columns=1, scale=1, gutter=1)
+    assert image.convert("RGB").getpixel((1, 1)) == BACKDROP
+
+
+def test_sheet_renders_index_0_opaque_when_transparency_is_disabled():
+    image = render_sheet(
+        [_solid(0)], LINK_PALETTE, columns=1, scale=1, gutter=1,
+        transparent_index=None,
+    )
+    # NES color $0F is black, distinct from the preview backdrop.
+    assert image.convert("RGB").getpixel((1, 1)) == (0, 0, 0)
+
+
+def test_sheet_accepts_mixed_cell_sizes_by_reserving_the_largest():
+    tall = [[2] * 8 for _ in range(16)]
+    image = render_sheet([_solid(1), tall], LINK_PALETTE, columns=2, scale=1, gutter=0)
+    assert image.size == (16, 16)
+    rgb = image.convert("RGB")
+    assert rgb.getpixel((0, 0)) == GREEN
+    assert rgb.getpixel((8, 15)) == SKIN    # tall cell reaches the last row
+    assert rgb.getpixel((0, 15)) == BACKDROP  # short cell does not
+
+
+def test_sheet_uses_a_custom_backdrop_color():
+    image = render_sheet(
+        [_solid(0)], LINK_PALETTE, columns=1, scale=1, gutter=1,
+        background=(255, 0, 255),
+    )
+    assert image.convert("RGB").getpixel((0, 0)) == (255, 0, 255)
+
+
+def test_sheet_rejects_an_empty_cell_list():
+    with pytest.raises(NesFormatError):
+        render_sheet([], LINK_PALETTE)
+
+
+def test_sheet_rejects_non_positive_columns_and_scale():
+    with pytest.raises(NesFormatError):
+        render_sheet([_solid(1)], LINK_PALETTE, columns=0)
+    with pytest.raises(NesFormatError):
+        render_sheet([_solid(1)], LINK_PALETTE, scale=0)
+
+
+def test_sheet_propagates_palette_validation():
+    with pytest.raises(NesFormatError):
+        render_sheet([_solid(1)], [0x0F, 0x29, 0x27])

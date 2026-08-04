@@ -170,6 +170,41 @@ ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
 OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 ```
 
+## fogleman/nes
+
+- Repository: <https://github.com/fogleman/nes>
+- Pinned commit: `3880f3400500b1ff2e89af4e12e90be46c73ae07`
+- SPDX license identifier: `MIT`
+- File inspected: `nes/palette.go`
+- Reuse mode: direct-copy of the 64-entry NES master palette table into
+  `tools/pipeline/nes_format.py`, reformatted as a Python tuple. The same
+  table backs the zelda1-pce port's `tools/lib/nes-palette.ps1`, so both
+  repositories resolve NES color indices identically.
+
+Upstream license notice:
+
+```text
+Copyright (C) 2015 Michael Fogleman
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 ## Stephane-D/SGDK
 
 - Repository: <https://github.com/Stephane-D/SGDK>
