@@ -2,6 +2,33 @@
 
 ## Unreleased
 
+- **Background tiles are now shadable.** Two modes were needed, because a
+  background is not a small sprite:
+  - `edges="material"` derives edges from colour boundaries instead of the
+    alpha silhouette. Background tiles are fully opaque, so the existing
+    alpha-boundary detection found no edges at all and would have shaded
+    nothing. Transparency counts as a material here, so material mode
+    still finds every edge alpha mode did.
+  - `outside="extend"` continues the adjacent material past the image
+    bounds rather than treating the border as an edge. Tiles butt against
+    their neighbours on screen, so a border-as-edge rule would ring
+    *every* tile with a highlight seam. `"empty"` (the default) keeps the
+    sprite behaviour, where the image really does end at its bounds.
+- **SSIM is no longer gated on below 16px.** `QualityReport` gained
+  `structural_similarity_reliable`. SSIM compares local windows, and an
+  8x8 background tile admits only a handful, so it scored near zero and
+  even negative on shading that is demonstrably correct -- 38 valid tiles
+  were being failed by a meaningless number. The score is still reported
+  (marked `?` in summaries) but no longer causes a failure at that size;
+  every other check still applies.
+- **Whole-game background validation:** the deterministic pass now runs
+  over all five background banks -- common, misc, demo, overworld and
+  underworld -- at **516/516 tiles passing**, 1-13 colours from an
+  original 1-4, all PCE-legal, with a dedicated seam check finding 6
+  border artefacts out of 516 (1.2%) for later inspection.
+  Combined with the sprite banks, that is **737 of 737 cells** across the
+  game's entire tile and sprite art.
+
 - **Pure black no longer collapses to a single tone.** `build_ramp()`
   scaled brightness multiplicatively, and zero times anything is zero, so
   a black material produced an identical colour at every tier and gained

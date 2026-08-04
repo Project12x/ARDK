@@ -105,15 +105,40 @@ def shading_tiers(
     *,
     light: tuple[int, int] = (-1, -1),
     tiers: int = 3,
+    edges: str = "alpha",
+    outside: str = "empty",
 ) -> list[list[int | None]]:
-    """Assign each opaque pixel a shading tier from the silhouette.
+    """Assign each opaque pixel a shading tier from the image's geometry.
 
     ``light`` is the offset toward the light source, so ``(-1, -1)`` lights
-    from the upper left. A pixel whose neighbour toward the light is empty
-    is a surface facing the light and takes the top tier; one whose
-    neighbour away from the light is empty is a back edge and takes the
-    bottom tier. Everything else keeps the base tier.
+    from the upper left. A pixel whose neighbour toward the light lies
+    across an edge faces the light and takes the top tier; one whose
+    neighbour away from the light does takes the bottom tier. Everything
+    else keeps the base tier.
+
+    ``edges`` selects what counts as an edge:
+
+    - ``"alpha"`` — only the silhouette. Right for sprites, and the
+      default so existing behaviour is unchanged.
+    - ``"material"`` — any change of colour, transparency included. Needed
+      for background tiles, which are fully opaque and would otherwise
+      present no edges at all. Transparency is just another material here,
+      so this still finds every edge ``"alpha"`` would.
+
+    ``outside`` selects what lies beyond the image bounds:
+
+    - ``"empty"`` — the border is an edge. Right for a sprite, which ends
+      at its own bounds.
+    - ``"extend"`` — the border continues the adjacent material. Required
+      for background tiles: they butt against their neighbours on screen,
+      so treating the border as an edge would ring every tile with a
+      highlight seam.
     """
+    if edges not in ("alpha", "material"):
+        raise ShadingError(f"edges must be 'alpha' or 'material'; got {edges!r}")
+    if outside not in ("empty", "extend"):
+        raise ShadingError(f"outside must be 'empty' or 'extend'; got {outside!r}")
+
     rgba = image.convert("RGBA")
     width, height = rgba.size
     alpha = rgba.load()
@@ -128,11 +153,28 @@ def shading_tiers(
     def opaque(x: int, y: int) -> bool:
         return 0 <= x < width and 0 <= y < height and alpha[x, y][3] > 0
 
+    def inside(x: int, y: int) -> bool:
+        return 0 <= x < width and 0 <= y < height
+
+    def same_region(x: int, y: int, nx: int, ny: int) -> bool:
+        """Whether the neighbour belongs to the same shadable region."""
+        if not inside(nx, ny):
+            # "extend" carries the current material past the border, so a
+            # tile edge is not mistaken for a silhouette edge.
+            return outside == "extend"
+        if edges == "alpha":
+            return alpha[nx, ny][3] > 0
+        here, there = alpha[x, y], alpha[nx, ny]
+        if here[3] == 0 or there[3] == 0:
+            return (here[3] == 0) == (there[3] == 0)
+        return here[:3] == there[:3]
+
     def depth(x: int, y: int, dx: int, dy: int) -> int:
-        """Opaque pixels between here and leaving the shape in a direction."""
+        """Pixels between here and crossing an edge in a given direction."""
         distance = 0
         while distance <= steps:
-            if not opaque(x + dx * (distance + 1), y + dy * (distance + 1)):
+            step = distance + 1
+            if not same_region(x, y, x + dx * step, y + dy * step):
                 return distance
             distance += 1
         return steps + 1
@@ -167,6 +209,8 @@ def shade_sprite(
     saturation_spread: float = 0.25,
     quantizer: Quantizer | None = None,
     max_colors: int | None = None,
+    edges: str = "alpha",
+    outside: str = "empty",
 ) -> Image.Image:
     """Recolour a sprite through per-material ramps, preserving its shape.
 
@@ -203,7 +247,8 @@ def shade_sprite(
                 quantizer=quantizer,
             )
 
-    assigned = shading_tiers(image, light=light, tiers=tiers)
+    assigned = shading_tiers(image, light=light, tiers=tiers,
+                             edges=edges, outside=outside)
     output = Image.new("RGBA", (width, height), (0, 0, 0, 0))
     for y in range(height):
         for x in range(width):

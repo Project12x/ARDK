@@ -172,6 +172,67 @@ def test_three_tiers_keep_a_broad_base_region():
     assert tiers[4][4] == 1
 
 
+def _two_tone_tile() -> Image.Image:
+    """A fully opaque 8x8 tile: left half one colour, right half another."""
+    image = Image.new("RGBA", (8, 8))
+    for y in range(8):
+        for x in range(8):
+            image.putpixel((x, y), (*(GREEN if x < 4 else SKIN), 255))
+    return image
+
+
+def test_alpha_edges_find_nothing_in_a_fully_opaque_tile():
+    # Background tiles have no transparency, so alpha-boundary detection
+    # has no edges to work with and would shade nothing at all.
+    tiers = shading_tiers(_two_tone_tile(), light=(-1, -1), edges="alpha",
+                          outside="extend")
+    assert {t for row in tiers for t in row} == {1}
+
+
+def test_material_edges_shade_colour_boundaries():
+    # Backgrounds need edges from where one material meets another.
+    tiers = shading_tiers(_two_tone_tile(), light=(-1, -1), edges="material",
+                          outside="extend")
+    assert tiers[4][4] == 2      # first column of the right material: lit
+    assert tiers[4][3] == 0      # last column of the left material: shadowed
+    assert tiers[4][1] == 1      # interior of the left material: base
+
+
+def test_extending_outside_prevents_a_seam_at_the_tile_border():
+    # Treating the tile border as a boundary would ring every tile on
+    # screen with a highlight where it meets its neighbour.
+    tiers = shading_tiers(_two_tone_tile(), light=(-1, -1), edges="material",
+                          outside="extend")
+    assert tiers[0][0] == 1
+    assert tiers[7][7] == 1
+
+
+def test_empty_outside_treats_the_border_as_an_edge():
+    tiers = shading_tiers(_two_tone_tile(), light=(-1, -1), edges="material",
+                          outside="empty")
+    assert tiers[0][0] == 2
+    assert tiers[7][7] == 0
+
+
+def test_material_edges_also_respect_transparency():
+    # A sprite's transparent surround is just another material boundary,
+    # so material mode must not lose the alpha edges alpha mode found.
+    alpha_mode = shading_tiers(_blob(), light=(-1, -1), edges="alpha")
+    material_mode = shading_tiers(_blob(), light=(-1, -1), edges="material")
+    assert material_mode[1][1] == alpha_mode[1][1] == 2
+    assert material_mode[6][6] == alpha_mode[6][6] == 0
+
+
+def test_shading_a_background_tile_adds_colours_without_a_border_seam():
+    tile = _two_tone_tile()
+    shaded = shade_sprite(tile, light=(-1, -1), edges="material",
+                          outside="extend")
+    used = {p[:3] for p in shaded.getdata()}
+    assert len(used) > 2
+    # Corners sit on no material boundary, so they keep the base tone.
+    assert shaded.getpixel((0, 0))[:3] == shaded.getpixel((0, 7))[:3]
+
+
 def test_transparent_pixels_have_no_tier():
     tiers = shading_tiers(_blob(), light=(-1, -1))
     assert tiers[0][0] is None

@@ -160,6 +160,41 @@ def test_thresholds_are_configurable():
     assert lenient.passed is True
 
 
+def _tile(colors: dict[str, tuple[int, int, int]], pattern: list[str]) -> Image.Image:
+    image = Image.new("RGBA", (len(pattern[0]), len(pattern)))
+    for y, row in enumerate(pattern):
+        for x, key in enumerate(row):
+            image.putpixel((x, y), (*colors[key], 255))
+    return image
+
+
+def test_ssim_is_reported_unreliable_on_tiny_images():
+    # An 8x8 background tile admits only a handful of SSIM windows, so the
+    # score is statistically meaningless -- it lands near zero or negative
+    # on perfectly good shading. Gating on it there fails valid work.
+    noisy = _tile({"a": (0, 0, 0), "b": (255, 255, 255)},
+                  ["abababab", "babababa"] * 4)
+    shaded = _tile({"a": (72, 72, 72), "b": (182, 182, 182)},
+                   ["abababab", "babababa"] * 4)
+    report = compare_sprites(noisy, shaded)
+    assert report.structural_similarity_reliable is False
+    assert not any("detail" in failure for failure in report.failures)
+
+
+def test_ssim_is_reliable_at_sprite_size():
+    sprite = _sprite(BLOB, FLAT)
+    big = sprite.resize((16, 16), Image.NEAREST)
+    report = compare_sprites(big, big)
+    assert report.structural_similarity_reliable is True
+
+
+def test_an_unreliable_ssim_still_gates_everything_else():
+    tiny = _tile({"a": (145, 218, 0)}, ["aa", "aa"])
+    report = compare_sprites(tiny, tiny, min_added_colors=1)
+    assert report.structural_similarity_reliable is False
+    assert report.passed is False      # colour gain still enforced
+
+
 def test_is_blank_identifies_padding_cells():
     # Sprite banks contain unused cells. They are padding, not failures,
     # and counting them as either passes or failures distorts a bulk run.

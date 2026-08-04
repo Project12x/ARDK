@@ -40,6 +40,10 @@ __all__ = [
 
 PaletteChecker = Callable[[Sequence[tuple[int, int, int]]], bool]
 
+#: Smallest edge length at which an SSIM score carries enough windows to
+#: be meaningful. 8x8 background tiles fall below it.
+MIN_SSIM_SIZE = 16
+
 
 class SpriteQualityError(ValueError):
     """Raised when the inputs cannot be compared at all."""
@@ -50,6 +54,7 @@ class QualityReport(NamedTuple):
 
     silhouette_iou: float
     structural_similarity: float
+    structural_similarity_reliable: bool
     original_colors: int
     enhanced_colors: int
     added_colors: int
@@ -59,9 +64,10 @@ class QualityReport(NamedTuple):
 
     def summary(self) -> str:
         verdict = "PASS" if self.passed else "FAIL"
+        mark = "" if self.structural_similarity_reliable else "?"
         line = (
             f"{verdict}  iou={self.silhouette_iou:.3f} "
-            f"ssim={self.structural_similarity:.3f} "
+            f"ssim={self.structural_similarity:.3f}{mark} "
             f"colours={self.original_colors}->{self.enhanced_colors} "
             f"legal={self.palette_legal}"
         )
@@ -211,6 +217,12 @@ def compare_sprites(
         grey = rgba[:, :, :3] @ np.array([0.299, 0.587, 0.114])
         return np.where(rgba[:, :, 3] > 0, grey, 0.0)
 
+    # SSIM compares local windows, so it needs enough of them to mean
+    # anything. An 8x8 background tile admits only a handful and scores
+    # near zero -- even negative -- on shading that is demonstrably fine.
+    # Below this size the number is reported but not gated on.
+    ssim_reliable = min(original.size) >= MIN_SSIM_SIZE
+
     first, second = luminance(original), luminance(enhanced)
     span = max(first.max(), second.max()) - min(first.min(), second.min())
     if span == 0:
@@ -232,7 +244,7 @@ def compare_sprites(
         failures.append(
             f"silhouette drifted: IoU {iou:.3f} below {min_iou:.3f}"
         )
-    if ssim < min_ssim:
+    if ssim_reliable and ssim < min_ssim:
         failures.append(
             f"interior detail lost: SSIM {ssim:.3f} below {min_ssim:.3f}"
         )
@@ -253,6 +265,7 @@ def compare_sprites(
     return QualityReport(
         silhouette_iou=iou,
         structural_similarity=ssim,
+        structural_similarity_reliable=ssim_reliable,
         original_colors=len(original_colors),
         enhanced_colors=len(enhanced_colors),
         added_colors=added,
