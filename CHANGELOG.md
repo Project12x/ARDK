@@ -33,6 +33,13 @@
   attaches no single blanket licence to submissions, so every record keeps
   `author`, `authorSlug` and `url`; see the generated README before
   shipping anything that uses one.
+  - The mirror is now populated and committed: **3061 palettes** of 16
+    colours or fewer (the ceiling of the console targets we export to),
+    1.3 MB of colour data. Distribution by size: 4-colour 684, 16-colour
+    515, 8-colour 383, 5-colour 251, 6-colour 202, with the rest spread
+    across 2, 3, 7 and 9-15. The 4-colour group is directly usable as
+    drop-in NES-era palettes, and the 16-colour group maps onto a full PCE
+    sprite bank.
 
 - `PixelLabClient.create_image_bitforge()` adds the image-to-image path for
   **enhancing existing art**, which the client previously could not do at
