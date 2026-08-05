@@ -2,6 +2,52 @@
 
 ## Unreleased
 
+- **Fixed `pce_grid_checker()` accepting/rejecting the wrong PCE colours.**
+  `grid_checker(levels)` reconstructed the "legal" 8-bit representative of
+  a channel step by floor division (`* 255 // (levels - 1)`), which for
+  the PC Engine's 3-bit channel (8 levels) legalised {0, 36, **72**, 109,
+  **145**, 182, **218**, 255} instead of the hardware-correct {0, 36,
+  **73**, 109, **146**, 182, **219**, 255} -- confirmed three independent
+  ways (`round(i*255/7)`, bit-replication, and live output from the
+  now-built SuperFamiconv reference encoder). Reconstruction now rounds
+  symmetrically with how the step index was derived, and is correct for
+  any `levels`, not only 8.
+  - Added `PCE_CHANNEL_LEVELS` and `quantize_channel_to_pce()` to
+    `pce_format.py` as the one place this grid is now defined, computed
+    rather than hardcoded, so future callers stop hand-rolling the same
+    formula (the exact mistake that caused this bug in the first place).
+  - **What this did and did not affect.** The actual NES-to-PCE colour
+    *encode* path (`rgb888_to_grb333`, and zelda1-pce's own
+    `nes-palette.ps1`) was never wrong -- both already rounded correctly.
+    The bug was confined to this *validation* helper and to throwaway
+    scratchpad scripts that mirrored its formula; no committed or shipped
+    artifact in this repo or zelda1-pce depended on the wrong grid. A
+    session-local bulk shading pass that reported "737/737 cells PCE-legal"
+    was checked against the wrong grid and that specific claim doesn't
+    hold, but its output was never committed, so nothing needs correcting.
+  - Regression tests pin the exact bug (accepts (146,73,219), rejects the
+    old (145,72,218)) and confirm correctness at other level counts.
+    Mutation-tested at 0% survival (4/4 caught).
+  - Added `tools/pipeline/tests/test_pce_superfamiconv_diff.py`, formalising
+    the earlier one-off SuperFamiconv byte-diff as a permanent regression
+    test: an 8x8/16-colour tile, remapped onto SuperFamiconv's own palette
+    ordering (never trusting its native palette read-back, which is
+    separately known-broken -- see the SuperFamiconv entry below), comes
+    back byte-identical on both `encode_bg_tile()` output and the raw CRAM
+    palette bytes. Skips gracefully if the built exe isn't present.
+  - **Found, not fixed here:** the identical floor-division defect exists
+    independently on the Genesis/Mega Drive side --
+    `snes_genesis_scene.py`'s `decode_genesis_cram_word`, and separately
+    `genesis_palettes.py`'s `GENESIS_LEVELS` constant (driving ~90 RGB
+    tuples across 6 predefined palettes and every `snap_to_genesis_color`/
+    `rgb_to_genesis_vdp` call), duplicated again in `style.py`'s
+    `_snap_to_genesis_color` -- which runs in a real production path
+    (`_extract_palette(..., snap_to_platform=True)`), and copy-pasted twice
+    more in `tools/stitch_assets.py` and `tools/generate_sheet_direct.py`.
+    Unlike the PCE case, this one *is* live in a production code path.
+    Deliberately out of scope for this fix (a coordinated ~10-file change
+    with its own golden-value test updates); tracked as a follow-up.
+
 - Pinned four upstream reference checkouts under `D:\Code\.refs\` and
   recorded them in THIRD_PARTY_LICENSES.md, closing a
   reference-code-first gap: recent shading and palette work was written

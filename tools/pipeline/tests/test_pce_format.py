@@ -22,6 +22,7 @@ sys.path.insert(0, str(TOOLS_ROOT))
 from configs.console_registry import get_console_registry  # noqa: E402
 from pipeline.pce_format import (  # noqa: E402
     PCE_BG_TILE_BYTES,
+    PCE_CHANNEL_LEVELS,
     PCE_FORMAT_CONTRACTS,
     PCE_SPRITE_CELL_BYTES,
     PceFormatError,
@@ -32,6 +33,7 @@ from pipeline.pce_format import (  # noqa: E402
     encode_cram_words,
     encode_palette_entry,
     encode_sprite_cell,
+    quantize_channel_to_pce,
     rgb888_to_grb333,
 )
 
@@ -135,6 +137,30 @@ def test_rgb888_quantizer_rounds_to_nearest_3bit_channel():
     # 128/255 * 7 = 3.51... rounds to 4.
     assert rgb888_to_grb333(128, 0, 0) == encode_palette_entry(g=0, r=4, b=0)
     assert rgb888_to_grb333(0, 128, 0) == encode_palette_entry(g=4, r=0, b=0)
+
+
+def test_pce_channel_levels_are_the_rounded_not_floored_grid():
+    # The exact grid this bug was about: floor division on reconstruction
+    # legalises {0,36,72,109,145,182,218,255}; rounding gives the true
+    # hardware grid below.
+    assert PCE_CHANNEL_LEVELS == (0, 36, 73, 109, 146, 182, 219, 255)
+
+
+def test_quantize_channel_to_pce_snaps_to_the_nearest_legal_level():
+    for level in PCE_CHANNEL_LEVELS:
+        assert quantize_channel_to_pce(level) == level
+    # 145 sits nearer to legal 146 than to 109, and must not resolve to
+    # the old floor-divided 145.
+    assert quantize_channel_to_pce(145) == 146
+    assert quantize_channel_to_pce(0) == 0
+    assert quantize_channel_to_pce(255) == 255
+
+
+def test_quantize_channel_to_pce_rejects_out_of_range_values():
+    with pytest.raises(PceFormatError, match="0-255"):
+        quantize_channel_to_pce(256)
+    with pytest.raises(PceFormatError, match="0-255"):
+        quantize_channel_to_pce(-1)
 
 
 def test_format_contracts_agree_with_the_console_registry():

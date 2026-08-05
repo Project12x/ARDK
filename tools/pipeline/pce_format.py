@@ -15,6 +15,11 @@ console capability registry's ``pce`` target contracts:
 - ``pce_grb333`` — 9-bit VCE color words: green bits 6-8, red bits 3-5,
   blue bits 0-2 (pinned to ares 449b937 ares/pce/vdp/color.cpp,
   ISC/facts-only). CRAM stores each entry in a 16-bit little-endian word.
+  Each 3-bit channel represents exactly 8 of the 256 possible 8-bit
+  values, spaced evenly at ``round(index * 255 / 7)`` -- see
+  ``PCE_CHANNEL_LEVELS`` and ``quantize_channel_to_pce``. Reconstructing
+  a channel with floor division instead of rounding silently shifts the
+  low half of every step (e.g. legalising 218 instead of the true 219).
 
 The tile and sprite layouts match the conversions exercised end-to-end by
 the zelda1-pce whole-bank port (verified in MesenCE against real gameplay),
@@ -27,6 +32,7 @@ from typing import Iterable, Mapping, Sequence
 
 __all__ = [
     "PCE_BG_TILE_BYTES",
+    "PCE_CHANNEL_LEVELS",
     "PCE_FORMAT_CONTRACTS",
     "PCE_SPRITE_CELL_BYTES",
     "PceFormatError",
@@ -37,6 +43,7 @@ __all__ = [
     "encode_cram_words",
     "encode_palette_entry",
     "encode_sprite_cell",
+    "quantize_channel_to_pce",
     "rgb888_to_grb333",
 ]
 
@@ -50,6 +57,15 @@ PCE_FORMAT_CONTRACTS: Mapping[str, str] = {
     "sprite_cell": "pce_sprite_16x16_4bpp_planar",
     "palette": "pce_grb333",
 }
+
+#: The 8 legal 8-bit values a 3-bit VCE channel can represent, evenly
+#: spaced and rounded (not floored) on the way back out to 0-255:
+#: ``round(index * 255 / 7)`` for ``index`` 0-7. Any code that needs to
+#: validate or snap a channel to the hardware grid should use this (or
+#: :func:`quantize_channel_to_pce`) instead of hand-rolling the formula --
+#: a floor-divided reconstruction silently legalises the wrong value on
+#: the low side of every step.
+PCE_CHANNEL_LEVELS: tuple[int, ...] = tuple(round(index * 255 / 7) for index in range(8))
 
 
 class PceFormatError(ValueError):
@@ -171,6 +187,19 @@ def encode_cram_words(words: Iterable[int]) -> bytes:
         out.append(word & 0xFF)
         out.append(word >> 8)
     return bytes(out)
+
+
+def quantize_channel_to_pce(value: int) -> int:
+    """Snap an 8-bit channel to the nearest value the VCE can represent.
+
+    Returns one of :data:`PCE_CHANNEL_LEVELS`, chosen by the same
+    round-to-nearest-3-bit-index rule :func:`rgb888_to_grb333` uses per
+    channel. Use this wherever a channel needs validating or previewing
+    against the hardware grid, rather than reconstructing it by hand.
+    """
+    if not isinstance(value, int) or not 0 <= value <= 255:
+        raise PceFormatError(f"channel must be an int in 0-255; got {value!r}")
+    return PCE_CHANNEL_LEVELS[round(value * 7 / 255)]
 
 
 def rgb888_to_grb333(r: int, g: int, b: int) -> int:

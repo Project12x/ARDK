@@ -150,12 +150,21 @@ def gate_batch(
 
 
 def grid_checker(levels: int) -> PaletteChecker:
-    """Accept only colours lying on an evenly spaced per-channel grid."""
+    """Accept only colours lying on an evenly spaced per-channel grid.
+
+    A channel is legal when snapping it to the nearest of ``levels``
+    evenly spaced steps and re-expanding that step back to 0-255
+    reproduces the channel exactly. Both the snap and the re-expansion
+    round to the nearest integer -- symmetric roundtripping is what makes
+    this a *grid membership* test rather than a lossy requantization, so
+    it must not floor-divide on the way back out, or it silently
+    legalises the wrong values on the low side of every step.
+    """
     step = 255 / (levels - 1)
 
     def check(colors: Sequence[tuple[int, int, int]]) -> bool:
         return all(
-            int(round(channel / step)) * 255 // (levels - 1) == channel
+            round(round(channel / step) * step) == channel
             for color in colors
             for channel in color
         )

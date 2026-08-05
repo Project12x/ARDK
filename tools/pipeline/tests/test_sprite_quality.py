@@ -22,6 +22,7 @@ from pipeline.sprite_quality import (  # noqa: E402
     SpriteQualityError,
     compare_sprites,
     gate_batch,
+    grid_checker,
     is_blank,
     pce_grid_checker,
 )
@@ -49,11 +50,11 @@ SHIFTED = [
     "..aa",
     "..aa",
 ]
-# Colours must sit on the PCE 3-3-3 grid {0,36,72,109,145,182,218,255}.
+# Colours must sit on the PCE 3-3-3 grid {0,36,73,109,146,182,219,255}.
 # The raw NES green (136,216,0) is NOT on it -- using that here made the
 # illegal-colour test pass for the wrong reason.
-FLAT = {"a": (145, 218, 0)}
-SHADED = {"a": (145, 218, 0), "b": (72, 109, 0), "c": (182, 255, 0)}
+FLAT = {"a": (146, 219, 0)}
+SHADED = {"a": (146, 219, 0), "b": (73, 109, 0), "c": (182, 255, 0)}
 
 
 def test_identical_sprites_score_perfectly():
@@ -109,7 +110,7 @@ def test_exceeding_the_target_palette_budget_fails():
 
 def test_off_grid_colours_fail_the_legality_check():
     original = _sprite(BLOB, FLAT)
-    illegal = _sprite(BLOB, {"a": (146, 218, 0)})   # 146 is one off the grid
+    illegal = _sprite(BLOB, {"a": (147, 219, 0)})   # 147 is one off the grid
     report = compare_sprites(original, illegal, palette_checker=pce_grid_checker())
     assert report.palette_legal is False
     assert report.passed is False
@@ -120,6 +121,29 @@ def test_on_grid_colours_pass_the_legality_check():
     sprite = _sprite(BLOB, FLAT)
     report = compare_sprites(sprite, sprite, palette_checker=pce_grid_checker())
     assert report.palette_legal is True
+
+
+def test_grid_checker_reconstructs_by_rounding_not_flooring():
+    # Pins the exact bug: grid_checker used to reconstruct a legal channel
+    # value with floor division (`* 255 // (levels - 1)`), which legalises
+    # {0,36,72,109,145,182,218,255} for 8 levels instead of the
+    # hardware-correct, round-derived {0,36,73,109,146,182,219,255}. A
+    # checker built on floor division wrongly accepts the old (145,182,218)
+    # trio and wrongly rejects the true (146,182,219) trio -- this test
+    # would have caught that regression directly.
+    checker = pce_grid_checker()
+    assert checker([(146, 73, 219)]) is True
+    assert checker([(145, 72, 218)]) is False
+
+
+def test_grid_checker_is_correct_for_other_level_counts():
+    # The reconstruction must round for any levels, not just the PCE's 8 --
+    # a hardcoded 8-value special case would hide the same bug elsewhere.
+    checker = grid_checker(5)  # step = 255/4 = 63.75
+    legal = [round(i * 255 / 4) for i in range(5)]
+    assert checker([tuple(legal)]) is True
+    off_grid = tuple(v + 1 if v < 255 else v - 1 for v in legal)
+    assert checker([off_grid]) is False
 
 
 def test_structural_similarity_drops_when_interior_detail_is_lost():

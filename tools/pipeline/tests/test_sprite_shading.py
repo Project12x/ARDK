@@ -26,8 +26,12 @@ from pipeline.sprite_shading import (  # noqa: E402
     shading_tiers,
 )
 
-GREEN = (145, 218, 0)
-SKIN = (218, 145, 36)
+# On the true PCE 3-3-3 grid {0,36,73,109,146,182,219,255} -- these were
+# (145,218,0)/(218,145,36) before the grid_checker floor-division fix,
+# which happened to be off-grid values these tests never actually checked
+# for legality, but kept as stale examples of "the PCE grid" regardless.
+GREEN = (146, 219, 0)
+SKIN = (219, 146, 36)
 
 
 def _blob(size: int = 8) -> Image.Image:
@@ -91,7 +95,7 @@ def test_ramp_never_reaches_pure_white():
 def test_ramp_can_snap_to_a_target_grid():
     def snap8(rgb):
         step = 255 / 7
-        return tuple(int(round(c / step)) * 255 // 7 for c in rgb)
+        return tuple(round(round(c / step) * step) for c in rgb)
 
     ramp = build_ramp(GREEN, tiers=4, quantizer=snap8)
     assert all(snap8(color) == color for color in ramp)
