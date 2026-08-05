@@ -29,6 +29,8 @@ from enum import Enum
 from colorsys import rgb_to_hsv
 from collections import Counter
 
+from .palettes.genesis_palettes import snap_to_genesis_color as _snap_to_genesis_grid
+
 
 class OutlineStyle(str, Enum):
     """Outline style options (provider-agnostic)."""
@@ -594,13 +596,15 @@ class StyleManager:
         return palette
 
     def _snap_to_genesis_color(self, color: Tuple[int, int, int]) -> Tuple[int, int, int]:
-        """Snap RGB to nearest Genesis-valid color (3 bits per channel)."""
-        GENESIS_LEVELS = [0, 36, 72, 109, 145, 182, 218, 255]
+        """Snap RGB to nearest Genesis-valid color (3 bits per channel).
 
-        def snap_channel(v: int) -> int:
-            return min(GENESIS_LEVELS, key=lambda x: abs(x - v))
-
-        return (snap_channel(color[0]), snap_channel(color[1]), snap_channel(color[2]))
+        Delegates to :func:`pipeline.palettes.genesis_palettes.snap_to_genesis_color`
+        instead of hand-rolling a local copy of the level grid -- keeping a
+        second, disconnected copy here is exactly what let this grid drift
+        out of sync (floor-divided instead of rounded) without either copy
+        noticing the other was wrong.
+        """
+        return _snap_to_genesis_grid(*color)
 
     def _detect_outline(self, img: Image.Image) -> Tuple[OutlineStyle, Optional[Tuple]]:
         """Detect outline style and color."""

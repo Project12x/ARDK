@@ -26,6 +26,8 @@ from typing import Tuple, Optional, List
 # Add project root to path
 sys.path.append(str(Path(__file__).parent.parent))
 
+from tools.pipeline.palettes.genesis_palettes import get_genesis_palette  # noqa: E402
+
 # Output setup
 OUTPUT_DIR = Path("projects/epoch/res/sprites/hero_sheet_gen")
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
@@ -131,25 +133,10 @@ class FloodFillBackgroundDetector:
 # Palette & Quantization
 # =============================================================================
 
-# Epoch: Hero (Rad Dude) + Fenrir (Dog) - Shared palette
-EPOCH_HERO_DOG = [
-    (255, 0, 255),             # 0: Transparent (magenta)
-    (0, 0, 0),                 # 1: Black (outline)
-    (255, 255, 255),           # 2: White (highlight)
-    (255, 218, 182),           # 3: Skin light
-    (218, 182, 145),           # 4: Skin mid / Brown light (shared)
-    (182, 145, 109),           # 5: Skin shadow / Brown mid
-    (255, 72, 72),             # 6: Red light (flannel highlight)
-    (218, 36, 36),             # 7: Red mid (flannel, cap)
-    (145, 36, 36),             # 8: Red dark (flannel shadow)
-    (72, 109, 182),            # 9: Blue light (jeans)
-    (36, 72, 145),             # 10: Blue dark (jeans shadow)
-    (109, 72, 36),             # 11: Brown dark (dog fur)
-    (255, 182, 72),            # 12: Orange light (TOY GUN/GUITAR highlight)
-    (255, 145, 0),             # 13: Orange mid (TOY GUN/GUITAR body)
-    (182, 109, 0),             # 14: Orange dark (TOY GUN/GUITAR shadow)
-    (109, 109, 109),           # 15: Gray (t-shirt, details)
-]
+# Epoch: Hero (Rad Dude) + Fenrir (Dog) - Shared palette, sourced from
+# genesis_palettes.py's "epoch_hero_dog" entry (not hand-copied, so the two
+# can never drift out of sync again).
+EPOCH_HERO_DOG = get_genesis_palette("epoch_hero_dog")
 
 def quantize_to_palette(img: Image.Image, palette: List[Tuple[int, int, int]]) -> Image.Image:
     """Snap every pixel to nearest color in palette."""

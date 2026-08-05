@@ -2,6 +2,143 @@
 
 ## Unreleased
 
+- **Fixed the identical floor-division colour-grid bug on the Genesis side,
+  and extracted the shared primitive so a third platform can't repeat it.**
+  This closes out the "Found, not fixed here" follow-up flagged in the PCE
+  fix below: `decode_genesis_cram_word()`, `genesis_palettes.py`'s
+  `GENESIS_LEVELS`, and a disconnected duplicate in `style.py`'s
+  `_snap_to_genesis_color()` all reconstructed the Genesis 3-bit-per-channel
+  grid by floor division, legalising {0, 36, **72**, 109, **145**, 182,
+  **218**, 255} instead of the hardware-correct {0, 36, **73**, 109,
+  **146**, 182, **219**, 255} -- the exact same defect as the PCE bug,
+  independently reintroduced because the formula was hand-rolled a second
+  time instead of shared.
+  - Added `tools/pipeline/color_grid.py`: `channel_levels(bits)` and
+    `quantize_channel(value, bits)`, a generic N-bit-per-channel grid
+    primitive (`round(index * 255 / (2**bits - 1))`) extracted from the
+    PCE fix's `PCE_CHANNEL_LEVELS`/`quantize_channel_to_pce`. `pce_format.py`
+    now delegates to it at `bits=3` instead of computing its own copy
+    (behaviour-identical -- `PCE_CHANNEL_LEVELS` is still exactly
+    `(0, 36, 73, 109, 146, 182, 219, 255)`, byte-for-byte unchanged).
+    Genericity is asserted directly: `channel_levels` is tested at
+    `bits=2` and `bits=5` (neither platform this was extracted from uses
+    either depth) and produces a correctly rounded, monotonically
+    increasing, 0-to-255-spanning tuple with no PCE- or Genesis-specific
+    special-casing.
+  - `genesis_palettes.py`'s `GENESIS_LEVELS` is now `list(channel_levels(3))`
+    instead of a hardcoded literal, so it cannot independently drift from
+    the canonical grid again. `style.py`'s `_snap_to_genesis_color()` no
+    longer keeps its own copy of the level list -- it delegates to
+    `genesis_palettes.snap_to_genesis_color()`, removing the second,
+    disconnected definition that let the two silently disagree.
+    `snes_genesis_scene.py`'s `decode_genesis_cram_word()` now expands
+    each channel via `channel_levels(3)` instead of `(value * 255) // 7`.
+  - Every RGB tuple across `genesis_palettes.py`'s 6 predefined palettes
+    (~90 tuples, ~126 individual channel values) that used a stale
+    floor-divided channel (72, 145, or 218) was updated to the corrected
+    value (73, 146, or 219). `tools/stitch_assets.py` and
+    `tools/generate_sheet_direct.py`'s copy-pasted `EPOCH_HERO_DOG`
+    palettes were first value-patched in lockstep, then -- once an
+    adversarial review flagged that value-patching two more hardcoded
+    copies doesn't close the actual drift risk that let this bug exist in
+    four places at once -- replaced outright with
+    `get_genesis_palette("epoch_hero_dog")` imports from
+    `genesis_palettes.py`, so those two call sites can no longer diverge
+    from the canonical table at all (verified: both files still parse and
+    the import resolves to the same 16 entries the literals used to hold).
+  - Fixed the two golden-value assertions this bug had baked into tests:
+    `test_snes_genesis_scene.py`'s `decode_genesis_cram_word(0x0C22)` now
+    expects `(36, 36, 219)`, not the old `(36, 36, 218)`; and
+    `test_palette_reduction_proposals.py`'s
+    `test_protected_color_resolves_through_genesis_snapping` now expects
+    `(0, 204, 238)` to snap to `(0, 219, 255)`, not `(0, 218, 255)`.
+  - **Ripple effect beyond the two named goldens.** Several other tests
+    baked the old, wrong grid values into their fixtures as stand-ins for
+    "already Genesis-valid" colours (`test_palette_plan.py` and
+    `test_palette_preview.py`'s local `LEVELS` tuples;
+    `test_palette_reduction_proposals.py`'s `RED_2`/`RED_4` constants and
+    two inline literals). Once real colours stopped floor-dividing to
+    themselves, those fixtures started getting re-snapped mid-test,
+    changing downstream unique-colour counts, merge sequences, and one
+    checked-in plan digest. All were updated to the corrected grid values;
+    one test (`test_accumulated_target_cluster_reuse_changes_the_second_merge`)
+    needed a wider colour gap, not just a mechanical +1, because the
+    corrected grid genuinely changes which neighbour is CIELab-nearest at
+    that specific point and the original margin was too thin to survive
+    the fix. The `example_genesis_style.json` fixture behind
+    `test_checked_in_sample_has_pinned_digest_and_no_absolute_paths` was
+    left as-is (it's arbitrary art-direction input meant to be snapped,
+    not a canonical grid table) and its pinned digest was updated to the
+    new, correct snapped output instead.
+  - Added `test_color_grid.py` and `test_genesis_palettes.py`. Regression
+    tests pin the exact bug (`decode_genesis_cram_word` and
+    `snap_to_genesis_color` accept the corrected values, reject the old
+    floor-divided ones) and exhaustively check every predefined Genesis
+    palette for stale channel values. Mutation-tested at 0% survival (4/4
+    caught: floor-division in both `channel_levels` and `quantize_channel`,
+    an off-by-one divisor, and reverting `decode_genesis_cram_word` to its
+    old inline floor-division).
+  - **`channel_levels`/`quantize_channel` now reject out-of-range bit
+    depths instead of silently returning wrong-shaped output.** An
+    adversarial genericity check found that `bits > 8` is accepted without
+    error: `2 ** bits` indices have to round into only 256 possible 8-bit
+    outputs, so by the pigeonhole principle the result silently stops
+    being distinct/monotonically increasing (`channel_levels(9)` starts
+    `(0, 0, 1, ...)`). An easy off-by-one -- passing a byte count instead
+    of a bit count -- would silently produce a degenerate grid instead of
+    an error. `bits` is now validated to `1 <= bits <= 8`; `bool` (an
+    `int` subclass in Python) is also explicitly rejected rather than
+    silently accepted as `0`/`1`. Regression-tested
+    (`test_channel_levels_rejects_bit_depths_above_8`,
+    `test_channel_levels_rejects_bool_as_bits`), and mutation-verified by
+    reverting the guard and confirming both new tests fail.
+  - **Deliberately not touched, full list (verified by direct source
+    inspection, not left implicit).** The same systemic bug family --
+    a platform hand-rolling its own channel-conversion formula instead of
+    using a shared, round-based primitive -- was found independently
+    reintroduced in at least seven more places, none touched by this fix:
+    - **SNES, three separate hand-rolled copies**, all using a `<<3`/`*8`
+      left-shift (not floor-division on a derived index) that undershoots
+      the top of the range (index 31 -> 248, not 255):
+      `platforms.py`'s `SNESConfig._rgb_to_snes`/`_snes_to_rgb`,
+      `configs/snes_config.py`'s `snes_rgb_to_cgram`/`cgram_to_rgb`, and
+      `palette_converter.py`'s `_rgb_to_snes`/`_rgb_to_snes_raw`/
+      `snes_raw_to_rgb` -- three independent implementations of the same
+      wrong formula in one codebase.
+    - **Game Boy Color and Game Boy Advance**, `platforms.py`'s
+      `GameBoyColorConfig._gbc_to_rgb` and `GBAConfig._gba_to_rgb`: the
+      identical `<<3` shift bug (same 15-bit BGR555 format as SNES).
+    - **`cross_platform.py`'s `_quantize_color`/`_encode_palette`**: a
+      fourth, worse flavour -- bit-truncation via masking
+      (`(v >> N) << N`) rather than any attempt to spread values across
+      0-255, hitting Genesis (`bgr333`), Master System (`rgb222`), Game
+      Gear (`rgb444`), and GBC (`rgb555`) all in one function. Max
+      representable value for a 3-bit channel here is 224, not 255.
+    - **`palette_manager.py`'s `export_c_header`**: a fifth independent
+      hand-rolled Genesis 3-bit forward conversion (`(r >> 5) & 0x7`,
+      truncation not round-to-nearest).
+    - **`palette_converter.py`'s Genesis converter** (`_rgb_to_genesis`,
+      `_rgb_to_genesis_raw`, `genesis_raw_to_rgb`): a *separate* bug from
+      the one fixed above, in the same shift-then-multiply style as this
+      file's SNES bug (`(value >> 5) * 36`) -- confirmed by direct
+      execution that round-tripping pure white through
+      `PaletteConverter().convert(..., PaletteFormat.GENESIS_9BIT)` yields
+      `(252, 252, 252)`, not `(255, 255, 255)`, even though the very
+      docstring comment above the code states the correct 8-level grid.
+      Reachable from a real CLI entry point
+      (`tools/convert_palette.py --platform genesis`), so not dead code.
+    All are real, separately confirmed instances of the same systemic
+    issue and are now straightforward follow-ups
+    (`channel_levels(5)`/`quantize_channel(v, 5)` for the SNES/GBC/GBA
+    family, `channel_levels(3)`/`quantize_channel(v, 3)` for the
+    remaining Genesis/SMS/Game Gear cases) given the shared primitive now
+    exists, but fixing seven more call sites across five files is out of
+    scope for this change and tracked separately. Genesis VDP
+    shadow/highlight (`genesis_shadow_highlight.py`, register 12/bit 3) is
+    architecturally unrelated -- three non-linear, table-looked-up ares
+    DAC curves, no division/floor/round formula anywhere in that path --
+    and was correctly not touched.
+
 - **Fixed `pce_grid_checker()` accepting/rejecting the wrong PCE colours.**
   `grid_checker(levels)` reconstructed the "legal" 8-bit representative of
   a channel step by floor division (`* 255 // (levels - 1)`), which for

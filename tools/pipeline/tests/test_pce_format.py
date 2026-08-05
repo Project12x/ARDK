@@ -146,6 +146,16 @@ def test_pce_channel_levels_are_the_rounded_not_floored_grid():
     assert PCE_CHANNEL_LEVELS == (0, 36, 73, 109, 146, 182, 219, 255)
 
 
+def test_pce_channel_levels_delegates_to_the_shared_color_grid_primitive():
+    # PCE_CHANNEL_LEVELS must be *computed from* pipeline.color_grid's
+    # shared primitive, not merely equal to it by coincidence of two
+    # independently maintained formulas -- that duplication is exactly
+    # what let the Genesis side of this bug happen independently.
+    from pipeline.color_grid import channel_levels
+
+    assert PCE_CHANNEL_LEVELS == channel_levels(3)
+
+
 def test_quantize_channel_to_pce_snaps_to_the_nearest_legal_level():
     for level in PCE_CHANNEL_LEVELS:
         assert quantize_channel_to_pce(level) == level

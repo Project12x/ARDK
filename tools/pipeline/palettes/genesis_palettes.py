@@ -12,8 +12,13 @@ Color channel formula:
     VDP value (0-14) -> RGB (0-255): value * 255 / 14
     RGB (0-255) -> VDP (0-14): round(value * 14 / 255)
 
-Valid Genesis RGB levels: 0, 36, 72, 109, 145, 182, 218, 255
-(These are the 8 levels that map cleanly to 3-bit values)
+Valid Genesis RGB levels: 0, 36, 73, 109, 146, 182, 219, 255
+(These are the 8 levels that map cleanly to 3-bit values, evenly spaced
+and rounded -- not floored -- via ``round(index * 255 / 7)``; see
+``GENESIS_LEVELS`` below, computed from
+``pipeline.color_grid.channel_levels(3)`` rather than hardcoded so it
+cannot independently drift from the PC Engine's identical 3-bit-channel
+grid again.)
 
 Usage:
     from pipeline.palettes.genesis_palettes import (
@@ -37,12 +42,17 @@ Usage:
 from typing import List, Tuple, Optional
 from collections import Counter
 
+from ..color_grid import channel_levels
+
 # Magenta transparency (must be index 0 for SGDK)
 TRANSPARENT = (255, 0, 255)
 
-# Valid Genesis color levels (3-bit = 8 levels per channel)
-# These map to VDP values 0, 2, 4, 6, 8, 10, 12, 14
-GENESIS_LEVELS = [0, 36, 72, 109, 145, 182, 218, 255]
+# Valid Genesis color levels (3-bit = 8 levels per channel), computed --
+# not hardcoded -- so this can never independently drift from the shared
+# grid definition again (the exact failure mode that caused this constant
+# to be wrong for a long time: hand-derived via floor division instead of
+# round(index * 255 / 7)). These map to VDP values 0, 2, 4, 6, 8, 10, 12, 14.
+GENESIS_LEVELS: List[int] = list(channel_levels(3))
 
 
 # =============================================================================
@@ -55,19 +65,19 @@ GENESIS_PALETTES = {
         TRANSPARENT,           # 0: Transparent
         (0, 0, 0),             # 1: Black (outline)
         (255, 255, 255),       # 2: White (highlight)
-        (255, 218, 182),       # 3: Skin light
-        (218, 182, 145),       # 4: Skin mid
-        (182, 109, 72),        # 5: Skin dark
-        (218, 72, 72),         # 6: Red (primary)
+        (255, 219, 182),       # 3: Skin light
+        (219, 182, 146),       # 4: Skin mid
+        (182, 109, 73),        # 5: Skin dark
+        (219, 73, 73),         # 6: Red (primary)
         (182, 36, 36),         # 7: Red dark
-        (255, 182, 72),        # 8: Gold accent
-        (182, 145, 36),        # 9: Gold dark
-        (72, 72, 182),         # 10: Blue accent
-        (36, 36, 145),         # 11: Blue dark
-        (145, 145, 145),       # 12: Gray mid
-        (72, 72, 72),          # 13: Gray dark
+        (255, 182, 73),        # 8: Gold accent
+        (182, 146, 36),        # 9: Gold dark
+        (73, 73, 182),         # 10: Blue accent
+        (36, 36, 146),         # 11: Blue dark
+        (146, 146, 146),       # 12: Gray mid
+        (73, 73, 73),          # 13: Gray dark
         (182, 182, 182),       # 14: Gray light
-        (255, 145, 72),        # 15: Orange highlight
+        (255, 146, 73),        # 15: Orange highlight
     ],
 
     # Cool palette for enemies/monsters
@@ -75,19 +85,19 @@ GENESIS_PALETTES = {
         TRANSPARENT,
         (0, 0, 0),
         (255, 255, 255),
-        (72, 182, 72),         # Green (goblin skin)
-        (36, 145, 36),
-        (0, 72, 0),
-        (182, 72, 182),        # Purple (magic)
-        (145, 36, 145),
-        (72, 72, 218),         # Blue (ice)
-        (36, 36, 145),
-        (218, 218, 72),        # Yellow (warning)
+        (73, 182, 73),         # Green (goblin skin)
+        (36, 146, 36),
+        (0, 73, 0),
+        (182, 73, 182),        # Purple (magic)
+        (146, 36, 146),
+        (73, 73, 219),         # Blue (ice)
+        (36, 36, 146),
+        (219, 219, 73),        # Yellow (warning)
         (182, 182, 36),
-        (145, 145, 145),
-        (72, 72, 72),
+        (146, 146, 146),
+        (73, 73, 73),
         (182, 182, 182),
-        (255, 72, 72),         # Red (damage)
+        (255, 73, 73),         # Red (damage)
     ],
 
     # Environment/tileset palette
@@ -95,19 +105,19 @@ GENESIS_PALETTES = {
         TRANSPARENT,
         (0, 0, 0),
         (255, 255, 255),
-        (72, 145, 72),         # Grass light
+        (73, 146, 73),         # Grass light
         (36, 109, 36),         # Grass mid
-        (0, 72, 0),            # Grass dark
-        (182, 145, 109),       # Dirt light
-        (145, 109, 72),        # Dirt mid
-        (109, 72, 36),         # Dirt dark
-        (145, 145, 182),       # Stone light
-        (109, 109, 145),       # Stone mid
-        (72, 72, 109),         # Stone dark
-        (109, 72, 36),         # Wood
-        (72, 145, 182),        # Water
-        (36, 109, 145),        # Water dark
-        (218, 218, 145),       # Sand
+        (0, 73, 0),            # Grass dark
+        (182, 146, 109),       # Dirt light
+        (146, 109, 73),        # Dirt mid
+        (109, 73, 36),         # Dirt dark
+        (146, 146, 182),       # Stone light
+        (109, 109, 146),       # Stone mid
+        (73, 73, 109),         # Stone dark
+        (109, 73, 36),         # Wood
+        (73, 146, 182),        # Water
+        (36, 109, 146),        # Water dark
+        (219, 219, 146),       # Sand
     ],
 
     # Projectiles and effects
@@ -115,18 +125,18 @@ GENESIS_PALETTES = {
         TRANSPARENT,
         (0, 0, 0),
         (255, 255, 255),
-        (255, 255, 145),       # Bright yellow (muzzle flash)
-        (255, 218, 72),
+        (255, 255, 146),       # Bright yellow (muzzle flash)
+        (255, 219, 73),
         (255, 182, 0),
-        (255, 145, 0),         # Orange (fire)
-        (255, 72, 0),
+        (255, 146, 0),         # Orange (fire)
+        (255, 73, 0),
         (255, 0, 0),           # Red (explosion)
         (182, 0, 0),
-        (72, 182, 255),        # Cyan (energy)
-        (0, 145, 255),
-        (182, 72, 255),        # Purple (magic)
-        (145, 0, 182),
-        (72, 255, 72),         # Green (heal)
+        (73, 182, 255),        # Cyan (energy)
+        (0, 146, 255),
+        (182, 73, 255),        # Purple (magic)
+        (146, 0, 182),
+        (73, 255, 73),         # Green (heal)
         (0, 182, 0),
     ],
 
@@ -135,19 +145,19 @@ GENESIS_PALETTES = {
         TRANSPARENT,
         (0, 0, 0),
         (255, 255, 255),
-        (218, 218, 218),       # Light gray
+        (219, 219, 219),       # Light gray
         (182, 182, 182),
-        (145, 145, 145),
+        (146, 146, 146),
         (109, 109, 109),
-        (72, 72, 72),
-        (255, 72, 72),         # Health red
-        (72, 255, 72),         # Health green
-        (72, 145, 255),        # Mana blue
-        (255, 218, 72),        # XP gold
-        (255, 145, 0),         # Warning orange
-        (182, 72, 255),        # Special purple
+        (73, 73, 73),
+        (255, 73, 73),         # Health red
+        (73, 255, 73),         # Health green
+        (73, 146, 255),        # Mana blue
+        (255, 219, 73),        # XP gold
+        (255, 146, 0),         # Warning orange
+        (182, 73, 255),        # Special purple
         (36, 36, 36),          # Near black
-        (218, 182, 145),       # Parchment
+        (219, 182, 146),       # Parchment
     ],
 
     # Grayscale (for fade effects, silhouettes)
@@ -155,17 +165,17 @@ GENESIS_PALETTES = {
         TRANSPARENT,
         (0, 0, 0),
         (36, 36, 36),
-        (72, 72, 72),
+        (73, 73, 73),
         (109, 109, 109),
-        (145, 145, 145),
+        (146, 146, 146),
         (182, 182, 182),
-        (218, 218, 218),
+        (219, 219, 219),
         (255, 255, 255),
-        (72, 72, 72),
+        (73, 73, 73),
         (109, 109, 109),
-        (145, 145, 145),
+        (146, 146, 146),
         (182, 182, 182),
-        (218, 218, 218),
+        (219, 219, 219),
         (36, 36, 36),
         (0, 0, 0),
     ],
@@ -177,17 +187,17 @@ GENESIS_PALETTES = {
         TRANSPARENT,               # 0: Transparent (magenta)
         (0, 0, 0),                 # 1: Black (outline)
         (255, 255, 255),           # 2: White (highlight)
-        (255, 218, 182),           # 3: Skin light
-        (218, 182, 145),           # 4: Skin mid / Brown light (shared)
-        (182, 145, 109),           # 5: Skin shadow / Brown mid
-        (255, 72, 72),             # 6: Red light (flannel highlight)
-        (218, 36, 36),             # 7: Red mid (flannel, cap)
-        (145, 36, 36),             # 8: Red dark (flannel shadow)
-        (72, 109, 182),            # 9: Blue light (jeans)
-        (36, 72, 145),             # 10: Blue dark (jeans shadow)
-        (109, 72, 36),             # 11: Brown dark (dog fur)
-        (255, 182, 72),            # 12: Orange light (TOY GUN highlight)
-        (255, 145, 0),             # 13: Orange mid (TOY GUN body)
+        (255, 219, 182),           # 3: Skin light
+        (219, 182, 146),           # 4: Skin mid / Brown light (shared)
+        (182, 146, 109),           # 5: Skin shadow / Brown mid
+        (255, 73, 73),             # 6: Red light (flannel highlight)
+        (219, 36, 36),             # 7: Red mid (flannel, cap)
+        (146, 36, 36),             # 8: Red dark (flannel shadow)
+        (73, 109, 182),            # 9: Blue light (jeans)
+        (36, 73, 146),             # 10: Blue dark (jeans shadow)
+        (109, 73, 36),             # 11: Brown dark (dog fur)
+        (255, 182, 73),            # 12: Orange light (TOY GUN highlight)
+        (255, 146, 0),             # 13: Orange mid (TOY GUN body)
         (182, 109, 0),             # 14: Orange dark (TOY GUN shadow)
         (109, 109, 109),           # 15: Gray (t-shirt, details)
     ],

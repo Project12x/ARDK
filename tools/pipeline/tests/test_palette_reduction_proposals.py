@@ -26,9 +26,9 @@ from pipeline.palette_converter import color_distance_lab  # noqa: E402
 
 BLACK = (0, 0, 0)
 RED_1 = (36, 0, 0)
-RED_2 = (72, 0, 0)
+RED_2 = (73, 0, 0)
 RED_3 = (109, 0, 0)
-RED_4 = (145, 0, 0)
+RED_4 = (146, 0, 0)
 BLUE_1 = (0, 0, 36)
 GREEN = (0, 255, 0)
 
@@ -231,7 +231,7 @@ def test_over_budget_slot_gets_an_exact_non_mutating_merge(tmp_path):
 
 def test_protected_color_resolves_through_genesis_snapping(tmp_path):
     source_cyan = (0, 204, 238)
-    snapped_cyan = (0, 218, 255)
+    snapped_cyan = (0, 219, 255)
     image_path = _write_image(
         tmp_path / "cyan.png",
         [(BLACK, 30), (RED_1, 16), (RED_3, 17), (source_cyan, 1)],
@@ -364,9 +364,15 @@ def test_shared_scene_colors_are_one_union_node_with_combined_usage(tmp_path):
 
 
 def test_accumulated_target_cluster_reuse_changes_the_second_merge(tmp_path):
+    # Uses a red shade further out than RED_3 so RED_2's naive nearest
+    # neighbor is unambiguously RED_1 (not this shade) once the corrected,
+    # rounded Genesis grid is used -- RED_3 itself (109) sits close enough
+    # to RED_2 (73) in CIELab space that the accumulated-reuse-credit
+    # margin this test is about would be too thin to demonstrate reliably.
+    red_far = (146, 0, 0)
     image_path = _write_image(
         tmp_path / "cluster.png",
-        [(BLACK, 16), (RED_1, 16), (RED_2, 16), (RED_3, 16)],
+        [(BLACK, 16), (RED_1, 16), (RED_2, 16), (red_far, 16)],
     )
     proposal = _proposal(
         ArtOptimizer(_contract(2)).analyze_scene(
@@ -386,7 +392,7 @@ def test_accumulated_target_cluster_reuse_changes_the_second_merge(tmp_path):
 
 
 def test_high_color_scene_reduces_full_genesis_union(tmp_path):
-    levels = (0, 36, 72, 109)
+    levels = (0, 36, 73, 109)
     colors = [
         (red, green, blue)
         for red in levels
@@ -417,7 +423,7 @@ def test_incremental_queue_matches_full_rescoring_oracle(tmp_path):
         (RED_3, 6),
         (BLUE_1, 5),
         ((0, 36, 0), 4),
-        ((0, 0, 72), 3),
+        ((0, 0, 73), 3),
         ((36, 36, 36), 8),
     ]
     image_path = _write_image(tmp_path / "queue-oracle.png", color_counts)

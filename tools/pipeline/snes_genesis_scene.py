@@ -19,6 +19,8 @@ from pathlib import Path
 import re
 from typing import Any, Mapping, Sequence
 
+from .color_grid import channel_levels
+
 MANIFEST_SCHEMA = "ardk.snes-genesis-scene.v1"
 GENESIS_SCENE_DEPLOYMENT_SCHEMA = "ardk.genesis-scene-deployment.v1"
 GENERATOR_VERSION = "1.0.0"
@@ -506,7 +508,14 @@ def snes_bgr555_to_genesis_word(
 
 
 def decode_genesis_cram_word(word: int) -> tuple[int, int, int]:
-    """Expand one Genesis CRAM word to deterministic 8-bit preview RGB."""
+    """Expand one Genesis CRAM word to deterministic 8-bit preview RGB.
+
+    Each 3-bit channel is re-expanded to 0-255 via
+    :func:`pipeline.color_grid.channel_levels` (``round(index * 255 / 7)``).
+    Floor division here would silently legalise a value one unit low on
+    the bottom half of every step (e.g. index 6 as 218 instead of the
+    true 219) -- the exact bug this function used to have.
+    """
 
     if isinstance(word, bool) or not isinstance(word, int) or not 0 <= word <= 0x0EEE:
         raise SnesGenesisSceneError("Genesis CRAM word is out of range")
@@ -515,7 +524,8 @@ def decode_genesis_cram_word(word: int) -> tuple[int, int, int]:
     red3 = (word >> 1) & 7
     green3 = (word >> 5) & 7
     blue3 = (word >> 9) & 7
-    return tuple((value * 255) // 7 for value in (red3, green3, blue3))
+    levels = channel_levels(3)
+    return tuple(levels[value] for value in (red3, green3, blue3))
 
 
 def genesis_name_word(

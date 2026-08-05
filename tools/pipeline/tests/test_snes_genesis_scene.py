@@ -378,9 +378,23 @@ def test_truncate_palette_quantization_is_explicit_and_distinguishable():
     assert snes_bgr555_to_genesis_word(
         0x7083, quantization="truncate-msb"
     ) == 0x0E20
-    assert decode_genesis_cram_word(0x0C22) == (36, 36, 218)
+    assert decode_genesis_cram_word(0x0C22) == (36, 36, 219)
     with pytest.raises(SnesGenesisSceneError, match="quantization"):
         snes_bgr555_to_genesis_word(0, quantization="implicit")
+
+
+def test_decode_genesis_cram_word_rounds_not_floors():
+    # Regression pin for the floor-division bug: index 6 of the 3-bit
+    # channel grid must decode to the true rounded value 219, never the
+    # old floor-divided 218 -- word 0x0C22 has blue index 6
+    # (round(6*255/7)=219; floor(6*255/7)=218).
+    assert decode_genesis_cram_word(0x0C22) == (36, 36, 219)
+    assert decode_genesis_cram_word(0x0C22) != (36, 36, 218)
+    # Full grid, every index, must match the rounded reference exactly.
+    expected_levels = (0, 36, 73, 109, 146, 182, 219, 255)
+    for index, expected in enumerate(expected_levels):
+        word = (index << 1) | (index << 5) | (index << 9)
+        assert decode_genesis_cram_word(word) == (expected, expected, expected)
 
 
 def test_genesis_name_word_golden_and_strict_fields():

@@ -34,7 +34,7 @@ from pipeline.plan_palettes import main as plan_palettes_main  # noqa: E402
 from configs.console_registry import canonical_json as canonical_console_json  # noqa: E402
 
 
-LEVELS = (0, 36, 72, 109, 145, 182, 218, 255)
+LEVELS = (0, 36, 73, 109, 146, 182, 219, 255)
 SIMPLE_COLORS = ((0, 0, 0), (36, 0, 0), (0, 36, 0))
 OVER_BUDGET_COLORS = tuple(
     (red, green, 0)
@@ -716,7 +716,7 @@ def test_parser_rejects_duplicate_keys_nonfinite_numbers_and_tampering(tmp_path)
     )
     for field in ("baseline_colors", "proposed_colors"):
         pal1[field][0] = {
-            "rgb": [72, 0, 0],
+            "rgb": [73, 0, 0],
             "native": {"format_id": "genesis_cram_word", "value": 4},
         }
     with pytest.raises(PalettePlanError, match="do not match assigned analyses"):
@@ -1222,5 +1222,10 @@ def test_checked_in_sample_has_pinned_digest_and_no_absolute_paths():
         REPO_ROOT / "profiles" / "games" / "example_genesis_style.json",
         REPO_ROOT / "profiles" / "scenes" / "example_genesis_scene.json",
     )
-    assert plan.digest == "4d313fdb85a8f2084f31c77679910603194095d66610e849351ede7f39cdc9cf"
+    # Digest shifted when the Genesis floor-division colour-grid bug was
+    # fixed: profiles/games/example_genesis_style.json contains RGB values
+    # that used to snap to the wrong (floor-divided) hardware colours; the
+    # corrected, rounded grid legitimately changes which snapped colours
+    # -- and therefore which plan bytes -- this checked-in scene produces.
+    assert plan.digest == "e570a5e662f399e051ed4fcfd04ed6bf35a0faaa3edadd0e7ee78d8d842834c7"
     assert str(REPO_ROOT) not in plan.to_json()

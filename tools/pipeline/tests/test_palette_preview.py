@@ -44,7 +44,7 @@ from pipeline.preview_palettes import main as preview_palettes_main  # noqa: E40
 import pipeline.palette_preview as palette_preview_module  # noqa: E402
 
 
-LEVELS = (0, 36, 72, 109, 145, 182, 218, 255)
+LEVELS = (0, 36, 73, 109, 146, 182, 219, 255)
 TRANSPARENT = (255, 0, 255, 255)
 BLACK = (0, 0, 0, 255)
 RED = (255, 0, 0, 255)

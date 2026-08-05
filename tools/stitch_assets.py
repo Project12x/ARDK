@@ -12,25 +12,12 @@ HERO_SRC_DIR = PROJECT_ROOT / "projects/epoch/res/sprites/hero_sheet_v5_small"
 DOG_SRC_DIR = PROJECT_ROOT / "projects/epoch/res/sprites/dog_sheet_gen"
 DEST_DIR = PROJECT_ROOT / "projects/epoch/res/sprites"
 
-# Palette Definition (Must match genesis_palettes.py)
-EPOCH_HERO_DOG = [
-    (255, 0, 255),             # 0: Transparent (magenta)
-    (0, 0, 0),                 # 1: Black (outline)
-    (255, 255, 255),           # 2: White (highlight)
-    (255, 218, 182),           # 3: Skin light
-    (218, 182, 145),           # 4: Skin mid
-    (182, 145, 109),           # 5: Skin shadow
-    (255, 72, 72),             # 6: Red light
-    (218, 36, 36),             # 7: Red mid
-    (145, 36, 36),             # 8: Red dark
-    (72, 109, 182),            # 9: Blue light
-    (36, 72, 145),             # 10: Blue dark
-    (109, 72, 36),             # 11: Brown dark
-    (255, 182, 72),            # 12: Orange light
-    (255, 145, 0),             # 13: Orange mid
-    (182, 109, 0),             # 14: Orange dark
-    (109, 109, 109),           # 15: Gray
-]
+sys.path.insert(0, str(PROJECT_ROOT))
+from tools.pipeline.palettes.genesis_palettes import get_genesis_palette  # noqa: E402
+
+# Palette Definition -- sourced from genesis_palettes.py's "epoch_hero_dog"
+# entry, not hand-copied, so the two can never drift out of sync again.
+EPOCH_HERO_DOG = get_genesis_palette("epoch_hero_dog")
 
 def create_indexed_sheet(rgba_img: Image.Image) -> Image.Image:
     """Convert RGBA to P-Mode (Indexed) using strict palette."""

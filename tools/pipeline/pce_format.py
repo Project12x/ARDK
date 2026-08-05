@@ -30,6 +30,8 @@ from __future__ import annotations
 
 from typing import Iterable, Mapping, Sequence
 
+from .color_grid import channel_levels, quantize_channel
+
 __all__ = [
     "PCE_BG_TILE_BYTES",
     "PCE_CHANNEL_LEVELS",
@@ -64,8 +66,11 @@ PCE_FORMAT_CONTRACTS: Mapping[str, str] = {
 #: validate or snap a channel to the hardware grid should use this (or
 #: :func:`quantize_channel_to_pce`) instead of hand-rolling the formula --
 #: a floor-divided reconstruction silently legalises the wrong value on
-#: the low side of every step.
-PCE_CHANNEL_LEVELS: tuple[int, ...] = tuple(round(index * 255 / 7) for index in range(8))
+#: the low side of every step. Computed via
+#: :func:`pipeline.color_grid.channel_levels` -- the same formula every
+#: other evenly-spaced N-bit-per-channel platform grid in this codebase
+#: shares -- rather than hardcoded here a second time.
+PCE_CHANNEL_LEVELS: tuple[int, ...] = channel_levels(3)
 
 
 class PceFormatError(ValueError):
@@ -199,7 +204,7 @@ def quantize_channel_to_pce(value: int) -> int:
     """
     if not isinstance(value, int) or not 0 <= value <= 255:
         raise PceFormatError(f"channel must be an int in 0-255; got {value!r}")
-    return PCE_CHANNEL_LEVELS[round(value * 7 / 255)]
+    return quantize_channel(value, 3)
 
 
 def rgb888_to_grb333(r: int, g: int, b: int) -> int:
