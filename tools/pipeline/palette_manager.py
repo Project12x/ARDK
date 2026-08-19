@@ -75,10 +75,22 @@ try:
     from .palette_converter import (
         PaletteConverter, PaletteFormat, rgb_to_lab, color_distance_lab
     )
+    from .color_grid import channel_levels, quantize_channel
 except ImportError:
     # Fallback for standalone testing
     PaletteConverter = None
     PaletteFormat = None
+
+    def channel_levels(bits: int) -> Tuple[int, ...]:
+        """Return the evenly-spaced, rounded legal 8-bit values for a bit depth."""
+        max_index = (1 << bits) - 1
+        return tuple(round(index * 255 / max_index) for index in range(1 << bits))
+
+    def quantize_channel(value: int, bits: int) -> int:
+        """Snap an 8-bit channel value to the nearest legal level for a bit depth."""
+        levels = channel_levels(bits)
+        max_index = len(levels) - 1
+        return levels[round(value * max_index / 255)]
 
     def rgb_to_lab(r: int, g: int, b: int) -> Tuple[float, float, float]:
         """Convert RGB to CIE LAB for perceptual color comparison."""
@@ -894,11 +906,14 @@ class PaletteManager:
             # Genesis CRAM format: 0000BBB0GGG0RRR0
             lines.append(f"const u16 pal_{slot.name.lower()}[16] = {{")
             color_strs = []
+            genesis_levels = channel_levels(3)
             for i, (r, g, b) in enumerate(slot.colors):
-                # Convert to Genesis 9-bit BGR
-                gr = (r >> 5) & 0x7  # 3 bits
-                gg = (g >> 5) & 0x7
-                gb = (b >> 5) & 0x7
+                # Convert to Genesis 9-bit BGR (3-bit index per channel,
+                # rounded to the nearest hardware-representable level --
+                # not truncated via a raw bit shift).
+                gr = genesis_levels.index(quantize_channel(r, 3))
+                gg = genesis_levels.index(quantize_channel(g, 3))
+                gb = genesis_levels.index(quantize_channel(b, 3))
                 cram = (gb << 9) | (gg << 5) | (gr << 1)
                 color_strs.append(f"    0x{cram:04X},  // {i}: #{r:02X}{g:02X}{b:02X}")
 

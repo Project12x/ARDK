@@ -76,6 +76,12 @@ if __package__ and __package__.startswith("tools."):
 else:
     from configs.console_registry import get_console_target
 
+# color_grid.py is a direct sibling of this module under tools/pipeline/, so
+# a single-dot relative import resolves under both loaded package names
+# ("pipeline" and "tools.pipeline" -- see the sys.modules aliasing above),
+# unlike the configs import above whose dot count differs between them.
+from .color_grid import channel_levels, quantize_channel
+
 # Optional PIL import for image processing
 try:
     from PIL import Image
@@ -697,6 +703,19 @@ class CrossPlatformExporter:
 
         return palette, pixels
 
+    @staticmethod
+    def _channel_index(value: int, bits: int) -> int:
+        """Return the N-bit index whose channel_levels(bits) entry is
+        nearest ``value``.
+
+        Reuses quantize_channel's round-based snapping (not the old
+        mask-truncation shift) and looks the snapped level back up in
+        channel_levels, so callers needing a packed hardware index -- not
+        an RGB byte -- stay consistent with the shared color grid.
+        """
+        levels = channel_levels(bits)
+        return levels.index(quantize_channel(value, bits))
+
     def _quantize_color(
         self,
         color: Tuple[int, int, int],
@@ -715,28 +734,29 @@ class CrossPlatformExporter:
         spec = PLATFORM_SPECS[platform]
 
         if spec.color_format == "bgr333":
-            # Genesis: 3 bits per channel (0-7), stored as 0-224 in steps of 32
-            r = (r >> 5) << 5
-            g = (g >> 5) << 5
-            b = (b >> 5) << 5
+            # Genesis: 3 bits per channel (0-7), rounded to the nearest of
+            # the 8 legal evenly-spaced 8-bit levels (not mask-truncated).
+            r = quantize_channel(r, 3)
+            g = quantize_channel(g, 3)
+            b = quantize_channel(b, 3)
 
         elif spec.color_format == "rgb222":
             # Master System: 2 bits per channel (0-3)
-            r = (r >> 6) << 6
-            g = (g >> 6) << 6
-            b = (b >> 6) << 6
+            r = quantize_channel(r, 2)
+            g = quantize_channel(g, 2)
+            b = quantize_channel(b, 2)
 
         elif spec.color_format == "rgb444":
             # Game Gear: 4 bits per channel (0-15)
-            r = (r >> 4) << 4
-            g = (g >> 4) << 4
-            b = (b >> 4) << 4
+            r = quantize_channel(r, 4)
+            g = quantize_channel(g, 4)
+            b = quantize_channel(b, 4)
 
         elif spec.color_format == "rgb555":
             # GBC: 5 bits per channel (0-31)
-            r = (r >> 3) << 3
-            g = (g >> 3) << 3
-            b = (b >> 3) << 3
+            r = quantize_channel(r, 5)
+            g = quantize_channel(g, 5)
+            b = quantize_channel(b, 5)
 
         elif spec.color_format == "gray2":
             # Game Boy: 2-bit grayscale
@@ -894,34 +914,34 @@ class CrossPlatformExporter:
         for r, g, b in palette:
             if spec.color_format == "bgr333":
                 # Genesis: 0000BBB0GGG0RRR0 (big-endian)
-                r3 = (r >> 5) & 0x07
-                g3 = (g >> 5) & 0x07
-                b3 = (b >> 5) & 0x07
+                r3 = self._channel_index(r, 3)
+                g3 = self._channel_index(g, 3)
+                b3 = self._channel_index(b, 3)
                 word = (b3 << 9) | (g3 << 5) | (r3 << 1)
                 data.append((word >> 8) & 0xFF)
                 data.append(word & 0xFF)
 
             elif spec.color_format == "rgb222":
                 # Master System: 00BBGGRR
-                r2 = (r >> 6) & 0x03
-                g2 = (g >> 6) & 0x03
-                b2 = (b >> 6) & 0x03
+                r2 = self._channel_index(r, 2)
+                g2 = self._channel_index(g, 2)
+                b2 = self._channel_index(b, 2)
                 data.append((b2 << 4) | (g2 << 2) | r2)
 
             elif spec.color_format == "rgb444":
                 # Game Gear: XXXXBBBBGGGGRRRR (little-endian)
-                r4 = (r >> 4) & 0x0F
-                g4 = (g >> 4) & 0x0F
-                b4 = (b >> 4) & 0x0F
+                r4 = self._channel_index(r, 4)
+                g4 = self._channel_index(g, 4)
+                b4 = self._channel_index(b, 4)
                 word = (b4 << 8) | (g4 << 4) | r4
                 data.append(word & 0xFF)
                 data.append((word >> 8) & 0xFF)
 
             elif spec.color_format == "rgb555":
                 # GBC: 0BBBBBGGGGGRRRRR (little-endian)
-                r5 = (r >> 3) & 0x1F
-                g5 = (g >> 3) & 0x1F
-                b5 = (b >> 3) & 0x1F
+                r5 = self._channel_index(r, 5)
+                g5 = self._channel_index(g, 5)
+                b5 = self._channel_index(b, 5)
                 word = (b5 << 10) | (g5 << 5) | r5
                 data.append(word & 0xFF)
                 data.append((word >> 8) & 0xFF)

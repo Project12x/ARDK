@@ -2,6 +2,149 @@
 
 ## Unreleased
 
+- **Closed out six of the seven hand-rolled colour-conversion call sites
+  the Genesis entry below flagged as an unfixed follow-up**, across six
+  files: `platforms.py` (SNES/GBC/GBA), `tools/configs/snes_config.py`
+  (SNES), `palette_converter.py` (SNES, and a separate Genesis bug),
+  `cross_platform.py` (Genesis/SMS/Game Gear/GBC, spanning bit depths 2
+  through 5 in one function pair), `palette_manager.py` (Genesis export),
+  and `genesis_export.py`'s `export_cram_palette` (Genesis export, found
+  by an adversarial review of this same change -- a live, documented,
+  publicly-exported function reachable from `export_vdp_ready_sprite` and
+  re-exported in `pipeline/__init__.py`'s `__all__`, carrying the exact
+  same bug as `palette_manager.py`'s but in a different file, with no
+  existing test coverage) -- all now delegate to `pipeline.color_grid`'s
+  `channel_levels(bits)`/`quantize_channel(value, bits)` instead of
+  hand-rolled shift/truncation formulas. Three distinct wrong-colour bug
+  shapes were involved:
+  - **Truncating-expand + floored-select (5-bit SNES/GBC/GBA family, the
+    same shape as the original PCE/Genesis bug at a different bit depth).**
+    `platforms.py`'s `SNESConfig._rgb_to_snes`/`_snes_to_rgb`,
+    `GameBoyColorConfig._gbc_to_rgb`, and `GBAConfig._gba_to_rgb` decoded
+    with a truncating `index << 3` expansion that undershoots every
+    non-zero level (index 31 reconstructed to 248, not the true 255);
+    `_rgb_to_snes`'s encode direction had the mirror bug, a floored
+    `value >> 3` index instead of nearest-level quantization (r=30 floored
+    to index 3/level 25, but 30 is actually nearer index 4/level 33).
+    `tools/configs/snes_config.py`'s `snes_rgb_to_cgram`/`cgram_to_rgb`
+    carried an independent copy of the identical `(value >> 3) & 0x1F` /
+    `index * 8` pair (200 floor-divides to index 25/level 206, but is
+    nearer index 24/level 197) -- fixed via a new `_snes_channel_index()`
+    helper that quantizes then looks the snapped level back up in
+    `channel_levels(5)`. `palette_converter.py`'s `_rgb_to_snes`/
+    `_rgb_to_snes_raw`/`snes_raw_to_rgb` were a third independent copy of
+    the same formula (white round-tripped to 248, not 255) -- three
+    separate implementations of the same wrong formula, now one.
+  - **Shift-then-multiply (`palette_converter.py`'s Genesis converter
+    only) -- the *separate* Genesis bug the entry below explicitly flagged
+    as distinct from the floor-division one it fixed.**
+    `_rgb_to_genesis`/`_rgb_to_genesis_raw`/`genesis_raw_to_rgb` used
+    `(value >> 5) * 36`; the previous entry's own repro (`PaletteConverter()
+    .convert(..., PaletteFormat.GENESIS_9BIT)` turning pure white into
+    `(252, 252, 252)`) is now `(255, 255, 255)`.
+  - **Mask-truncation (`cross_platform.py`, four platforms in one function
+    pair) -- a coarser flavour that zeroes low bits (`(v >> N) << N`)
+    instead of attempting to spread across 0-255 at all.**
+    `_quantize_color` and `_encode_palette` each hand-rolled this per
+    `color_format`, for Genesis (`bgr333`, 3-bit), Master System
+    (`rgb222`, 2-bit), Game Gear (`rgb444`, 4-bit), and GBC (`rgb555`,
+    5-bit); the old formula's max representable value for a 3-bit channel
+    was 224, not 255. A new `_channel_index()` static helper wraps the
+    `quantize_channel` + `channel_levels` lookup for `_encode_palette`'s
+    packed-index output; `_quantize_color` calls `quantize_channel`
+    directly since it returns RGB bytes, not packed indices.
+  - **Raw truncating shift (`palette_manager.py`'s `export_c_header` and
+    `genesis_export.py`'s `export_cram_palette`, Genesis only) -- no
+    rounding step at all, in either direction.**
+    `(channel >> 5) & 0x7` always floors, so a channel value in the *top*
+    half of a step got rounded the wrong way too, not just the bottom
+    (e.g. g=224 sits closer to legal level 219 than 255, but the old code
+    floored it up to index 7/255 anyway). Fixed with the same
+    `channel_levels(3)` + `quantize_channel` pattern used elsewhere in
+    this change. `export_cram_palette` had zero test coverage before this
+    fix; `tools/pipeline/tests/test_genesis_export.py` is new.
+  - **Still open, not fixed here:** `tools/configs/genesis_config.py`'s
+    `genesis_rgb_to_vdp`/`vdp_to_rgb` carry the same bug shape, but the
+    module has zero importers anywhere in the repo -- dead code today,
+    left as-is rather than fixed speculatively. Worth a note so it isn't
+    later mistaken for already-covered if it's ever wired up.
+  - **Cross-validated against SuperFamiconv** (MIT, pinned commit
+    `d903daf1b74c9ec6db7949fe62af2f0b58bdc23b`, same reference used for
+    the PCE and Genesis fixes), extending `test_pce_superfamiconv_diff.py`'s
+    pattern to `-M snes` and `-M gbc`: all three ARDK SNES encode paths
+    (`platforms.SNESConfig._rgb_to_snes`, `configs.snes_config.snes_rgb_to_cgram`,
+    `palette_converter.PaletteConverter._rgb_to_snes_raw`) and GBC's
+    encode path (`cross_platform.CrossPlatformExporter._encode_palette`)
+    produce byte-identical native palette words to SuperFamiconv's own
+    `-M snes`/`-M gbc` output; SNES's 4bpp tile packing also matches
+    exactly. GBA has no forward RGB-to-native encoder anywhere in ARDK
+    (only the decode-only `GBAConfig._gba_to_rgb` fixed here), so its
+    cross-check targeted the shared `channel_levels(5)`/`quantize_channel`
+    primitive directly against `-M gba`'s native output: also
+    byte-identical. One non-bug divergence worth recording: SuperFamiconv's
+    own colour *decode* (`scale_up`, left-bit-replication) disagrees with
+    ARDK's round-based `channel_levels(5)` at 4 of the 32 legal 5-bit
+    indices (3, 7, 24, 28, always by 1 unit) -- because SuperFamiconv's
+    own *encode* (`reduce_color`, `v >> 3`) is the same un-fixed
+    truncating formula this change replaces in ARDK, so SuperFamiconv's
+    round-trip is internally consistent but not a round-based oracle at
+    5-bit depth the way it is at 3-bit depth (where truncating-encode and
+    bit-replication-decode happen to coincide). Cross-check fixtures were
+    restricted to the colours where the two decode formulas agree, the
+    same way the PCE cross-check restricted itself to `PCE_CHANNEL_LEVELS`.
+  - **Two import-shape notes worth recording.** `tools/configs/snes_config.py`
+    is the first module under `tools/configs/` to import from
+    `tools/pipeline/` -- the reverse of the pre-existing `pipeline ->
+    configs` direction (`platforms.py` importing `console_registry`) -- so
+    it mirrors that module's `__package__`-conditional relative/absolute
+    import split rather than inventing a new shape.
+    `cross_platform.py`'s `color_grid` import is a plain, unconditional
+    `.color_grid`, unlike its `configs.console_registry` import a few
+    lines above: `color_grid.py` is a direct sibling under
+    `tools/pipeline/`, so a single-dot relative import resolves under both
+    package names this file can load under (`pipeline` and
+    `tools.pipeline`), whereas the `configs` import's correct dot count
+    differs between the two.
+  - `palette_manager.py` also carries a second, standalone-testing-only
+    copy of `channel_levels`/`quantize_channel` inside its
+    `except ImportError:` fallback block, used only when the real package
+    imports fail (e.g. the file run directly rather than as part of the
+    package) -- kept behaviour-identical to the real primitive rather than
+    importing it, since that branch exists specifically for when normal
+    imports are broken.
+  - Added six test files, 44 tests total, all passing:
+    `test_platforms_color_conversion.py` (11 tests: SNES/GBC/GBA in
+    `platforms.py`), `test_snes_config.py` (5: `tools/configs/snes_config.py`),
+    `test_cross_platform.py` (5: `_quantize_color`/`_encode_palette`, all
+    four formats), `test_palette_converter.py` (14: SNES and Genesis in
+    `palette_converter.py`), `test_palette_manager.py` (4:
+    `export_c_header`'s Genesis CRAM word), `test_genesis_export.py` (5:
+    `export_cram_palette`'s Genesis CRAM word). Each pins the corrected
+    `channel_levels`-derived value at a divergence point found by scanning
+    all 256 channel values against both the old and new formula (not a
+    hand-picked case), and asserts the result differs from the old buggy
+    formula, which each test file reproduces inline for exactly that
+    comparison.
+  - **A checked-in golden digest shifted a second time.**
+    `test_palette_plan.py::test_checked_in_sample_has_pinned_digest_and_no_absolute_paths`
+    pins `plan_palette_scene`'s output hash for
+    `profiles/games/example_genesis_style.json`. That file's RGB values
+    were already re-pinned once when the earlier Genesis floor-division
+    fix landed; this change re-pins it a second time, because
+    `plan_palette_scene` snaps colours through the same conversions fixed
+    here and the corrected, rounded results legitimately produce different
+    plan bytes again. Independently recomputed (not copied from any
+    agent's self-report) and confirmed: new digest
+    `b66bdc5cb4dfd1fee00c5019b5b261feb7bc5fa653f90e678dc0cc5a09e533c4`.
+  - Full `tools/pipeline/tests` suite (1173 tests, including the new
+    `test_genesis_export.py`) re-run after the change, including the
+    digest fix above: 1165 passed, 3 skipped, 5 failed. All 5 remaining
+    failures confirmed pre-existing and unrelated to colour conversion:
+    an uninstalled/mismatched visual-toolchain pin
+    (`test_visual_toolchain_pin_is_an_exact_clean_installed_commit`) and
+    four OpenRouter/generation-CLI provider-policy tests
+    (`test_generation_cli.py` x3, `test_openrouter_images.py`).
+
 - **Fixed the identical floor-division colour-grid bug on the Genesis side,
   and extracted the shared primitive so a third platform can't repeat it.**
   This closes out the "Found, not fixed here" follow-up flagged in the PCE

@@ -12,6 +12,18 @@ The SNES has flexible graphics capabilities:
 from dataclasses import dataclass, field
 from typing import List, Tuple, Dict
 
+# Cross-package import mirrors the reverse-direction convention already
+# established by tools/pipeline/platforms.py (which imports from
+# ..configs.console_registry / configs.console_registry depending on which
+# of ARDK's two documented package roots is active). No file under
+# tools/configs/ has previously needed to import from tools/pipeline/, so
+# this is the first instance of the reverse direction -- it mirrors the
+# existing shape rather than inventing a new one.
+if __package__ and __package__.startswith("tools."):
+    from ..pipeline.color_grid import channel_levels, quantize_channel
+else:
+    from pipeline.color_grid import channel_levels, quantize_channel
+
 
 # =============================================================================
 # Hardware Configuration
@@ -177,6 +189,20 @@ def get_snes_chr_size(tile_count: int, bpp: int = 4) -> int:
     return tile_count * bytes_per_tile
 
 
+def _snes_channel_index(value: int) -> int:
+    """Snap an 8-bit channel to its correct SNES 5-bit CGRAM index.
+
+    Quantizes to the nearest legal 5-bit-per-channel level via the shared
+    round-based primitive, then looks up that level's index -- rather than
+    the old ``(value >> 3) & 0x1F`` truncation, which floor-divided by 8
+    instead of rounding to the nearest of the 32 legal levels (e.g. value
+    200 floor-truncates to index 25, but 200 is actually nearer to legal
+    level 197 (index 24) than to level 206 (index 25)).
+    """
+    levels = channel_levels(5)
+    return levels.index(quantize_channel(value, 5))
+
+
 def snes_rgb_to_cgram(r: int, g: int, b: int) -> int:
     """
     Convert 8-bit RGB to SNES CGRAM format.
@@ -184,18 +210,19 @@ def snes_rgb_to_cgram(r: int, g: int, b: int) -> int:
     SNES uses 15-bit color (5 bits per channel).
     Format: 0BBBBBGG GGGRRRRR
     """
-    r_5 = (r >> 3) & 0x1F
-    g_5 = (g >> 3) & 0x1F
-    b_5 = (b >> 3) & 0x1F
+    r_5 = _snes_channel_index(r)
+    g_5 = _snes_channel_index(g)
+    b_5 = _snes_channel_index(b)
 
     return (b_5 << 10) | (g_5 << 5) | r_5
 
 
 def cgram_to_rgb(cgram_color: int) -> Tuple[int, int, int]:
     """Convert SNES CGRAM color to 8-bit RGB."""
-    r = (cgram_color & 0x1F) * 8
-    g = ((cgram_color >> 5) & 0x1F) * 8
-    b = ((cgram_color >> 10) & 0x1F) * 8
+    levels = channel_levels(5)
+    r = levels[cgram_color & 0x1F]
+    g = levels[(cgram_color >> 5) & 0x1F]
+    b = levels[(cgram_color >> 10) & 0x1F]
     return (r, g, b)
 
 

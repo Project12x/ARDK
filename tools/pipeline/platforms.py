@@ -814,13 +814,22 @@ class SNESConfig(PlatformConfig):
 
     @classmethod
     def _rgb_to_snes(cls, r: int, g: int, b: int) -> int:
-        return ((b >> 3) << 10) | ((g >> 3) << 5) | (r >> 3)
+        from pipeline.color_grid import channel_levels, quantize_channel
+
+        levels = channel_levels(5)
+        r_idx = levels.index(quantize_channel(r, 5))
+        g_idx = levels.index(quantize_channel(g, 5))
+        b_idx = levels.index(quantize_channel(b, 5))
+        return (b_idx << 10) | (g_idx << 5) | r_idx
 
     @classmethod
     def _snes_to_rgb(cls, snes: int) -> Tuple[int, int, int]:
-        r = (snes & 0x1F) << 3
-        g = ((snes >> 5) & 0x1F) << 3
-        b = ((snes >> 10) & 0x1F) << 3
+        from pipeline.color_grid import channel_levels
+
+        levels = channel_levels(5)
+        r = levels[snes & 0x1F]
+        g = levels[(snes >> 5) & 0x1F]
+        b = levels[(snes >> 10) & 0x1F]
         return (r, g, b)
 
     @classmethod
@@ -1409,9 +1418,12 @@ class GameBoyColorConfig(PlatformConfig):
     @classmethod
     def _gbc_to_rgb(cls, gbc: int) -> Tuple[int, int, int]:
         """Convert 15-bit GBC color to RGB"""
-        r = (gbc & 0x1F) << 3
-        g = ((gbc >> 5) & 0x1F) << 3
-        b = ((gbc >> 10) & 0x1F) << 3
+        from pipeline.color_grid import channel_levels
+
+        levels = channel_levels(5)
+        r = levels[gbc & 0x1F]
+        g = levels[(gbc >> 5) & 0x1F]
+        b = levels[(gbc >> 10) & 0x1F]
         return (r, g, b)
 
     @classmethod
@@ -1646,9 +1658,12 @@ class GBAConfig(PlatformConfig):
     @classmethod
     def _gba_to_rgb(cls, gba: int) -> Tuple[int, int, int]:
         """Convert 15-bit GBA color to RGB (same as SNES/GBC)"""
-        r = (gba & 0x1F) << 3
-        g = ((gba >> 5) & 0x1F) << 3
-        b = ((gba >> 10) & 0x1F) << 3
+        from pipeline.color_grid import channel_levels
+
+        levels = channel_levels(5)
+        r = levels[gba & 0x1F]
+        g = levels[(gba >> 5) & 0x1F]
+        b = levels[(gba >> 10) & 0x1F]
         return (r, g, b)
 
     @classmethod

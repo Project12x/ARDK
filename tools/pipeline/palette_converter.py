@@ -427,14 +427,11 @@ class PaletteConverter:
 
         Genesis uses 9-bit BGR: 3 bits per channel (8 levels: 0, 36, 73, 109, 146, 182, 219, 255)
         """
-        r = (rgb[0] >> 5) * 36  # Quantize to 3 bits, expand back
-        g = (rgb[1] >> 5) * 36
-        b = (rgb[2] >> 5) * 36
+        from .color_grid import quantize_channel
 
-        # Clamp to valid range
-        r = min(255, r)
-        g = min(255, g)
-        b = min(255, b)
+        r = quantize_channel(rgb[0], 3)
+        g = quantize_channel(rgb[1], 3)
+        b = quantize_channel(rgb[2], 3)
 
         return (r, g, b)
 
@@ -447,18 +444,24 @@ class PaletteConverter:
         - Bits 5-7: Green (0-7)
         - Bits 9-11: Blue (0-7)
         """
-        r = (rgb[0] >> 5) & 0x07  # 3 bits
-        g = (rgb[1] >> 5) & 0x07
-        b = (rgb[2] >> 5) & 0x07
+        from .color_grid import channel_levels, quantize_channel
+
+        levels = channel_levels(3)  # 3 bits
+        r = levels.index(quantize_channel(rgb[0], 3))
+        g = levels.index(quantize_channel(rgb[1], 3))
+        b = levels.index(quantize_channel(rgb[2], 3))
 
         return (r << 1) | (g << 5) | (b << 9)
 
     def genesis_raw_to_rgb(self, cram_value: int) -> Tuple[int, int, int]:
         """Convert Genesis CRAM value back to RGB."""
-        r = ((cram_value >> 1) & 0x07) * 36
-        g = ((cram_value >> 5) & 0x07) * 36
-        b = ((cram_value >> 9) & 0x07) * 36
-        return (min(255, r), min(255, g), min(255, b))
+        from .color_grid import channel_levels
+
+        levels = channel_levels(3)
+        r = levels[(cram_value >> 1) & 0x07]
+        g = levels[(cram_value >> 5) & 0x07]
+        b = levels[(cram_value >> 9) & 0x07]
+        return (r, g, b)
 
     # =========================================================================
     # SNES (15-bit BGR)
@@ -470,11 +473,13 @@ class PaletteConverter:
 
         SNES uses 15-bit BGR: 5 bits per channel (32 levels)
         """
-        r = (rgb[0] >> 3) * 8  # Quantize to 5 bits, expand back
-        g = (rgb[1] >> 3) * 8
-        b = (rgb[2] >> 3) * 8
+        from .color_grid import quantize_channel
 
-        return (min(255, r), min(255, g), min(255, b))
+        r = quantize_channel(rgb[0], 5)
+        g = quantize_channel(rgb[1], 5)
+        b = quantize_channel(rgb[2], 5)
+
+        return (r, g, b)
 
     def _rgb_to_snes_raw(self, rgb: Tuple[int, int, int]) -> int:
         """
@@ -485,18 +490,24 @@ class PaletteConverter:
         - Bits 5-9: Green (0-31)
         - Bits 10-14: Blue (0-31)
         """
-        r = (rgb[0] >> 3) & 0x1F  # 5 bits
-        g = (rgb[1] >> 3) & 0x1F
-        b = (rgb[2] >> 3) & 0x1F
+        from .color_grid import channel_levels, quantize_channel
+
+        levels = channel_levels(5)  # 5 bits
+        r = levels.index(quantize_channel(rgb[0], 5))
+        g = levels.index(quantize_channel(rgb[1], 5))
+        b = levels.index(quantize_channel(rgb[2], 5))
 
         return r | (g << 5) | (b << 10)
 
     def snes_raw_to_rgb(self, cgram_value: int) -> Tuple[int, int, int]:
         """Convert SNES CGRAM value back to RGB."""
-        r = (cgram_value & 0x1F) * 8
-        g = ((cgram_value >> 5) & 0x1F) * 8
-        b = ((cgram_value >> 10) & 0x1F) * 8
-        return (min(255, r), min(255, g), min(255, b))
+        from .color_grid import channel_levels
+
+        levels = channel_levels(5)
+        r = levels[cgram_value & 0x1F]
+        g = levels[(cgram_value >> 5) & 0x1F]
+        b = levels[(cgram_value >> 10) & 0x1F]
+        return (r, g, b)
 
     # =========================================================================
     # NES (Fixed 64-color palette)

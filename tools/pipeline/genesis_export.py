@@ -53,6 +53,7 @@ from datetime import datetime
 if TYPE_CHECKING:
     from PIL import Image
 
+from .color_grid import channel_levels, quantize_channel
 from .platforms import SpriteInfo
 
 
@@ -1783,9 +1784,10 @@ def export_cram_palette(
 
         # Convert 8-bit RGB to 3-bit Genesis format
         # Genesis: 0000BBB0GGG0RRR0
-        gr = (r >> 5) & 0x7  # 3 bits
-        gg = (g >> 5) & 0x7
-        gb = (b >> 5) & 0x7
+        genesis_levels = channel_levels(3)
+        gr = genesis_levels.index(quantize_channel(r, 3))
+        gg = genesis_levels.index(quantize_channel(g, 3))
+        gb = genesis_levels.index(quantize_channel(b, 3))
 
         # Pack as CRAM word
         cram_word = (gb << 9) | (gg << 5) | (gr << 1)

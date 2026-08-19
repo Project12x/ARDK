@@ -1222,10 +1222,12 @@ def test_checked_in_sample_has_pinned_digest_and_no_absolute_paths():
         REPO_ROOT / "profiles" / "games" / "example_genesis_style.json",
         REPO_ROOT / "profiles" / "scenes" / "example_genesis_scene.json",
     )
-    # Digest shifted when the Genesis floor-division colour-grid bug was
-    # fixed: profiles/games/example_genesis_style.json contains RGB values
-    # that used to snap to the wrong (floor-divided) hardware colours; the
-    # corrected, rounded grid legitimately changes which snapped colours
-    # -- and therefore which plan bytes -- this checked-in scene produces.
-    assert plan.digest == "e570a5e662f399e051ed4fcfd04ed6bf35a0faaa3edadd0e7ee78d8d842834c7"
+    # Digest shifted twice as the shared colour-grid primitive rolled out:
+    # first when the Genesis floor-division bug was fixed (genesis_palettes.py),
+    # then again when the SNES/GBC/GBA/cross_platform/palette_manager/
+    # genesis_export follow-up migrated the remaining hand-rolled channel
+    # conversions onto the same round-based grid. Both changes legitimately
+    # shift which snapped colours -- and therefore which plan bytes --
+    # this checked-in scene produces.
+    assert plan.digest == "b66bdc5cb4dfd1fee00c5019b5b261feb7bc5fa653f90e678dc0cc5a09e533c4"
     assert str(REPO_ROOT) not in plan.to_json()
