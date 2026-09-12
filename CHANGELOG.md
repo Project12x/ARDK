@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+- **Added `pipeline/snes_palette_bake.py`**, which collapses a SNES scene's
+  referenced palette lines onto the Genesis's four CRAM lines at build time.
+  A SNES mode-1 frame can reference up to sixteen 16-colour lines and the
+  Genesis has four, so a port that keeps SNES palette semantics has to choose
+  four per frame at runtime and drop the rest -- correct artwork in wrong
+  colours, and no scheduling fixes it, because ten lines do not fit in four on
+  any schedule. A Genesis game does not have the problem because its art was
+  authored against four palettes; this performs that authoring mechanically.
+  `bake_snes_palette_set` merges lines whose quantized colours overlap (5 bits
+  per channel becoming 3 already merges many), runs those free merges to
+  exhaustion so spare slots stay free, and returns per-line pixel-index
+  remappings so tiles converted by `snes_genesis_scene` can be re-indexed onto
+  the merged palette. Every referenced line is placed; when a forced merge
+  cannot be exact the result reports the substitution error per line and in
+  total rather than dropping a line silently. Colour conversion delegates to
+  `snes_bgr555_to_genesis_word` so the bake cannot drift from the converter
+  that produced the tiles. The bake is a function of the *set* of referenced
+  lines, not the order a scan discovered them in, so two builds of one scene
+  cannot disagree. Eight tests in
+  `tools/pipeline/tests/test_snes_palette_bake.py`; they are plain
+  `unittest.TestCase` so they run with or without pytest.
+
 - **Closed out six of the seven hand-rolled colour-conversion call sites
   the Genesis entry below flagged as an unfixed follow-up**, across six
   files: `platforms.py` (SNES/GBC/GBA), `tools/configs/snes_config.py`
