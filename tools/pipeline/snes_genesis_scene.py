@@ -645,6 +645,40 @@ def _apply_snes_index_policy(
     return tuple(value | 8 if value else 0 for value in pixels)
 
 
+def apply_snes_index_remap(
+    pixels: Sequence[int], remap: Sequence[int]
+) -> tuple[int, ...]:
+    """Rewrite 4bpp source indices into a baked target-palette index space.
+
+    A Genesis CRAM line holds sixteen entries, and a tilemap or sprite entry
+    selects one of four lines with two bits. When a scene references more SNES
+    palette lines than the machine has lines -- which is the normal case, not an
+    edge case -- several source lines must share one target line, and each is
+    given its own positions within it.
+
+    Those two palette bits choose *which* line; they cannot renumber indices
+    *inside* one. So sharing only works if the tile pixels are rewritten into
+    the shared space at build time. That is what this does: ``remap[i]`` is the
+    position source index ``i`` takes.
+
+    Index 0 must stay 0. It is the transparent entry on both machines, and
+    moving it turns transparent pixels opaque.
+    """
+
+    table = tuple(remap)
+    if len(table) != 16:
+        raise SnesGenesisSceneError("An index remap needs sixteen entries")
+    if table[0] != 0:
+        raise SnesGenesisSceneError(
+            "An index remap must keep source index 0 transparent"
+        )
+    if any(not 0 <= value < 16 for value in table):
+        raise SnesGenesisSceneError("Index remap entries must be 4bpp indices")
+    if any(not 0 <= value < 16 for value in pixels):
+        raise SnesGenesisSceneError("An index remap requires 4bpp source pixels")
+    return tuple(table[value] for value in pixels)
+
+
 def _target_palette_color_offset(source_offset: int, policy: str) -> int | None:
     """Return the target CRAM entry for one source-palette color.
 

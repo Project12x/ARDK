@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+- **Added `apply_snes_index_remap` to `pipeline/snes_genesis_scene.py`**, the
+  tile-side half of the palette bake. `bake_snes_palette_set` already returned
+  per-line pixel-index remappings; nothing applied them. A Genesis CRAM line
+  holds sixteen entries and a tilemap or sprite entry selects one of four lines
+  with two bits, so when a scene references more SNES lines than the machine has
+  -- ten and twelve in the cases driving this -- several source lines share one
+  target line and each gets its own positions within it. Those two palette bits
+  choose *which* line and cannot renumber indices *inside* one, so sharing only
+  works if the tile pixels are rewritten into the shared space at build time.
+  That is this function, and without it the bake's remap tables were unusable.
+  Index 0 is held fixed because it is the transparent entry on both machines and
+  moving it turns transparent pixels opaque; distinct source indices are allowed
+  to collapse onto one position, because that is exactly what sharing a line
+  means when two source colours quantize alike, and the bake already reports the
+  substitution error it introduces rather than dropping a line. Ten tests in
+  `tools/pipeline/tests/test_snes_index_remap.py` cover identity, a real remap
+  row from a measured title bake, deliberate collapsing, transparency, the four
+  validation refusals, and that remapped pixels still pack as a 32-byte tile.
+
 - **Added `pipeline/snes_palette_bake.py`**, which collapses a SNES scene's
   referenced palette lines onto the Genesis's four CRAM lines at build time.
   A SNES mode-1 frame can reference up to sixteen 16-colour lines and the
@@ -360,7 +379,7 @@
   - **Optiroc/SuperFamiconv** (MIT) is now *built* as well as inspected.
     It has genuine PC Engine support (`Mode.h` declares `pce` and
     `pce_sprite`), giving us an independent implementation to byte-compare
-    our own PCE encoder against — which has never been checked against
+    our own PCE encoder against â€” which has never been checked against
     anything external. Build on Windows via CMake + Ninja + MinGW g++; the
     bundled Makefile needs GNU make, which is absent here.
   - **rilden/tiledpalettequant** (MIT) solves tiled palette assignment,
@@ -368,7 +387,7 @@
     Self-contained browser tool, no build step; `worker.js` holds the
     algorithm and already models a shared colour-zero constraint.
   - **Quickmarble/censor** (MIT) for palette analysis and ramp detection.
-  - **krush62/KPal** — **GPL-3.0, not MIT as a research pass claimed.**
+  - **krush62/KPal** â€” **GPL-3.0, not MIT as a research pass claimed.**
     Verified on the pinned commit. Recorded as clean-room/behaviour-only;
     no source may be copied into ARDK. Consulted solely for what its
     perceptual ramp-spacing achieves.
@@ -380,19 +399,19 @@
     radiating tone inward from the outline is *pillow shading* (Derek Yu:
     it "almost never occurs naturally in real life"), and uniform tier
     width is *banding*. That single diagnosis explains all three symptoms
-    previously logged as separate — flat interiors, no sense of volume,
-    subtle rather than sculpted — because distance-from-edge is constant
+    previously logged as separate â€” flat interiors, no sense of volume,
+    subtle rather than sculpted â€” because distance-from-edge is constant
     across an interior and carries no light term at all.
   - **Segmentation is exact and free here.** The source is indexed art, so
     connected components of one palette colour *are* the parts of the
     figure. No luminance thresholding. This is precisely the segmentation
     the normal-map literature reports automated methods cannot recover
-    from a finished image — our input format hands it to us.
+    from a finished image â€” our input format hands it to us.
   - **Thickness normalisation** scales each region's falloff by its own
     depth (the principle behind Teddy's inflation and the Shape Diameter
     Function), so a 2px limb and a 10px torso both round off. A fixed step
     count gives the limb a single flat tone.
-  - Lighting is Valve's half-Lambert wrap, `((N·L + 1) / 2)²`, chosen
+  - Lighting is Valve's half-Lambert wrap, `((NÂ·L + 1) / 2)Â²`, chosen
     because it stops the far side flattening when only 3-4 bands exist.
   - Alpha is still never written, so the silhouette guarantee is unchanged.
   - Measured against the previous method on Link and a dungeon enemy bank:
@@ -514,12 +533,12 @@
   visible: a sprite can look fine in isolation while its pose has moved,
   which breaks a port's collision and animation code because those are
   written against the original shape.
-  - `silhouette_iou` — intersection-over-union of the opaque masks, the
+  - `silhouette_iou` â€” intersection-over-union of the opaque masks, the
     serious check. Catches pose and size drift.
-  - `structural_similarity` — SSIM over luminance, masked so the
+  - `structural_similarity` â€” SSIM over luminance, masked so the
     transparent surround cannot inflate the score. Catches interior detail
     collapsing (readable eyes turning to a smear), which IoU cannot see.
-  - Colour accounting — reports the gain, so an enhancement pass that
+  - Colour accounting â€” reports the gain, so an enhancement pass that
     returned the input unchanged is flagged as a wasted call rather than
     silently counted as success.
   - `max_colors` and a pluggable `palette_checker` (`pce_grid_checker()`
@@ -920,12 +939,12 @@
   pruning, and the lab/rgb distance-metric mapping). One real algorithmic
   bug found and fixed during development: the Lloyd loop's assignment step
   was ranking banks by plain nearest-color distance while k-means (which
-  recomputes each bank's palette) minimizes sum-of-*squared* distance —
+  recomputes each bank's palette) minimizes sum-of-*squared* distance â€”
   a mismatch between what the two alternating steps each optimize that
   broke the classical monotonicity guarantee. Two mutations (clustering
   merge direction, unused-bank pruning) initially survived because the
   algorithm's own correctness makes both scenarios hard to trigger through
-  realistic image fixtures — each cluster's k-means palette is generally
+  realistic image fixtures â€” each cluster's k-means palette is generally
   such a good local fit for its own members that a bank is essentially
   never organically starved of tiles by a better-fitting rival. Closed via
   targeted tests instead: a hand-built 3-signature case with a
@@ -944,7 +963,7 @@
   limits, CPU) is populated to match the console registry's `pce` target.
   7 tests, mutation-verified (tile loop order, sprite-cell loop order,
   RGB channel divisor) after two of the three initial test fixtures
-  turned out to have accidental symmetries that hid real mutations —
+  turned out to have accidental symmetries that hid real mutations â€”
   documented in the test file so the gap doesn't recur.
 - Added `pipeline.pce_format`, the byte-exact PC Engine codec for the
   registry's three `pce` format contracts: 32-byte `pce_4bpp_planar`
