@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Added an experimental 32X room-bundle converter that folds palette indices
+  into tiles offline and emits native descriptor and layer-handle tables,
+  reducing the data work required on the target. Dynamic room selection and
+  game-specific extraction remain the consuming port's responsibility.
+
 - Added an experimental 32X indexed sprite bundle exporter with explicit frame
   and tile records, so ports can prepare ordered framebuffer-ready asset data
   offline instead of converting it during gameplay. The backend accepts normalized
