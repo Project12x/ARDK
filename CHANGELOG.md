@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Added an experimental 32X indexed sprite bundle exporter with explicit frame
+  and tile records, so ports can prepare ordered framebuffer-ready asset data
+  offline instead of converting it during gameplay. The backend accepts normalized
+  atlases; game-specific extraction and runtime integration remain separate.
+
 - **Added `apply_snes_index_remap` to `pipeline/snes_genesis_scene.py`**, the
   tile-side half of the palette bake. `bake_snes_palette_set` already returned
   per-line pixel-index remappings; nothing applied them. A Genesis CRAM line
