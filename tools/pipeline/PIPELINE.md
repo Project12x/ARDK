@@ -399,6 +399,24 @@ nes_indices = converter.convert(
 
 ---
 
+### Detail-preserving quantisation and per-scene planning (`palette_detail`)
+
+`pipeline.palette_detail` keeps shading when a palette is reduced to a
+target's levels and gives per-scene planners a metric that prefers merging
+shades of one material over changing its hue. The caller passes its colour
+model (source word -> Lab, target levels -> Lab) and level grid:
+
+```python
+from pipeline.palette_detail import split_ramp_collisions, shades_merged
+table = split_ramp_collisions(palettes, nearest, source_lab, level_lab, grid)
+# table: {source word: target levels} for words moved off a shared colour
+```
+
+`ramp_collisions` reports how many ramp neighbours still share a colour,
+`port_distance`/`hue_drift` score a mapping, `choose_spare_words` fills a
+line's free entries, and `remap_tile_pixels` writes the re-pointed tiles.
+First consumer: zelda3-sega's Mode 1 palette bake and overworld planner.
+
 ## Performance Analysis
 
 ### PerformanceBudgetCalculator
