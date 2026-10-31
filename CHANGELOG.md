@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+- **Added `pipeline/palette_detail.py`: detail-preserving palette tools for
+  low-bit-depth targets.** Nearest-level quantisation sends distinct shades
+  of one palette ramp to the same target colour (in the zelda3-sega Mega
+  Drive port a tree canopy's two greens became one 9-bit colour, flattening
+  every tree), and per-scene palette planners then trade shading for hue
+  accuracy. `split_ramp_collisions` splits colliding ramp neighbours by
+  moving one to its next candidate that collides with no neighbour and keeps
+  their light/dark order, preferring lightness steps over hue shifts; the
+  table is global per source word so shared colours stay shared.
+  `port_distance` and `hue_drift` are the planning metric and the
+  wrong-material test (pink shown teal, brown shown green); `shades_merged`
+  counts lost detail; `choose_spare_words` is k-medoids over the unlocked
+  entries of one palette line; `remap_tile_pixels` re-points 4bpp tiles in a
+  sheet copy. The caller supplies the colour model and level grid, so the
+  rules are target-independent. Six tests in
+  `tools/pipeline/tests/test_palette_detail.py`.
+
 - Added an experimental 32X room-bundle converter that folds palette indices
   into tiles offline and emits native descriptor and layer-handle tables,
   reducing the data work required on the target. Dynamic room selection and
