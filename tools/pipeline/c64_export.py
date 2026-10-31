@@ -18,6 +18,7 @@ from PIL import Image
 C64_CHARACTER_BYTES = 8
 C64_MAX_CHARACTERS = 256
 C64_SPRITE_WIDTH = 24
+C64_SPRITE_MULTICOLOR_WIDTH = 12
 C64_SPRITE_HEIGHT = 21
 C64_SPRITE_DATA_BYTES = 63
 C64_SPRITE_BLOCK_BYTES = 64
@@ -124,6 +125,54 @@ def decode_hires_sprite(sprite_data: bytes | bytearray | Sequence[int]) -> tuple
     pixels: list[int] = []
     for value in data[:C64_SPRITE_DATA_BYTES]:
         pixels.extend((value >> (7 - bit_x)) & 1 for bit_x in range(8))
+    return tuple(pixels)
+
+
+def encode_multicolor_sprite(pixels: Sequence[int]) -> bytes:
+    """Encode one logical 12x21 two-bit multicolor sprite, plus its padding byte.
+
+    VIC-II multicolor sprites store the same three bytes per row as hires
+    sprites, but each row carries twelve two-bit logical pixels displayed at
+    double width. The leftmost logical pixel of each byte occupies bits 7-6, so
+    the packing matches ``encode_multicolor_character`` with three bytes per row
+    instead of one. Codes are ``C64SpriteMulticolorCode`` values: 0 transparent,
+    1 shared ``$D025``, 2 the sprite's own ``$D027 + index``, 3 shared ``$D026``.
+    The 64th byte is not displayed and is kept zero so the result is a complete
+    pointer block.
+    """
+    expected_pixels = C64_SPRITE_MULTICOLOR_WIDTH * C64_SPRITE_HEIGHT
+    if len(pixels) != expected_pixels:
+        raise ValueError(
+            f"C64 multicolor sprite requires {expected_pixels} logical pixels, "
+            f"got {len(pixels)}"
+        )
+    codes = _validate_codes(pixels, 3, "C64 multicolor sprite")
+    output = bytearray()
+    for y in range(C64_SPRITE_HEIGHT):
+        row_offset = y * C64_SPRITE_MULTICOLOR_WIDTH
+        for byte_x in range(C64_SPRITE_MULTICOLOR_WIDTH // 4):
+            value = 0
+            for pair_x in range(4):
+                value |= codes[row_offset + byte_x * 4 + pair_x] << (6 - pair_x * 2)
+            output.append(value)
+    output.append(0)
+    return bytes(output)
+
+
+def decode_multicolor_sprite(sprite_data: bytes | bytearray | Sequence[int]) -> tuple[int, ...]:
+    """Decode and validate one 64-byte VIC-II multicolor sprite pointer block."""
+    data = bytes(sprite_data)
+    if len(data) != C64_SPRITE_BLOCK_BYTES:
+        raise ValueError(
+            f"C64 multicolor sprite block must contain {C64_SPRITE_BLOCK_BYTES} bytes, "
+            f"got {len(data)}"
+        )
+    if data[C64_SPRITE_DATA_BYTES] != 0:
+        raise ValueError("C64 multicolor sprite padding byte must be zero")
+
+    pixels: list[int] = []
+    for value in data[:C64_SPRITE_DATA_BYTES]:
+        pixels.extend((value >> (6 - pair_x * 2)) & 3 for pair_x in range(4))
     return tuple(pixels)
 
 
@@ -241,6 +290,8 @@ __all__ = [
     "C64SpriteMulticolorCode",
     "encode_hires_character",
     "encode_multicolor_character",
+    "encode_multicolor_sprite",
+    "decode_multicolor_sprite",
     "encode_hires_sprite",
     "decode_hires_sprite",
     "export_c64_charset",

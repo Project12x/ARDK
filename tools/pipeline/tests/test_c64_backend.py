@@ -10,9 +10,14 @@ sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
 from pipeline.core import PipelineConfig
 from pipeline.c64_export import (
+    C64_SPRITE_BLOCK_BYTES,
+    C64_SPRITE_HEIGHT,
+    C64_SPRITE_MULTICOLOR_WIDTH,
     C64SpriteMulticolorCode,
+    decode_multicolor_sprite,
     encode_hires_character,
     encode_multicolor_character,
+    encode_multicolor_sprite,
     export_c64_charset,
     export_c64_charset_ca65,
 )
@@ -242,3 +247,67 @@ def test_c64_is_accepted_across_pipeline_registries():
     assert get_platform("c64") is C64Config
     assert get_platform_limits("c64").name == "Commodore 64"
     assert get_platform_limits("c64").sprites.max_sprites_total == 8
+
+
+MULTICOLOR_SPRITE_PIXELS = C64_SPRITE_MULTICOLOR_WIDTH * C64_SPRITE_HEIGHT
+
+
+def test_encode_multicolor_sprite_packs_four_logical_pixels_per_byte():
+    """Leftmost logical pixel occupies bits 7-6, matching the character packing."""
+    pixels = [0] * MULTICOLOR_SPRITE_PIXELS
+    pixels[0] = C64SpriteMulticolorCode.SHARED_0      # 01 -> bits 7-6
+    pixels[1] = C64SpriteMulticolorCode.LOCAL         # 10 -> bits 5-4
+    pixels[2] = C64SpriteMulticolorCode.SHARED_1      # 11 -> bits 3-2
+    pixels[3] = C64SpriteMulticolorCode.TRANSPARENT   # 00 -> bits 1-0
+    data = encode_multicolor_sprite(pixels)
+    assert data[0] == 0b01_10_11_00
+    assert data[1] == 0
+    assert data[2] == 0
+
+
+def test_encode_multicolor_sprite_uses_three_bytes_per_row():
+    """The twelfth logical pixel is the low pair of each row's third byte."""
+    pixels = [0] * MULTICOLOR_SPRITE_PIXELS
+    pixels[C64_SPRITE_MULTICOLOR_WIDTH - 1] = C64SpriteMulticolorCode.SHARED_1
+    pixels[C64_SPRITE_MULTICOLOR_WIDTH] = C64SpriteMulticolorCode.SHARED_0
+    data = encode_multicolor_sprite(pixels)
+    assert data[2] == 0b00_00_00_11, "last pixel of row 0 belongs in byte 2"
+    assert data[3] == 0b01_00_00_00, "first pixel of row 1 starts the next row"
+
+
+def test_encode_multicolor_sprite_block_is_padded_to_a_pointer_block():
+    data = encode_multicolor_sprite([C64SpriteMulticolorCode.LOCAL] * MULTICOLOR_SPRITE_PIXELS)
+    assert len(data) == C64_SPRITE_BLOCK_BYTES
+    assert data[-1] == 0, "the undisplayed 64th byte must stay zero"
+    assert set(data[:-1]) == {0b10_10_10_10}
+
+
+def test_multicolor_sprite_round_trips():
+    pixels = tuple((index * 7 + index // 5) % 4 for index in range(MULTICOLOR_SPRITE_PIXELS))
+    assert decode_multicolor_sprite(encode_multicolor_sprite(pixels)) == pixels
+
+
+def test_encode_multicolor_sprite_rejects_wrong_pixel_count():
+    with pytest.raises(ValueError, match="252 logical pixels"):
+        encode_multicolor_sprite([0] * (MULTICOLOR_SPRITE_PIXELS - 1))
+
+
+def test_encode_multicolor_sprite_rejects_codes_above_three():
+    pixels = [0] * MULTICOLOR_SPRITE_PIXELS
+    pixels[17] = 4
+    with pytest.raises(ValueError, match="range 0-3"):
+        encode_multicolor_sprite(pixels)
+
+
+def test_decode_multicolor_sprite_rejects_nonzero_padding():
+    data = bytearray(encode_multicolor_sprite([0] * MULTICOLOR_SPRITE_PIXELS))
+    data[C64_SPRITE_BLOCK_BYTES - 1] = 1
+    with pytest.raises(ValueError, match="padding byte must be zero"):
+        decode_multicolor_sprite(bytes(data))
+
+
+def test_multicolor_sprite_differs_from_hires_packing_at_equal_block_size():
+    """Both modes fill a 64-byte block, but a multicolor row is 12 wide not 24."""
+    solid = encode_multicolor_sprite([C64SpriteMulticolorCode.SHARED_1] * MULTICOLOR_SPRITE_PIXELS)
+    assert len(solid) == C64_SPRITE_BLOCK_BYTES
+    assert set(solid[:-1]) == {0xFF}, "code 3 in every logical pixel sets every bit"
