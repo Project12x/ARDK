@@ -1,8 +1,12 @@
 # ARDK — Agentic Retro Dev Kit
 
-A Python toolchain for retro game development: AI-powered asset generation, a
-sprite/tile processing pipeline, and cross-platform build orchestration. The
-primary target today is **Sega Genesis / Mega Drive (SGDK)**.
+ARDK is a Python toolchain for converting graphics and music into console data,
+planning hardware palettes, and orchestrating game builds. Its primary target is
+Sega Genesis / Mega Drive (SGDK). Offline tools also convert SNES scene data to
+Genesis tiles and palettes, generate C64 VIC-II graphics and SID music, and
+prepare experimental indexed sprite and room bundles for 32X ports. The 32X
+converters take normalized inputs from the consuming port. AI image generation
+is optional.
 
 > This repo holds the **tooling only**. It was split out of the original
 > mono-repo (`SurvivorNES`). Related repos:
@@ -19,8 +23,9 @@ primary target today is **Sega Genesis / Mega Drive (SGDK)**.
 - **Python 3.10+** — for the asset pipeline (`pip install -r requirements-ai.txt`)
 - **SGDK** — only needed to build a game; set the `GDK` environment variable
   (<https://github.com/Stephane-D/SGDK>)
-- **API keys** (optional) — copy `.env.example` to `.env`; PixelLab and/or
-  Pollinations enable AI image generation
+- **API keys** for optional AI image generation can be stored in the OS credential
+  store with `python tools/configs/api_keys.py store pixellab` (or `pollinations`).
+  A runtime override or a nonblank service environment variable takes precedence.
 
 ### Shared paid-image contract (optional)
 
