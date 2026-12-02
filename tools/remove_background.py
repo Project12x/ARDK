@@ -135,17 +135,55 @@ def remove_background_edges(img, margin=2):
     print(f"  Removed {removed_count}/{width*height} pixels ({100*removed_count/(width*height):.1f}%)")
     return img
 
+def remove_indexed_matte(sheet, frame_width, frame_height, matte):
+    """Clear only the exterior matte of each hardware sprite frame."""
+    if sheet.mode != "P" or not 1 <= matte <= 255:
+        raise ValueError("Use an indexed sheet and a nonzero matte index")
+    if (frame_width <= 0 or frame_height <= 0 or sheet.width % frame_width
+            or sheet.height % frame_height):
+        raise ValueError("Frame dimensions must divide the sheet exactly")
+
+    result = sheet.copy()
+    source = sheet.load()
+    output = result.load()
+    for top in range(0, sheet.height, frame_height):
+        for left in range(0, sheet.width, frame_width):
+            right, bottom = left + frame_width - 1, top + frame_height - 1
+            pending = [(x, y) for x in range(left, right + 1) for y in (top, bottom)]
+            pending.extend((x, y) for x in (left, right) for y in range(top, bottom + 1))
+            seen = set()
+            while pending:
+                x, y = pending.pop()
+                if (x, y) in seen:
+                    continue
+                seen.add((x, y))
+                if source[x, y] not in (0, matte):
+                    continue
+                outline = False
+                for nx, ny in ((x-1, y), (x+1, y), (x, y-1), (x, y+1)):
+                    if left <= nx <= right and top <= ny <= bottom:
+                        if source[nx, ny] in (0, matte):
+                            pending.append((nx, ny))
+                        else:
+                            outline = True
+                if not outline:
+                    output[x, y] = 0
+    return result
+
+
 def main():
     parser = argparse.ArgumentParser(description='Remove background from sprite images')
     parser.add_argument('input', help='Input PNG file')
     parser.add_argument('output', help='Output PNG file (with alpha)')
-    parser.add_argument('--method', choices=['chroma', 'brightness', 'edges'], default='edges',
+    parser.add_argument('--method', choices=['chroma', 'brightness', 'edges', 'indexed-matte'], default='edges',
                        help='Background removal method')
     parser.add_argument('--threshold', type=int, default=50,
                        help='Brightness threshold (for brightness method)')
     parser.add_argument('--tolerance', type=int, default=30,
                        help='Color tolerance (for chroma method)')
 
+    parser.add_argument('--frame-size', type=int, nargs=2, metavar=('WIDTH', 'HEIGHT'))
+    parser.add_argument('--matte-index', type=int)
     args = parser.parse_args()
 
     print(f"[REMOVING BACKGROUND] {args.input}")
@@ -154,7 +192,14 @@ def main():
     img = Image.open(args.input)
     print(f"  Original: {img.size[0]}x{img.size[1]} ({img.mode})")
 
-    if args.method == 'chroma':
+    if args.method == 'indexed-matte':
+        if args.frame_size is None or args.matte_index is None:
+            parser.error('indexed-matte requires --frame-size and --matte-index')
+        try:
+            img_clean = remove_indexed_matte(img, *args.frame_size, args.matte_index)
+        except ValueError as error:
+            parser.error(str(error))
+    elif args.method == 'chroma':
         # Remove black background by default
         img_clean = remove_background_chroma(img, chroma_color=(0, 0, 0), tolerance=args.tolerance)
     elif args.method == 'brightness':

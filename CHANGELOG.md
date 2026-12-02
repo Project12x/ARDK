@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Indexed sprite matte removal works within each authored frame, preserving palette slots, enclosed shadows and a one-pixel contact outline. Epoch uses it for eight directional player poses.
+
 - **Added `pipeline/palette_detail.py`: detail-preserving palette tools for
   low-bit-depth targets.** Nearest-level quantisation sends distinct shades
   of one palette ramp to the same target colour (in the zelda3-sega Mega
