@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Genesis H40 tilt export compiles clockwise, pivot-relative poses to signed per-line H-scroll and two-cell V-scroll offsets. Native presenters can reuse the tracks for mounted scenery while budgeting their own VRAM and VSRAM commands.
+
 - Genesis clip export can now fit animated actors to a specified SAT entry and scanline budget. It chooses band heights and horizontal splits jointly across the clip, preserving every occupied tile.
 
 - Pose banks can trim transparent tile columns per hardware sprite while keeping one set of SAT rectangles across every pose. This reduces fetched columns where the shared silhouette permits it.

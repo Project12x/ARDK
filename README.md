@@ -245,3 +245,10 @@ shape to three SID voices and emits separate PAL or NTSC timing bundles.
 ## License
 
 MIT License
+
+
+### Mega Drive cross-axis scenery tilt
+
+`tools/pipeline/genesis_scroll_tilt.py` takes up to 256 authored angles in hundredths of a degree, from −800 through +800, and a viewport pivot in pixels. Each pose produces 224 signed horizontal offsets and 20 signed vertical offsets. The vertical track samples the centers of the H40 two-cell columns. Both tracks use the VDP's register signs.
+
+Use the offsets on a scenery plane with bleed on the exposed edges. Each engine supplies its own base camera offsets, transfer budget and neutral state on scene exit.
