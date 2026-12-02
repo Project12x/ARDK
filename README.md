@@ -183,6 +183,11 @@ returns fixed SAT rectangles and one compact word array per pose. Rectangle
 coordinates and tile offsets are relative to the original frame. For a
 horizontal flip, place each piece at `width_tiles - x - width` and set its
 hardware flip bit. A band transparent throughout the bank needs no SAT entry.
+For a scene with a known sprite allowance, call
+`plan_sprite_bands(frames, width_tiles, height_tiles, max_entries=4, max_line_sprites=2, max_line_columns=6)`.
+It finds the fewest pattern tiles across legal horizontal bands and column splits
+under those limits. Ties prefer fewer SAT entries. Each pose uses the same layout.
+An infeasible budget raises a value error before export.
 
 The [SNES-to-Genesis scene converter](docs/SNES_GENESIS_SCENES.md) decodes
 hash-pinned SNES 2/3/4bpp and BGR555 CGRAM extracts, applies an explicit target

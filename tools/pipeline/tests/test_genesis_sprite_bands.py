@@ -3,7 +3,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from genesis_sprite_bands import SpriteBand, pack_sprite_bands, trim_sprite_bands
+from genesis_sprite_bands import SpriteBand, pack_sprite_bands, trim_sprite_bands, plan_sprite_bands
 
 
 class SpriteBandTests(unittest.TestCase):
@@ -39,6 +39,26 @@ class SpriteBandTests(unittest.TestCase):
 
     def test_all_transparent_animation_has_no_sat_geometry(self):
         self.assertEqual(trim_sprite_bands([[0] * 16], 1, (2,)), ([], [[]]))
+
+    def test_budget_planner_chooses_sparse_span_and_obeys_column_limit(self):
+        # Greedily consuming columns 0..3 makes column 4 a second part
+        # and fetches five columns. Isolating column 0 needs only three.
+        words = [0] * 40
+        for x in (0, 3, 4):
+            words[x * 8] = x + 1
+        layout, packed = plan_sprite_bands([words], 5, 1, max_entries=2, max_line_columns=3)
+        self.assertEqual(layout, [SpriteBand(0, 0, 1, 1, 0), SpriteBand(3, 0, 2, 1, 1)])
+        self.assertEqual(packed[0], words[:8] + words[24:])
+        with self.assertRaisesRegex(ValueError, "No lossless"):
+            plan_sprite_bands([words], 5, 1, max_entries=1)
+
+    def test_budget_selects_between_rom_cost_and_sat_cost(self):
+        words = [0] * 64
+        words[0] = words[56] = 1
+        tight, _ = plan_sprite_bands([words], 4, 2, max_entries=1)
+        roomy, _ = plan_sprite_bands([words], 4, 2, max_entries=2)
+        self.assertEqual(sum(b.width * b.height for b in tight), 8)
+        self.assertEqual(sum(b.width * b.height for b in roomy), 2)
 
     def test_rejects_invalid_dimensions_and_truncated_input(self):
         for width, heights, size in [(5, (1,), 40), (2, (), 0), (2, (5,), 80),
