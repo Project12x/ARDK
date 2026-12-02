@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Pose banks can trim transparent tile columns per hardware sprite while keeping one set of SAT rectangles across every pose. This reduces fetched columns where the shared silhouette permits it.
+
 - The Genesis sprite-band packer divides an indexed native frame into independently selectable hardware sprites. It preserves the original tile count and palette. Runngun uses it for the grounded Blaster Joe poses.
 
 - Indexed sprite matte removal works within each authored frame, preserving palette slots, enclosed shadows and a one-pixel contact outline. Epoch uses it for eight directional player poses.

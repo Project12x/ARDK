@@ -3,7 +3,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from genesis_sprite_bands import pack_sprite_bands
+from genesis_sprite_bands import SpriteBand, pack_sprite_bands, trim_sprite_bands
 
 
 class SpriteBandTests(unittest.TestCase):
@@ -13,6 +13,32 @@ class SpriteBandTests(unittest.TestCase):
         expected = [word for tile in expected_tiles for word in words[tile * 8:tile * 8 + 8]]
         self.assertEqual(pack_sprite_bands(words, 4, (3, 1)), expected)
         self.assertEqual(pack_sprite_bands(words, 4, (4,)), words)
+
+    def test_animated_bounds_keep_shared_origins_and_drop_empty_bands(self):
+        # Two actors' poses occupy opposite sides of the same upper band.
+        frames = [[0] * 96 for _ in range(2)]
+        frames[0][24] = 0x12345678
+        frames[1][48] = 0x87654321
+        frames[1][88] = 1
+        layout, packed = trim_sprite_bands(frames, 4, (1, 1, 1))
+        self.assertEqual(layout, [SpriteBand(1, 0, 2, 1, 0), SpriteBand(3, 2, 1, 1, 2)])
+        for original, words in zip(frames, packed):
+            restored = [0] * len(original)
+            for band in layout:
+                for col in range(band.width):
+                    src = (band.tile_offset + col * band.height) * 8
+                    dst = ((band.x + col) * 3 + band.y) * 8
+                    restored[dst:dst + 8 * band.height] = words[src:src + 8 * band.height]
+            self.assertEqual(restored, original)
+
+    def test_wide_actor_splits_into_hardware_widths(self):
+        frame = list(range(7 * 2 * 8))
+        layout, packed = trim_sprite_bands([frame], 7, (2,))
+        self.assertEqual(layout, [SpriteBand(0, 0, 4, 2, 0), SpriteBand(4, 0, 3, 2, 8)])
+        self.assertEqual(packed, [frame])
+
+    def test_all_transparent_animation_has_no_sat_geometry(self):
+        self.assertEqual(trim_sprite_bands([[0] * 16], 1, (2,)), ([], [[]]))
 
     def test_rejects_invalid_dimensions_and_truncated_input(self):
         for width, heights, size in [(5, (1,), 40), (2, (), 0), (2, (5,), 80),
