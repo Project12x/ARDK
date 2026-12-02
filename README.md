@@ -173,6 +173,12 @@ per frame. Exact indexed reconstruction, palette mapping, allocation, pointer,
 padding, and reproducibility checks are mandatory; lossy operations and
 multicolor output are rejected.
 
+The offline `tools/pipeline/genesis_sprite_bands.py` helper takes column-major
+Genesis tiles (eight 32-bit words per tile), a width in tiles and band heights
+in tiles. Each band becomes one contiguous column-major hardware sprite.
+For a 4 by 4 tile frame, `pack_sprite_bands(words, 4, (3, 1))` puts the
+boots at tile offset 12 so a renderer can select the upper and lower poses independently.
+
 The [SNES-to-Genesis scene converter](docs/SNES_GENESIS_SCENES.md) decodes
 hash-pinned SNES 2/3/4bpp and BGR555 CGRAM extracts, applies an explicit target
 tile order, and emits Genesis tile, CRAM, map, SAT, metadata, and preview
