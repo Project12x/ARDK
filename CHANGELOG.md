@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Shared Genesis backdrop composition now overlays packed 4bpp tile banks with transparent zero per pixel. Breakwater, the Epoch tower approach, and Runngun's camera-locked landmark use the same operation and reproduce their existing native assets.
+
 - Genesis H40 tilt export compiles clockwise, pivot-relative poses to signed per-line H-scroll and two-cell V-scroll offsets. Native presenters can reuse the tracks for mounted scenery while budgeting their own VRAM and VSRAM commands.
 
 - Genesis clip export can now fit animated actors to a specified SAT entry and scanline budget. It chooses band heights and horizontal splits jointly across the clip, preserving every occupied tile.

@@ -363,6 +363,8 @@ converter.batch_convert(
 
 ### Genesis Export Module
 
+Use `pipeline.snes_genesis_scene.composite_genesis_4bpp(background, foreground)` to overlay equal-sized buffers of complete 32-byte Mega Drive tiles. Index zero in the foreground exposes the corresponding background pixel. Both buffers must already use the same palette indices and tile order.
+
 **File:** `genesis_export.py`
 **Phase:** 0.6 (Complete)
 

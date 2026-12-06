@@ -20,6 +20,7 @@ from pipeline.snes_genesis_scene import (
     MANIFEST_SCHEMA,
     SnesGenesisSceneError,
     SnesGenesisSceneLimits,
+    composite_genesis_4bpp,
     convert_pinned_scene_files,
     convert_snes_to_genesis_scene,
     decode_genesis_cram_word,
@@ -51,6 +52,23 @@ SNES_4BPP_VECTOR = (
 GENESIS_2BPP_VECTOR = bytes.fromhex("01 23 01 23") + bytes(28)
 GENESIS_3BPP_VECTOR = bytes.fromhex("01 23 45 67") + bytes(28)
 GENESIS_4BPP_VECTOR = bytes.fromhex("01 23 45 67 89 AB CD EF") + bytes(24)
+
+
+def test_composite_genesis_4bpp_resolves_each_index_independently():
+    background = bytes(range(256)) * 256
+    foreground = bytes(ink for ink in range(256) for _ in range(256))
+    result = composite_genesis_4bpp(background, foreground)
+
+    def indices(data):
+        return tuple(index for byte in data for index in divmod(byte, 16))
+
+    expected = tuple(ink if ink else under
+                     for under, ink in zip(indices(background), indices(foreground), strict=True))
+    assert indices(result) == expected
+
+    for base, overlay in ((b"", b""), (bytes(32), bytes(64)), (b"\x00", b"\x00")):
+        with pytest.raises(SnesGenesisSceneError, match="equal buffers of whole"):
+            composite_genesis_4bpp(base, overlay)
 
 
 def _encode_snes_planar_tile(pixels: tuple[int, ...], bits_per_pixel: int) -> bytes:

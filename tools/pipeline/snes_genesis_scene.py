@@ -472,6 +472,16 @@ def pack_genesis_tile(indexed_pixels: Sequence[int]) -> bytes:
     return bytes(output)
 
 
+def composite_genesis_4bpp(background: bytes, foreground: bytes) -> bytes:
+    """Overlay equal-sized packed tile buffers. Foreground index zero reveals the background."""
+    if not background or len(background) != len(foreground) or len(background) % GENESIS_TILE_BYTES:
+        raise SnesGenesisSceneError("Genesis composition requires equal buffers of whole 4bpp tiles")
+    return bytes(
+        ((ink & 0xF0) or (under & 0xF0)) | ((ink & 0x0F) or (under & 0x0F))
+        for under, ink in zip(background, foreground)
+    )
+
+
 def decode_genesis_tile(data: bytes) -> tuple[int, ...]:
     """Decode one high-nibble-left Genesis 4bpp tile."""
 
@@ -1464,6 +1474,7 @@ __all__ = [
     "decode_snes_planar_tile",
     "decode_snes_planar_tiles",
     "pack_genesis_tile",
+    "composite_genesis_4bpp",
     "decode_genesis_tile",
     "snes_bgr555_to_genesis_word",
     "decode_genesis_cram_word",
