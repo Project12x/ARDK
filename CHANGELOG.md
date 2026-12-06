@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Genesis native sprite export can crop an indexed clip to one pixel-aligned hardware sprite. It returns a shared pixel origin and tile dimensions with repacked column-major words, so transparent padding can cost fewer SAT columns while preserving animation anchors and palette indices.
+
 - Shared Genesis backdrop composition now overlays packed 4bpp tile banks with transparent zero per pixel. Breakwater, the Epoch tower approach, and Runngun's camera-locked landmark use the same operation and reproduce their existing native assets.
 
 - Genesis H40 tilt export compiles clockwise, pivot-relative poses to signed per-line H-scroll and two-cell V-scroll offsets. Native presenters can reuse the tracks for mounted scenery while budgeting their own VRAM and VSRAM commands.

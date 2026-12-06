@@ -3,7 +3,8 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from genesis_sprite_bands import SpriteBand, pack_sprite_bands, trim_sprite_bands, plan_sprite_bands
+from genesis_sprite_bands import (SpriteBand, SpriteRectangle, pack_sprite_bands,
+                                  plan_sprite_bands, plan_sprite_rectangle, trim_sprite_bands)
 
 
 class SpriteBandTests(unittest.TestCase):
@@ -59,6 +60,25 @@ class SpriteBandTests(unittest.TestCase):
         roomy, _ = plan_sprite_bands([words], 4, 2, max_entries=2)
         self.assertEqual(sum(b.width * b.height for b in tight), 8)
         self.assertEqual(sum(b.width * b.height for b in roomy), 2)
+
+    def test_pixel_rectangle_reanchors_across_input_tile_boundary(self):
+        frame = [0] * 32
+        frame[4] = 0x00000012  # (6, 4) and (7, 4)
+        frame[20] = 0x34500000  # (8, 4) through (10, 4)
+        second = frame.copy()
+        second[9] = 0x00000060  # (6, 9) expands the vertical envelope
+        rect, (first, next_pose) = plan_sprite_rectangle([frame, second], 2, 2)
+        self.assertEqual(rect, SpriteRectangle(6, 4, 1, 1))
+        self.assertEqual(first, [0x12345000] + [0] * 7)
+        self.assertEqual(next_pose[5], 0x60000000)
+        self.assertEqual(plan_sprite_rectangle([[0] * 32], 2, 2), (SpriteRectangle(0, 0, 1, 1), [[0] * 8]))
+
+    def test_pixel_rectangle_preserves_extent_against_far_canvas_edges(self):
+        frame = [0] * 32
+        frame[-1] = 0x00000001
+        rect, (words,) = plan_sprite_rectangle([frame], 2, 2)
+        self.assertEqual(rect, SpriteRectangle(8, 8, 1, 1))
+        self.assertEqual(words, [0] * 7 + [1])
 
     def test_rejects_invalid_dimensions_and_truncated_input(self):
         for width, heights, size in [(5, (1,), 40), (2, (), 0), (2, (5,), 80),

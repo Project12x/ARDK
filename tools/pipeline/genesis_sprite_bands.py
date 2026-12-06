@@ -32,6 +32,55 @@ class SpriteBand:
     tile_offset: int
 
 
+@dataclass(frozen=True)
+class SpriteRectangle:
+    """One hardware rectangle. Origins are pixels and dimensions are tiles."""
+    x: int
+    y: int
+    width: int
+    height: int
+
+
+def plan_sprite_rectangle(frames, width_tiles, height_tiles):
+    """Pack one pixel-aligned rectangle shared by a clip of native word frames."""
+    if not frames or not (1 <= width_tiles <= 4 and 1 <= height_tiles <= 4):
+        raise ValueError("Expected poses on a 1..4 tile hardware sprite canvas")
+    if any(len(frame) != width_tiles * height_tiles * 8 for frame in frames):
+        raise ValueError("Source word count does not match the frame dimensions")
+    w, h = width_tiles * 8, height_tiles * 8
+    decoded = []
+    for frame in frames:
+        rows = [bytearray(w) for _ in range(h)]
+        for column in range(width_tiles):
+            for row in range(h):
+                word = frame[(column * height_tiles) * 8 + row]
+                rows[row][column * 8:(column + 1) * 8] = bytes(
+                    (word >> shift) & 15 for shift in range(28, -1, -4)
+                )
+        decoded.append(rows)
+    ink = [(x, y) for rows in decoded for y, row in enumerate(rows) for x, value in enumerate(row) if value]
+    if not ink:
+        return SpriteRectangle(0, 0, 1, 1), [[0] * 8 for _ in frames]
+
+    x_min, x_max = min(x for x, _ in ink), max(x for x, _ in ink)
+    y_min, y_max = min(y for _, y in ink), max(y for _, y in ink)
+    width = (x_max - x_min + 8) // 8
+    height = (y_max - y_min + 8) // 8
+    x = min(x_min, w - width * 8)
+    y = min(y_min, h - height * 8)
+    packed = []
+    for rows in decoded:
+        words = []
+        for column in range(x, x + width * 8, 8):
+            for py in range(y, y + height * 8):
+                word = 0
+                for nibble in rows[py][column:column + 8]:
+                    word = (word << 4) | nibble
+                words.append(word)
+        packed.append(words)
+    return SpriteRectangle(x, y, width, height), packed
+
+
 def trim_sprite_bands(frames, width_tiles, band_heights):
     """Return shared rectangles and packed frames. Zero nibbles are transparent.
 
