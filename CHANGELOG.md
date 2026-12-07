@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Pack indexed animation into a shared Genesis resident pattern bank. The exporter chooses per-pose sprite geometry under the reserved H40 budget, reuses identical column-major runs across frames, and reports the fetch peaks and selected layouts. This lets animated scene pieces change shape or move without paying for their shared bounding rectangle every frame.
+
 - Genesis native sprite export can crop an indexed clip to one pixel-aligned hardware sprite. It returns a shared pixel origin and tile dimensions with repacked column-major words, so transparent padding can cost fewer SAT columns while preserving animation anchors and palette indices.
 
 - Shared Genesis backdrop composition now overlays packed 4bpp tile banks with transparent zero per pixel. Breakwater, the Epoch tower approach, and Runngun's camera-locked landmark use the same operation and reproduce their existing native assets.

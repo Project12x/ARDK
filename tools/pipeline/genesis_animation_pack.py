@@ -1,0 +1,260 @@
+"""Losslessly pack indexed animation into an H40 sprite pattern bank."""
+
+from dataclasses import dataclass, replace
+from heapq import nsmallest
+from struct import pack, unpack
+
+from PIL.Image import Image
+
+from .genesis_export import _extract_tile_4bpp
+from .genesis_sprite_bands import SpriteRectangle, plan_sprite_bands, plan_sprite_rectangle
+
+
+_TILE_BYTES = 32
+_TILE_PIXELS = 8
+_MAX_BANK_TILES = 2048
+_SEARCH_WIDTH = 12
+
+
+@dataclass(frozen=True)
+class AnimationSprite(SpriteRectangle):
+    """One native sprite run. Tile indices are relative to the packed bank."""
+
+    tile: int
+
+
+@dataclass(frozen=True)
+class AnimationLayout:
+    """Geometry and measured fetch pressure of one feasible pose layout."""
+
+    name: str
+    rectangles: tuple[SpriteRectangle, ...]
+    tiles: int
+    peak_line_sprites: int
+    peak_line_columns: int
+    selected: bool = False
+
+
+@dataclass(frozen=True)
+class AnimationPack:
+    """A resident pattern bank and its pose table, with clip-wide H40 peaks."""
+
+    patterns: bytes
+    poses: tuple[tuple[AnimationSprite, ...], ...]
+    peak_total: int
+    peak_line_sprites: int
+    peak_line_columns: int
+    sprite_peak_lines: tuple[tuple[int, int], ...]
+    column_peak_lines: tuple[tuple[int, int], ...]
+    layout_choices: tuple[tuple[AnimationLayout, ...], ...]
+
+
+@dataclass(frozen=True)
+class _Candidate:
+    layout: AnimationLayout
+    runs: tuple[bytes, ...]
+    unique_runs: frozenset[bytes]
+
+
+@dataclass(frozen=True)
+class _Selection:
+    runs: frozenset[bytes]
+    size: int
+    entries: int
+    picks: tuple[int, ...]
+
+    def score(self):
+        return self.size, self.entries, self.picks
+
+
+def _ink_bounds(pixels, width, height):
+    left, top, right, bottom = width, height, 0, 0
+    for y in range(height):
+        row = pixels[y * width:(y + 1) * width]
+        through_ink = row.rstrip(b"\x00")
+        if through_ink:
+            left = min(left, width - len(row.lstrip(b"\x00")))
+            top = min(top, y)
+            right = max(right, len(through_ink))
+            bottom = y + 1
+    return (left, top, right, bottom) if right else None
+
+
+def _native_grid(pixels, source_width, bounds):
+    left, top, right, bottom = bounds
+    columns = (right - left + 7) // 8
+    rows = (bottom - top + 7) // 8
+    width = columns * _TILE_PIXELS
+    raster = bytearray(width * rows * _TILE_PIXELS)
+    for y in range(bottom - top):
+        start = (top + y) * source_width + left
+        raster[y * width:y * width + right - left] = pixels[start:start + right - left]
+    native = b"".join(
+        _extract_tile_4bpp(raster, width, tx, ty)
+        for tx in range(columns) for ty in range(rows)
+    )
+    return columns, rows, unpack(f">{len(native) // 4}I", native)
+
+
+def _scanlines(rectangles):
+    count = max((rect.y + rect.height * _TILE_PIXELS for rect in rectangles), default=0)
+    sprites = [0] * count
+    columns = [0] * count
+    for rect in rectangles:
+        for y in range(rect.y, rect.y + rect.height * _TILE_PIXELS):
+            sprites[y] += 1
+            columns[y] += rect.width
+    return sprites, columns
+
+
+def _add_candidate(options, name, bands, words, left, top, limits, *, reanchor=False):
+    rectangles = []
+    runs = []
+    for band in bands:
+        start = band.tile_offset * 8
+        stop = start + band.width * band.height * 8
+        source = words[start:stop]
+        if not any(source):
+            continue
+        rect = SpriteRectangle(0, 0, band.width, band.height)
+        if reanchor:
+            rect, (source,) = plan_sprite_rectangle([source], band.width, band.height)
+        rectangles.append(SpriteRectangle(left + band.x * 8 + rect.x, top + band.y * 8 + rect.y,
+                                          rect.width, rect.height))
+        runs.append(pack(f">{len(source)}I", *source))
+    geometry = tuple(rectangles)
+    if geometry in options:
+        return
+    sprites, columns = _scanlines(geometry)
+    line_sprites, line_columns = max(sprites, default=0), max(columns, default=0)
+    if len(geometry) <= limits[0] and line_sprites <= limits[1] and line_columns <= limits[2]:
+        layout = AnimationLayout(name, geometry, sum(len(run) for run in runs) // _TILE_BYTES,
+                                 line_sprites, line_columns)
+        options[geometry] = _Candidate(layout, tuple(runs), frozenset(runs))
+
+
+def _add_layouts(options, name, pixels, image_width, bounds, limits, *, fewer_entries=False, reanchor=False):
+    entries, line_sprites, line_columns = limits
+    if not entries or not line_sprites or not line_columns:
+        return
+    left, top, _, _ = bounds
+    grids = [_native_grid(frame, image_width, bounds) for frame in pixels]
+    w, h, _ = grids[0]
+    frames = [grid[2] for grid in grids]
+    for compact in (False, True) if fewer_entries else (False,):
+        try:
+            bands, packed = plan_sprite_bands(
+                frames, w, h, max_entries=entries,
+                max_line_sprites=line_sprites, max_line_columns=40 if reanchor else line_columns,
+            )
+        except ValueError as exc:
+            if "No lossless horizontal-band layout" not in str(exc):
+                raise
+            return
+        variant = f"{name}-fewer-entries" if compact else name
+        for poses, words in zip(options, packed, strict=True):
+            _add_candidate(poses, variant, bands, words, left, top, limits, reanchor=reanchor)
+        entries = len(bands) - 1
+        if entries < 1:
+            break
+
+
+def _select_layouts(candidates):
+    # Keep a bounded set of clip prefixes with different resident run sets.
+    # More than one prefix matters when a later pose can reuse some of its art.
+    best = [_Selection(frozenset(), 0, 0, ())]
+    for options in candidates:
+        prefixes = {}
+        for prefix in best:
+            for index, choice in enumerate(options):
+                resident = prefix.runs | choice.unique_runs
+                added = sum(len(run) for run in choice.unique_runs - prefix.runs)
+                current = _Selection(resident, prefix.size + added,
+                                     prefix.entries + len(choice.runs), prefix.picks + (index,))
+                previous = prefixes.get(resident)
+                if previous is None or current.score() < previous.score():
+                    prefixes[resident] = current
+        best = nsmallest(_SEARCH_WIDTH, prefixes.values(), key=_Selection.score)
+    return best[0]
+
+
+def pack_animation(frames, *, reserve_sprites=0, reserve_columns=0, reserve_total=0):
+    """Choose native sprite runs for equal-size Pillow P images with index 0 transparent.
+
+    Reserve per-line sprite entries and fetched tile columns and whole-SAT entries
+    for gameplay. The returned pressure measures this animation alone over each
+    complete sprite fetch rectangle, including any transparent padding.
+    """
+    reservations = ((reserve_total, 80), (reserve_sprites, 20), (reserve_columns, 40))
+    if any(type(amount) is not int or not 0 <= amount <= limit for amount, limit in reservations):
+        raise ValueError("Reservations must be integers within H40 hardware limits")
+    frames = tuple(frames)
+    if not frames or any(not isinstance(frame, Image) or frame.mode != "P" for frame in frames):
+        raise ValueError("Expected at least one indexed Pillow P frame")
+    width, height = frames[0].size
+    if not (1 <= width <= 512 and 1 <= height <= 512) or any(frame.size != (width, height) for frame in frames):
+        raise ValueError("Expected equal frame dimensions in 1..512 pixels per axis")
+    pixels = [frame.tobytes() for frame in frames]
+    if any(max(frame) > 15 for frame in pixels):
+        raise ValueError("Genesis animation indices must be in 0..15")
+
+    limits = tuple(limit - amount for amount, limit in reservations)
+    bounds = [_ink_bounds(frame, width, height) for frame in pixels]
+    options = [{} for _ in frames]
+    for index, rect in enumerate(bounds):
+        if rect is None:
+            _add_candidate(options[index], "transparent", (), (), 0, 0, limits)
+            continue
+        left, top, right, bottom = rect
+        aligned = (left & ~7, top & ~7, right, bottom)
+        for name, grid in (("tight", rect), ("tile-grid", aligned)):
+            if name == "tile-grid" and grid == rect:
+                continue
+            _add_layouts([options[index]], name, [pixels[index]], width, grid, limits, fewer_entries=True)
+        # Independently trim a sparse cover to fit a reserved line budget.
+        # Each trimmed rectangle stays inside its original nonoverlapping band.
+        _add_layouts([options[index]], "reanchored", [pixels[index]], width, rect, limits,
+                     fewer_entries=True, reanchor=True)
+
+    nonempty = [rect for rect in bounds if rect is not None]
+    if len(nonempty) > 1:
+        shared = (min(rect[0] for rect in nonempty), min(rect[1] for rect in nonempty),
+                  max(rect[2] for rect in nonempty), max(rect[3] for rect in nonempty))
+        _add_layouts(options, "shared", pixels, width, shared, limits)
+
+    for index, pose in enumerate(options):
+        if not pose:
+            raise ValueError(f"No lossless layout for pose {index} within the available H40 budget")
+    candidates = [tuple(pose.values()) for pose in options]
+    winner = _select_layouts(candidates)
+    if winner.size > _MAX_BANK_TILES * _TILE_BYTES:
+        raise ValueError("Animation pattern bank exceeds the 2,048 Mega Drive VRAM patterns")
+
+    patterns = bytearray()
+    run_tiles = {}
+    poses = []
+    choices = []
+    pressures = []
+    for index, selection in enumerate(winner.picks):
+        choice = candidates[index][selection]
+        pose = []
+        for rect, run in zip(choice.layout.rectangles, choice.runs, strict=True):
+            if run not in run_tiles:
+                run_tiles[run] = len(patterns) // _TILE_BYTES
+                patterns.extend(run)
+            pose.append(AnimationSprite(rect.x, rect.y, rect.width, rect.height, run_tiles[run]))
+        poses.append(tuple(pose))
+        choices.append(tuple(replace(candidate.layout, selected=idx == selection)
+                             for idx, candidate in enumerate(candidates[index])))
+        pressures.append(_scanlines(pose))
+
+    sprite_peak, column_peak = (
+        max((max(pose[axis], default=0) for pose in pressures), default=0) for axis in (0, 1)
+    )
+    sprite_lines, column_lines = (
+        tuple((i, y) for i, pose in enumerate(pressures)
+              for y, amount in enumerate(pose[axis]) if amount == peak and peak > 0)
+        for axis, peak in ((0, sprite_peak), (1, column_peak))
+    )
+    return AnimationPack(bytes(patterns), tuple(poses), max(map(len, poses)), sprite_peak, column_peak,
+                         sprite_lines, column_lines, tuple(choices))

@@ -189,6 +189,30 @@ It finds the fewest pattern tiles across legal horizontal bands and column split
 under those limits. Ties prefer fewer SAT entries. Each pose uses the same layout.
 An infeasible budget raises a value error before export.
 
+For independently cropped animation poses with a shared resident pattern bank,
+call `pack_animation` from `tools.pipeline.genesis_animation_pack`:
+
+```python
+packed = pack_animation(frames, reserve_sprites=4, reserve_columns=10, reserve_total=12)
+```
+
+Supply equal-size Pillow P frames from 1 to 512 pixels per axis, with palette
+indices 0 through 15. Index 0 is transparent. Palette colors are the caller's
+responsibility. The helper evaluates tight, grid-aligned, individually trimmed,
+and shared sprite-band layouts, then compares a bounded set of combinations
+for reuse of identical native sprite runs. A pose that has no feasible candidate
+raises an error identifying the pose.
+
+`packed.patterns` is a bank of consecutive 32-byte patterns. Each entry in
+`packed.poses` is one frame's tuple of sprites, with pixel offsets `x` and `y`
+on the input canvas, `width` and `height` in tiles, and a bank-relative `tile`
+index. Each rectangle's pattern run is column-major. A transparent pose uses no
+entries. `layout_choices` records feasible geometries and the layout selected
+for each frame. The pack reports peak total sprite entries, peak line entries
+and tile columns, and the pose and pixel-line numbers reaching each line peak.
+These counts cover each full fetch rectangle and exclude the reserved gameplay
+allowance. The game chooses the palette and bank slot and owns the VRAM upload.
+
 The [SNES-to-Genesis scene converter](docs/SNES_GENESIS_SCENES.md) decodes
 hash-pinned SNES 2/3/4bpp and BGR555 CGRAM extracts, applies an explicit target
 tile order, and emits Genesis tile, CRAM, map, SAT, metadata, and preview
