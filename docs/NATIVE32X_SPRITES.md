@@ -103,3 +103,31 @@ No runtime reader, room exporter, palette solver, clipping, or hardware
 acceptance is provided. This backend is not wired into Zelda. Static
 ordered frame records are a format building block, not proof that Link equipment,
 layer priority, global actor ordering, or mutable gameplay state are covered.
+
+## CPS3 16x16 cell input
+
+`tools/importers/cps3_cells.py` converts a decoded CPS3 cell set into this backend. It does
+not parse the CPS3 graphics ROM: the caller supplies an indexed (mode P) 8bpp sheet per
+frame, already decoded, plus a hash-pinned `ardk.cps3.cells.v1` manifest.
+
+```json
+{"schema":"ardk.cps3.cells.v1",
+ "frames":[{"id":0,"name":"walk","palette_base":64,"flip":0,"x":-8,"y":-32,"image":"frame0.png"}]}
+```
+
+Each 16x16 cell is split into four 8x8 tiles in top-left, top-right, bottom-left,
+bottom-right order, and the atlas, records and frame table are serialized by
+`pipeline.native32x`; the importer does not reimplement the bundle format. Index zero is
+transparent before `palette_base` is added. `rank` defaults to 10 and may be overridden per
+frame. A frame owns every cell in its sheet, so a 32x32 sheet composes one 32x32 sprite.
+
+```powershell
+$env:PYTHONPATH = 'tools'
+python tools/importers/cps3_cells.py --input cells.json --input-sha256 <sha256> `
+  --ardk-revision <40-hex> --output-dir out --write
+```
+
+Limits: tiles are emitted 1:1 (the 32X consumer applies the CPS3 per-axis zoom), the input
+must be indexed, tiles are not deduplicated, and no palette solving or quantization is done.
+The cell origin is `(x+8, y+8)` from the frame anchor; pre-adjust x/y for a different source
+convention. Tests: `python -m unittest discover -s tools/pipeline/tests -p 'test_cps3_cells.py'`.

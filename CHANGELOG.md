@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Added `tools/importers/cps3_cells.py`: CPS3 16x16 cell import for the 32X sprite v2
+  backend.** It splits decoded indexed cells into four 8x8 tiles and lets
+  `pipeline/native32x` serialize the atlas, records and frame table, with a hash-pinned
+  `ardk.cps3.cells.v1` input manifest and synthetic tests. Zoom stays a consumer decision.
+
 - Pack indexed animation into a shared Genesis resident pattern bank. The exporter chooses per-pose sprite geometry under the reserved H40 budget, reuses identical column-major runs across frames, and reports the fetch peaks and selected layouts. This lets animated scene pieces change shape or move without paying for their shared bounding rectangle every frame.
 
 - Genesis native sprite export can crop an indexed clip to one pixel-aligned hardware sprite. It returns a shared pixel origin and tile dimensions with repacked column-major words, so transparent padding can cost fewer SAT columns while preserving animation anchors and palette indices.
