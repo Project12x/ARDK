@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Genesis material lighting isolates stationary cells from deduplicated
+  peers and generates reversible local pattern sweeps with height-projected
+  blockers. Existing animation clips need no new data when omitted.
+
 - Genesis refraction now compiles indexed displacement fields to tile
   references and packed 4bpp exceptions. Whole-tile moves reuse existing
   map words. The radial lens ends with an exact identity step.
