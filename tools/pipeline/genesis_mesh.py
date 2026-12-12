@@ -38,3 +38,33 @@ def pack_fetches(views, backdrop, width, height, materials):
         ink = bytes(material)+bytes(range(16))
         pages.append(bytes(ink[x]*16+ink[y] for x,y in pairs))
     return programs,maps,pages
+
+
+def cache_invariant_tiles(programs, maps, pages):
+    """Place material-independent native tiles before the remaining UV keys."""
+    from struct import iter_unpack
+    if not pages or len(programs) != len(maps) or any(len(p)!=len(pages[0]) for p in pages):
+        raise ValueError("Inconsistent mesh pages")
+    stable = bytes(len(set(values)) == 1 for values in zip(*pages))
+    output, remapped, counts = [], [], []
+    for program, cells in zip(programs,maps):
+        if not program or len(program)%64:
+            raise ValueError("Incomplete tile")
+        fixed, live = [], []
+        for pos in range(0,len(program),64):
+            tile = program[pos:pos+64]
+            keys = [k for k, in iter_unpack(">H",tile)]
+            if max(keys)>=len(stable):
+                raise ValueError("Invalid fetch address")
+            if all(stable[k] for k in keys):
+                fixed.append((pos//64,bytes(pages[0][k] for k in keys)))
+            else:
+                live.append((pos//64,tile))
+        ordered = fixed+live
+        slots = {old:new for new,(old,_) in enumerate(ordered)}
+        if any(k != -1 and k not in slots for k in cells):
+            raise ValueError("Invalid mesh cell")
+        remapped.append([slots.get(k,-1) for k in cells])
+        output.append(b"".join(data for _,data in ordered))
+        counts.append(len(fixed))
+    return output, remapped, counts

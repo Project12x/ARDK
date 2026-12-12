@@ -9,3 +9,9 @@ otherwise. A partially covered tile incorporates the fixed background.
 Split groups above 65535 pairs. Budget 64 ROM bytes per covered tile
 per view plus one dictionary per material. No emulator or target code
 is required to run python -B tools/test_genesis_mesh.py.
+
+Call cache_invariant_tiles(programs, maps, pages) after pack_fetches.
+Use the returned maps in place of the originals. Each view starts
+with counts[i] native 32-byte tiles followed by 64-byte UV programs.
+Only substitute pages that preserve every cached key. Regenerate the
+partition if any material changes. Iron Reactor uses this path.

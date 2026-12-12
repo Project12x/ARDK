@@ -13,3 +13,10 @@ except ValueError:
     pass
 else:
     raise AssertionError("accepted invalid UV")
+
+from pipeline.genesis_mesh import cache_invariant_tiles
+rows = [i%16 >= 8 for i in range(128)]
+p,c,m = pack_fetches([rows],bytes(128),16,8,[[1,2],[4,2]])
+mixed, cells, counts = cache_invariant_tiles(p,c,m)
+assert counts == [1] and cells == [[1,0]]
+assert mixed[0] == bytes([0x22]*32)+p[0][:64]

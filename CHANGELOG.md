@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Partition each textured mesh view into native patterns common to all
+  material pages and live UV tiles. Stable patterns cost half the ROM
+  and skip the texture gather.
+
 - Pack projected texture coordinates into reusable 4bpp pixel-pair dictionaries. The consumer can change materials without duplicating view geometry.
 
 - Added clockwise beacon and widening searchlight footprints using the same indexed relief and projected occluders as linear sweeps.
