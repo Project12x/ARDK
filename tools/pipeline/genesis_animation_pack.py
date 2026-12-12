@@ -258,3 +258,87 @@ def pack_animation(frames, *, reserve_sprites=0, reserve_columns=0, reserve_tota
     )
     return AnimationPack(bytes(patterns), tuple(poses), max(map(len, poses)), sprite_peak, column_peak,
                          sprite_lines, column_lines, tuple(choices))
+
+
+@dataclass(frozen=True)
+class PlaneAnimation:
+    """Relative name words. Static slots precede one relocatable page."""
+    width_tiles: int
+    height_tiles: int
+    resident: bytes
+    banks: tuple[bytes, ...]
+    bank_ids: tuple[int, ...]
+    page_tiles: int
+    initial: tuple[int, ...]
+    spans: tuple[tuple[int, int], ...]  # row-major first cell and count
+    patches: tuple[tuple[int, ...], ...]
+
+
+def pack_plane_animation(frames, width, height, *, tile_budget=2048):
+    """Compile equal-size unpacked index buffers, one byte per pixel.
+
+    The caller supplies one shared 16-colour palette. Unlike SAT packing,
+    plane cells can reuse individual flipped patterns. A map patch always
+    describes the whole changing region, so seeking needs no predecessor.
+    """
+    from .genesis_export import find_tile_match
+
+    if (any(type(n) is not int for n in (width, height, tile_budget)) or
+            not 8 <= width <= 512 or not 8 <= height <= 512 or
+            width % 8 or height % 8 or not 1 <= tile_budget <= 2048):
+        raise ValueError("Use whole 8px tiles up to 512px per axis and 1..2048 slots")
+    cols, rows = width // 8, height // 8
+    tiles, lookup, poses, used = [], {}, [], []
+    for pixels in frames:
+        if (not isinstance(pixels, bytes) or len(pixels) != width * height or
+                max(pixels) > 15 or len(poses) >= 65535):
+            raise ValueError("Expected 1..65535 equally sized byte frames with indices 0..15")
+        pose = []
+        for y in range(rows):
+            for x in range(cols):
+                raw = _extract_tile_4bpp(pixels, width, x, y)
+                match = find_tile_match(raw, tiles, lookup)
+                if match is None:
+                    lookup[raw] = len(tiles)
+                    pose.append((len(tiles), 0))
+                    tiles.append(raw)
+                else:
+                    pose.append((match.index, match.h_flip * 0x800 | match.v_flip * 0x1000))
+        poses.append(pose)
+        used.append({index for index, _ in pose})
+    if not poses:
+        raise ValueError("Empty plane animation")
+
+    common = set.intersection(*used)
+    page = max(len(ids) - len(common) for ids in used)
+    # Some clips only rearrange a small vocabulary. Avoid reserving
+    # two pages when the entire vocabulary actually costs less VRAM.
+    if len(tiles) < len(common) + 2 * page:
+        common, page = set(range(len(tiles))), 0
+    required = len(common) + 2 * page
+    if required > tile_budget:
+        raise ValueError(f"Plane animation needs {required} slots ({len(common)} fixed + 2 x {page})")
+    pinned = {index: slot for slot, index in enumerate(sorted(common))}
+    resident = b"".join(tiles[i] for i in pinned)
+    spans = []
+    for cell, first in enumerate(poses[0]):
+        if all(pose[cell] == first for pose in poses[1:]):
+            continue
+        if cell % cols and spans and sum(spans[-1]) == cell:
+            spans[-1] = (spans[-1][0], spans[-1][1] + 1)
+        else:
+            spans.append((cell, 1))
+
+    banks, bank_ids, patches = {}, [], []
+    for pose, ids in zip(poses, used):
+        dynamic = sorted(ids - common)
+        bank = b"".join(tiles[i] for i in dynamic)
+        bank_ids.append(banks.setdefault(bank, len(banks)))
+        slots = dict(pinned)
+        slots.update((index, len(common) + i) for i, index in enumerate(dynamic))
+        words = tuple(flags | slots[index] for index, flags in pose)
+        if not patches:
+            initial = words
+        patches.append(tuple(word for start, count in spans for word in words[start:start+count]))
+    return PlaneAnimation(cols, rows, resident, tuple(banks), tuple(bank_ids),
+                          page, initial, tuple(spans), tuple(patches))

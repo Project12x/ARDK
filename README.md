@@ -1,5 +1,14 @@
 # ARDK — Agentic Retro Dev Kit
 
+For large Mega Drive plane animations use
+`tools.pipeline.genesis_animation_pack.pack_plane_animation(frames, width, height, tile_budget=2048)`.
+Supply one shared 16-index palette externally and unpacked byte frames
+in row order, 8..512 pixels per axis in multiples of eight. The immutable
+result holds a fixed pattern bank, frame banks, a first map and self-contained
+row patches. Counts are 8-pixel tiles. Two pages protect the displayed
+pose. For SAT animation keep using `pack_animation`. See
+`tools/pipeline/tests/test_genesis_plane_animation.py` for round-trip checks.
+
 ARDK is a Python toolchain for converting graphics and music into console data,
 planning hardware palettes, and orchestrating game builds. Its primary target is
 Sega Genesis / Mega Drive (SGDK). Offline tools also convert SNES scene data to

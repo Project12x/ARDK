@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Added `pack_plane_animation` beside the Genesis sprite packer. Large
+  indexed clips can reuse flipped and common patterns, emit independent
+  row patches and budget two streaming pages before shipping to a game.
+
 - **Added `tools/importers/cps3_cells.py`: CPS3 16x16 cell import for the 32X sprite v2
   backend.** It splits decoded indexed cells into four 8x8 tiles and lets
   `pipeline/native32x` serialize the atlas, records and frame table, with a hash-pinned
