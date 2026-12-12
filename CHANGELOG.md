@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Genesis refraction now compiles indexed displacement fields to tile
+  references and packed 4bpp exceptions. Whole-tile moves reuse existing
+  map words. The radial lens ends with an exact identity step.
+
 - Added `pack_plane_animation` beside the Genesis sprite packer. Large
   indexed clips can reuse flipped and common patterns, emit independent
   row patches and budget two streaming pages before shipping to a game.
