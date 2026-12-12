@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added clockwise beacon and widening searchlight footprints using the same indexed relief and projected occluders as linear sweeps.
+
 - Genesis material lighting isolates stationary cells from deduplicated
   peers and generates reversible local pattern sweeps with height-projected
   blockers. Existing animation clips need no new data when omitted.

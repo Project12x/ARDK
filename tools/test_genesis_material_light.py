@@ -18,3 +18,9 @@ def test_projection():
 
 if __name__ == "__main__":
     test_projection()
+    from pipeline.genesis_material_light import rotating_beacon, searchlight
+    args = (bytes([3]*1024),32,32,[((1,2,3,4,5,6,7),3)],[(20,13,4,4,6)],8,16)
+    orbit = list(rotating_beacon(*args,16))
+    assert len({pixels for pixels,_ in orbit})==16 and max(n for _,n in orbit)>0
+    assert orbit[0][0][16*32+28]>3 and orbit[8][0][16*32+28]==3
+    assert max(n for _,n in searchlight(*args,[12,16,20]))>0
