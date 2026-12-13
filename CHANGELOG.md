@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- When both banks exceed the tile budget, try splitting an outer column
+  at transparent trailing padding. Both layouts can then use just the
+  compact patterns. The extra entries must fit the H40 reserve.
+
 - Added lossless multi-layout sprite compilation. The normal and
   entry-limited alternatives use the same animation timing and can
   share whole native tile runs within one address space.

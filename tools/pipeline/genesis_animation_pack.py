@@ -178,6 +178,46 @@ def _select_layouts(candidates):
     return best[0]
 
 
+def _trim_outer_column(sprite, patterns):
+    # Only a single column can change stride in a column-major run.
+    w, h = sprite.width, sprite.height
+    if w > 1 and h > 1:
+        for col in (0, w - 1):
+            tile = sprite.tile + col * h
+            end = (tile + h) * _TILE_BYTES
+            if not any(patterns[end-_TILE_BYTES:end]):
+                edge = replace(sprite, x=sprite.x + col * 8, width=1, height=h-1, tile=tile)
+                rest = replace(sprite, x=sprite.x + (8 if not col else 0), width=w-1,
+                               tile=sprite.tile + (h if not col else 0))
+                return (rest, edge) if col else (edge, rest)
+    return (sprite,)
+
+
+def _share_patterns(compact, limit, reserve_sprites):
+    poses, choices, pressures = [], [], []
+    for original in compact.poses:
+        pose = list(original)
+        for sprite in original:
+            if len(pose) >= limit:
+                break
+            parts = _trim_outer_column(sprite, compact.patterns)
+            if len(parts) == 1:
+                continue
+            i = pose.index(sprite)
+            trial = pose[:i] + list(parts) + pose[i+1:]
+            if max(_scanlines(trial)[0], default=0) + reserve_sprites <= 20:
+                pose = trial
+        pressure = _scanlines(pose)
+        pressures.append(pressure)
+        poses.append(tuple(pose))
+        choices.append((AnimationLayout("shared-columns", tuple(pose),
+                        sum(r.width*r.height for r in pose),
+                        *(max(axis, default=0) for axis in pressure), selected=True),))
+    if poses != list(compact.poses):
+        return _animation_pack(compact.patterns, poses, choices, pressures)
+    return None
+
+
 def pack_representations(frames, *, max_entries, compact_entries, reserve_sprites=0,
                          reserve_columns=0, tile_budget=2048):
     """Two pixel-identical layouts, sharing a single tile address space.
@@ -214,6 +254,10 @@ def pack_representations(frames, *, max_entries, compact_entries, reserve_sprite
             remapped.append(replace(sprite, tile=offsets[run]))
         poses.append(tuple(remapped))
     if len(bank) > tile_budget * _TILE_BYTES:
+        if len(compact.patterns) <= tile_budget * _TILE_BYTES:
+            shared = _share_patterns(compact, max_entries, reserve_sprites)
+            if shared:
+                return shared, compact
         raise ValueError("Combined sprite layouts exceed the resident tile budget")
     data = bytes(bank)
     return replace(normal, patterns=data), replace(compact, patterns=data, poses=tuple(poses))
@@ -289,6 +333,10 @@ def pack_animation(frames, *, reserve_sprites=0, reserve_columns=0, reserve_tota
                              for idx, candidate in enumerate(candidates[index])))
         pressures.append(_scanlines(pose))
 
+    return _animation_pack(patterns, poses, choices, pressures)
+
+
+def _animation_pack(patterns, poses, choices, pressures):
     sprite_peak, column_peak = (
         max((max(pose[axis], default=0) for pose in pressures), default=0) for axis in (0, 1)
     )

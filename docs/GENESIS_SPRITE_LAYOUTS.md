@@ -10,3 +10,8 @@ The ordinary single-layout path remains available.
 
 Run python -B -m unittest discover -s tools/pipeline/tests -p test_genesis_animation_pack.py
 to reconstruct the indexed frames through both layouts.
+
+When both banks exceed the tile budget, try splitting an outer column
+at transparent trailing padding. Both layouts can then use just the
+compact patterns. The extra entries must fit the H40 reserve.
+Turbine Hall fits both layouts in 12 of 20 tiles instead of 22.

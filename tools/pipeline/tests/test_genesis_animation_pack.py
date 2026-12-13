@@ -46,6 +46,11 @@ class GenesisAnimationPackTests(unittest.TestCase):
         for layout in (full, small):
             for image, pose in zip(frames, layout.poses):
                 self.assertEqual(image.tobytes(), reconstruct(layout.patterns, pose, image.size))
+        narrow, compact = pack_representations(frames, max_entries=3, compact_entries=1, tile_budget=6)
+        self.assertEqual((len(narrow.patterns), narrow.peak_total, compact.peak_total), (192, 2, 1))
+        for layout in (narrow, compact):
+            for image, pose in zip(frames, layout.poses):
+                self.assertEqual(image.tobytes(), reconstruct(layout.patterns, pose, image.size))
         with self.assertRaises(ValueError):
             pack_representations(frames, max_entries=3, compact_entries=1, tile_budget=1)
         with self.assertRaises(ValueError):
