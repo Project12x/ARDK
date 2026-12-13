@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Virtual sprite banks use lossless dictionary indices and two native pages. Only changed tile runs transfer after warmup. The host owns DMA admission, retirement and SAT publication.
+
 - Keep the full padded footprint of indexed sprite page variants for hot swaps without moving their anchor or changing the native tile stride.
 
 - When both banks exceed the tile budget, try splitting an outer column
