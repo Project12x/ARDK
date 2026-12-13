@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Keep the full padded footprint of indexed sprite page variants for hot swaps without moving their anchor or changing the native tile stride.
+
 - When both banks exceed the tile budget, try splitting an outer column
   at transparent trailing padding. Both layouts can then use just the
   compact patterns. The extra entries must fit the H40 reserve.

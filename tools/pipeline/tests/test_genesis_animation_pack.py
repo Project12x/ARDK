@@ -35,6 +35,16 @@ def reconstruct(patterns, sprites, size):
 
 
 class GenesisAnimationPackTests(unittest.TestCase):
+    def test_sprite_pages_keep_padding_and_native_stride(self):
+        from pipeline.genesis_animation_pack import pack_sprite_pages
+        blank = frame((16, 16), [])
+        page = frame((16, 16), [(0, 8, 8, 8, 3), (8, 0, 8, 8, 9)])
+        self.assertEqual(pack_sprite_pages([blank, page]),
+                         (bytes(128), bytes(32)+bytes([51])*32+bytes([153])*32+bytes(32)))
+        for invalid in (frame((8, 16), []), frame((16, 16), [(0, 0, 1, 1, 16)])):
+            with self.assertRaises(ValueError):
+                pack_sprite_pages([blank, invalid])
+
     def test_representations_preserve_alignment_and_pixels(self):
         from pipeline.genesis_animation_pack import pack_representations
         frames = [frame((32, 24), [(0, y, 24, 8, 3), (8, y+8, 16, 8, 5)])

@@ -178,6 +178,28 @@ def _select_layouts(candidates):
     return best[0]
 
 
+def pack_sprite_pages(frames):
+    """Encode fixed-footprint 8px-aligned cels without trimming their anchor."""
+    frames = tuple(frames)
+    if not 2 <= len(frames) <= 65535 or any(
+            not isinstance(f, Image) or f.mode != "P" or f.info.get("transparency", 0) != 0
+            for f in frames):
+        raise ValueError("Expected indexed frames with transparent index zero")
+    width, height = frames[0].size
+    if not (8 <= width <= 32 and 8 <= height <= 32 and width % 8 == height % 8 == 0):
+        raise ValueError("A sprite page must cover one hardware rectangle")
+    banks = []
+    for frame in frames:
+        if frame.size != (width, height):
+            raise ValueError("Sprite page dimensions must agree")
+        pixels = frame.tobytes()
+        if max(pixels) > 15:
+            raise ValueError("Sprite page indices must fit 4bpp")
+        banks.append(b"".join(_extract_tile_4bpp(pixels, width, x, y)
+                              for x in range(width//8) for y in range(height//8)))
+    return tuple(banks)
+
+
 def _trim_outer_column(sprite, patterns):
     # Only a single column can change stride in a column-major run.
     w, h = sprite.width, sprite.height

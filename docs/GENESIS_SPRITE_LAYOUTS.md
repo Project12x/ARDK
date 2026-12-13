@@ -15,3 +15,9 @@ When both banks exceed the tile budget, try splitting an outer column
 at transparent trailing padding. Both layouts can then use just the
 compact patterns. The extra entries must fit the H40 reserve.
 Turbine Hall fits both layouts in 12 of 20 tiles instead of 22.
+
+Use pack_sprite_pages for replacement cels of one 1..4 by 1..4 tile
+hardware rectangle. Pass matching indexed images with a common palette
+and index zero transparent. Each output bank uses 32 bytes per tile in
+column-major order, including all empty rows and columns. The Astral MD
+--sprite-page-sheet exporter checks the first bank against resident art.
