@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Added lossless multi-layout sprite compilation. The normal and
+  entry-limited alternatives use the same animation timing and can
+  share whole native tile runs within one address space.
+
 - Partition each textured mesh view into native patterns common to all
   material pages and live UV tiles. Stable patterns cost half the ROM
   and skip the texture gather.

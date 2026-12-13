@@ -35,6 +35,22 @@ def reconstruct(patterns, sprites, size):
 
 
 class GenesisAnimationPackTests(unittest.TestCase):
+    def test_representations_preserve_alignment_and_pixels(self):
+        from pipeline.genesis_animation_pack import pack_representations
+        frames = [frame((32, 24), [(0, y, 24, 8, 3), (8, y+8, 16, 8, 5)])
+                  for y in (0, 8)]
+        full, small = pack_representations(frames, max_entries=3, compact_entries=1)
+        self.assertIs(full.patterns, small.patterns)
+        self.assertEqual(small.peak_total, 1)
+        self.assertGreater(full.peak_total, small.peak_total)
+        for layout in (full, small):
+            for image, pose in zip(frames, layout.poses):
+                self.assertEqual(image.tobytes(), reconstruct(layout.patterns, pose, image.size))
+        with self.assertRaises(ValueError):
+            pack_representations(frames, max_entries=3, compact_entries=1, tile_budget=1)
+        with self.assertRaises(ValueError):
+            pack_representations(frames, max_entries=3, compact_entries=3)
+
     def test_column_major_pattern_and_off_grid_pose(self):
         image = frame((23, 29), (
             (3, 5, 8, 8, 1), (3, 13, 8, 8, 2), (11, 5, 8, 8, 3), (11, 13, 8, 8, 15),

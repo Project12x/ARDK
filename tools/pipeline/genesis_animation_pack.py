@@ -178,6 +178,47 @@ def _select_layouts(candidates):
     return best[0]
 
 
+def pack_representations(frames, *, max_entries, compact_entries, reserve_sprites=0,
+                         reserve_columns=0, tile_budget=2048):
+    """Two pixel-identical layouts, sharing a single tile address space.
+
+    The primary minimizes pattern use. The second has a tighter SAT cap.
+    Reuse whole column-major runs (including subranges) without splitting
+    the address range required by a hardware sprite.
+    """
+    if (any(type(x) is not int for x in (max_entries, compact_entries, tile_budget))
+            or not 1 <= compact_entries < max_entries <= 80
+            or not 1 <= tile_budget <= _MAX_BANK_TILES):
+        raise ValueError("Invalid representation budgets")
+    frames = tuple(frames)
+    normal, compact = (pack_animation(frames, reserve_total=80-limit,
+                       reserve_sprites=reserve_sprites, reserve_columns=reserve_columns)
+                       for limit in (max_entries, compact_entries))
+    bank = bytearray(normal.patterns)
+    poses = []
+    offsets = {}
+    for pose in compact.poses:
+        remapped = []
+        for sprite in pose:
+            start = sprite.tile * _TILE_BYTES
+            length = sprite.width * sprite.height * _TILE_BYTES
+            run = compact.patterns[start:start+length]
+            if run not in offsets:
+                at = bank.find(run)
+                while at >= 0 and at % _TILE_BYTES:
+                    at = bank.find(run, at+1)
+                if at < 0:
+                    at = len(bank)
+                    bank.extend(run)
+                offsets[run] = at // _TILE_BYTES
+            remapped.append(replace(sprite, tile=offsets[run]))
+        poses.append(tuple(remapped))
+    if len(bank) > tile_budget * _TILE_BYTES:
+        raise ValueError("Combined sprite layouts exceed the resident tile budget")
+    data = bytes(bank)
+    return replace(normal, patterns=data), replace(compact, patterns=data, poses=tuple(poses))
+
+
 def pack_animation(frames, *, reserve_sprites=0, reserve_columns=0, reserve_total=0):
     """Choose native sprite runs for equal-size Pillow P images with index 0 transparent.
 
