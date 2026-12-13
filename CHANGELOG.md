@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- genesis_virtual_bank.emit_bank takes optional canonical, holds and successors keywords. canonical stores each distinct frame once behind a logical-to-dictionary map, so equal-pixel poses cannot occupy separate pages and the index table shrinks; holds and successors give md_anim_sched.h per-pose durations and next poses for lookahead. When any option is used the header ends with the selective transfer total along the animated sequence against full-page replacement. Why: JazzMD hand-wrote its canonical crawler map and every consumer hard-codes its successor and timing. Default output is byte-identical (checked against the Epoch sludge header). No transition table is emitted; tools/test_genesis_virtual_bank.py covers round trip, rejection, defaults, canonical maps, metadata validation and run counting.
+
 - Virtual sprite banks use lossless dictionary indices and two native pages. Only changed tile runs transfer after warmup. The host owns DMA admission, retirement and SAT publication.
 
 - Keep the full padded footprint of indexed sprite page variants for hot swaps without moving their anchor or changing the native tile stride.
