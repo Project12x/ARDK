@@ -178,12 +178,14 @@ class Simulation:
         result.peak_sprites = max(result.peak_sprites, len(sprites))
         result.peak_line_sprites = max([result.peak_line_sprites] + list(lines_s.values()))
         result.peak_line_columns = max([result.peak_line_columns] + list(lines_c.values()))
-        # Detached: a child's pixels must touch its parent's (8-neighbourhood).
+        # Detached: a child's pixels must touch (8-neighbourhood) its parent
+        # or another visible part. A cape may hang against the legs.
         for pid in visible:
             parent = self.ch.part(pid).get("parent")
             if parent not in masks or pid not in masks:
                 continue
-            grown = {(x + dx, y + dy) for x, y in masks[parent] for dx in (-1, 0, 1) for dy in (-1, 0, 1)}
+            others = set().union(*(m for q, m in masks.items() if q != pid))
+            grown = {(x + dx, y + dy) for x, y in others for dx in (-1, 0, 1) for dy in (-1, 0, 1)}
             if not (masks[pid] & grown):
                 result.warnings.append(f"{result.name} facing {facing} tick {tick}: "
                                        f"{pid} detached from {parent}")
