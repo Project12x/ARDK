@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- emit_bank(raw=True) stores each canonical pose contiguously instead of the tile dictionary and emits the five-field descriptor that md_virtual_bank.h reads as raw. Any transition then uploads as one span. Why: the Epoch two-clock probe measured 8 to 10 scanlines of 68000 time per DMA command but about half a line per tile; the sludge sequence drops from 53 runs (125 tiles) to 24 single spans (176 tiles) for 8448 more ROM bytes (12288 raw against a 3840-byte dictionary). The header reports both totals so a consumer can choose. Default output is unchanged.
+
 - genesis_virtual_bank.emit_bank takes optional canonical, holds and successors keywords. canonical stores each distinct frame once behind a logical-to-dictionary map, so equal-pixel poses cannot occupy separate pages and the index table shrinks; holds and successors give md_anim_sched.h per-pose durations and next poses for lookahead. When any option is used the header ends with the selective transfer total along the animated sequence against full-page replacement. Why: JazzMD hand-wrote its canonical crawler map and every consumer hard-codes its successor and timing. Default output is byte-identical (checked against the Epoch sludge header). No transition table is emitted; tools/test_genesis_virtual_bank.py covers round trip, rejection, defaults, canonical maps, metadata validation and run counting.
 
 - Virtual sprite banks use lossless dictionary indices and two native pages. Only changed tile runs transfer after warmup. The host owns DMA admission, retirement and SAT publication.

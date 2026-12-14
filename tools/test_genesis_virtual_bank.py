@@ -65,6 +65,16 @@ class VirtualBankTest(unittest.TestCase):
         text = emit_bank(self.walk, "walk", canonical=True)
         self.assertIn("Sequence transfer: 12 tiles in 7 runs, full pages 16 tiles.", text)
 
+    def test_raw_spans(self):
+        text = emit_bank(self.walk, "walk", canonical=True, raw=True)
+        self.assertIn("walk_raw[] __attribute__((aligned(32)))", text)
+        self.assertNotIn("walk_tiles[]", text)
+        self.assertIn("{ 0, walk_ids, WALK_TILES, WALK_FRAMES, walk_raw }", text)
+        # 0->1 span 2, 1->0 span 2, 0->2 span 4, 2->0 span 4; 3 frames of 128 bytes.
+        self.assertIn("Raw spans: 12 tiles in one run per change; ROM 384 bytes vs dictionary 224.", text)
+        words = re.search(r"walk_raw\[\][^{]*\{([^}]*)\}", text).group(1)
+        self.assertEqual(len(words.replace(",", " ").split()), 3 * 4 * 8)
+
 
 if __name__ == "__main__":
     unittest.main()
