@@ -75,3 +75,56 @@ Limits: resident banks only (streamed parts use the report's transition
 costs and Astral's virtual pool through the consumer's tile callback);
 compact and minimal tiers must be authored as parts; no tile flip
 deduplication, because a hardware sprite flips as a whole.
+
+## Band occupancy records
+
+`occupancy.py` (Sprint 2.7) computes each cel's contribution to Astral
+MD's 8-line band budget (`md_sat_budget.h`). One record serves every
+placement.
+
+- **Alignment.** A cel's rectangles start at `y0 + 8k` from its pivot,
+  so they share one vertical alignment.
+- **Record contents.** The record is `oy` and the rows `R`, then
+  `T[0..R-1]` and `E[1..R]`, all u16:
+  - `T[j]` is the charge of the rectangles that cover cel row `j`;
+  - `E[j]` is the charge of the rectangles whose last row is `j - 1`.
+- **Applying a record.** For a cel whose first row is at screen line
+  `top`:
+  - band `(top >> 3) + j` receives `T[j]` when `top` is a multiple of 8;
+  - otherwise it receives `T[j] + E[j]`.
+  - This needs no table per alignment and no product across channels:
+    a presentation is the sum of its visible cels.
+- **Validity.** The record is exact only while the cel is vertically
+  unclipped, that is lines 0 to 223, and every rectangle is emitted.
+  - Otherwise charge rectangle by rectangle.
+  - Facing does not change the record.
+- **Deduplication.** Identical records are stored once.
+- **Output.** The report's `occupancy` entry gives cels, records, ROM
+  bytes and the largest row count.
+  - `emit_header(ch, occupancy_tables=True)` adds `{name}_occ`, the
+    record stream, and `{name}_cel_occ`, each cel's word offset.
+  - The default header is unchanged.
+- **Measured size.**
+
+  | Character | Cels | Unique records | ROM |
+  |---|---|---|---|
+  | Runngun's Joe | 28 | 17 | 272 bytes |
+  | Epoch's grunt | 12 | 5 | 92 bytes |
+
+  Both have at most three rows per cel.
+
+No Astral MD runtime reads these tables yet. The 68000 admission census
+(astral-md `docs/SPRITE_ADMISSION.md`) prices a group take at about one
+scanline per sprite, so per-cel band adds could save only a few lines
+per actor. Those few lines must also pay for the validity test and the
+fallback. The tables exist so a measured consumer can adopt them
+without recompiling the art pipeline.
+
+`tools/pipeline/tests/test_multipart_occupancy.py` checks:
+
+- 400 random cels at every top from -48 to 239 against per-rectangle
+  charging;
+- overlap, capacity and alignment edges;
+- deduplication, report size and an unchanged default header;
+- the emitted C tables against `sat_build_band_budget` for every
+  unclipped top.

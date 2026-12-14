@@ -19,6 +19,7 @@ from PIL import Image
 from ..genesis_sprite_bands import plan_sprite_bands
 from .aseprite_layers import read_aseprite
 from .model import Character, Simulation
+from . import occupancy
 
 TIER_BITS = {"full": 1, "compact": 2, "minimal": 4}
 NONE = 0xFF
@@ -264,7 +265,7 @@ def compile_character(spec, base, *, max_rects=6):
                      unique_tiles=len(unique_tiles))
 
 
-def emit_header(ch, include="md_multipart.h"):
+def emit_header(ch, include="md_multipart.h", *, occupancy_tables=False):
     spec, name = ch.spec, ch.spec["name"]
     P = name.upper()
     parts = {p["id"]: p for p in spec["parts"]}
@@ -339,7 +340,10 @@ def emit_header(ch, include="md_multipart.h"):
     lines += [f"static const MdMpDef {name}_def = {{{name}_parts, {name}_cels, {name}_rects, "
               f"{name}_sockets, {name}_channels, {name}_clips, {name}_frames, {name}_draw, "
               f"{name}_draw_flip, {len(order)}, {len(spec['channels'])}, {len(spec['clips'])}, {tiers}}};",
-              "", "#endif", ""]
+              ""]
+    if occupancy_tables:
+        lines += occupancy.emit(name, ch.cels) + [""]
+    lines += ["#endif", ""]
     return "\n".join(lines)
 
 
@@ -351,7 +355,8 @@ def report(ch):
                          "tables_estimate": sim.table_bytes()},
            "cels": [{"part": c.part, "cel": c.name, "sprites": len(c.rects), "tiles": c.tiles,
                      "columns": sum(r[2] for r in c.rects)} for c in ch.cels],
-           "warnings": list(ch.warnings), "previews": [], "transitions": sim.transitions()}
+           "warnings": list(ch.warnings), "previews": [], "transitions": sim.transitions(),
+           "occupancy": occupancy.summary(ch.cels)}
     for preview in ch.spec.get("previews", []):
         for facing in preview.get("facing", [0, 1]):
             result = sim.run(preview, facing)
