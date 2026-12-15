@@ -1,0 +1,82 @@
+# ARDK development state
+
+## Virtual sprite banks, 2026-12-14
+
+Active development. The offline Python packer now supports an optional layout
+for the existing Astral MD two-page dictionary contract.
+
+```python
+route = [1, 2, 2, 0] * 3  # caller's sequence of requested frame indices
+tiles, ids, size = pack_bank(frames, run_route=route, burst=6)
+changed_tiles, runs = route_cost(ids, size, route, burst=6)
+header = emit_bank(frames, "walk", run_route=route, burst=6)
+```
+
+Frame zero starts visible, the hidden page starts unknown, and each request
+finishes before the next one. Repeating the visible frame holds both pages.
+Every other request targets the hidden page, including a swap with zero writes.
+Burst limits are in tiles (1 through 65535). The route supplies loop returns
+explicitly. With `canonical=True`, pass logical indices to `emit_bank`. For
+`route_cost` use the physical indices of the packed bank. The existing header
+sequence comment still measures individual successor pairs on one known page.
+
+The compiler counts adjacent changed destinations, joins the most frequent
+source pairs into disjoint chains and breaks ties by first-use ID. It accepts a
+permutation only if the measured run count drops on that route. Other routes
+can regress. The heuristic preserves the byte size, tile count, frame order
+and ABI. No game has adopted the option in this checkpoint.
+
+### Evidence
+
+`python -B tools/test_genesis_virtual_bank.py -v` passed 11 tests. The checks
+caught three isolated in-memory mutations (comparing with the visible page,
+accepting equal cost and ignoring edge frequency). Eight reference headers
+matched the original ARDK `2c9eb799ad40d1af267fef553a196f088efbfffc` with
+reordering omitted, covering raw, canonical and hold combinations.
+
+The table uses a six-tile burst. The last two columns count nonempty planner
+offers. Changed tiles and dictionary plus u16 index bytes are identical before
+and after. Every bank reconstructed its source frames and repacked identically.
+
+| Source | Frames | Bytes | Changed tiles | First use | Reordered |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Flannel | 264 | 33,344 | 3,527 | 2,630 | 2,527 |
+| Courier | 18 | 5,920 | 19,040 | 10,284 | 9,530 |
+| Wolf | 18 | 4,000 | 11,250 | 7,460 | 7,439 |
+
+Read the following indexed sheets from Clockwork Sanctuary
+`29e84eab0f2c50c12d6f2900de97a43135a7b91b` via Git objects to exclude active
+edits. Use row-major 32px cells, column-major 8px tiles and high nibble first
+(`game/bake.py` lines 212–218 and 423–431).
+
+- `docs/media/20261214-77bc3a13-iso-flannel-sheet.png` traverses indices 0 through 263 three times in sheet order.
+- `docs/media/20261214-cb6894ab-iso-cast-runner.png` and
+  `docs/media/20261214-cb6894ab-iso-cast-wolf.png` use 4,438 patrol requests
+  each before visibility culling. Follow `game/main.c` lines 373–374 and
+  435–450 starting at tick 0 and take `9 * aim + frame` as at line 144.
+
+A temporary GCC host check used Astral MD
+`fc23223945871910a488eed0222a4555b36e1ec3` directly
+(`inc/md_virtual_bank.h`, `tools/host_tests/stubs/genesis.h`). It streamed
+the six ID tables and routes, accepted each complete offer through plan,
+queued and retire, then published and checked every visible index. All six
+counts agreed with Python. This excludes preload, DMA boundary splits,
+refusals and partial writes. Sanctuary itself uses fixed pose slots. The
+results measure the optional compiler layout on its art, with no ROM build,
+console timing or gameplay acceptance.
+
+### Pending portfolio handoff
+
+Proposed `ARDK/genesis.virtual-bank` for `docs/ACTIVE/ARDK.md` and
+`CAPABILITIES.md` in software-portfolio. The saved Soundings search was
+unavailable for “virtual bank”, “tile” and “ARDK”. The December 14 Markdown
+review found general tile processing in the ARDK page. This change extends
+the existing MIT Python module in place to preserve the native dictionary
+format and the exact hidden-page rules from Astral MD's roadmap priority 2
+and `docs/COST_CENSUS.md` row 2. No new dependency, engine source or art
+is distributed here. The offline API accepts equal native 4bpp frames and
+returns a dictionary of 32-byte tiles, flat u16 indices and tiles per pose, or a
+C header. Use `tools/pipeline/genesis_virtual_bank.py` lines 6, 66, 96, 111
+and 145 (Git blob `a2d69b4b82612e04d1b816021816e94126d37738` on the above
+ARDK base), plus `tools/test_genesis_virtual_bank.py`. Coordinator owns
+review, final source pin and publication.

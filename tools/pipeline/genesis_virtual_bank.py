@@ -3,7 +3,13 @@ import re
 import struct
 
 
-def pack_bank(frames):
+def pack_bank(frames, *, run_route=None, burst=65535):
+    """Optionally reorder unique tiles for fewer two-page dictionary runs.
+
+    run_route lists requested frame indices in playback order, including any
+    repeats or loop returns. burst limits each run in tiles. No extra data
+    enters the bank, and first-use order wins unless this route improves.
+    """
     frames = tuple(frames)
     if not 1 <= len(frames) <= 65535 or not all(isinstance(f, bytes) for f in frames):
         raise ValueError("Expected native byte frames")
@@ -18,7 +24,12 @@ def pack_bank(frames):
             ids.append(dictionary.setdefault(tile, len(dictionary)))
             if len(dictionary) > 65535:
                 raise ValueError("Tile dictionary exceeds native indices")
-    return b"".join(dictionary), tuple(ids), size//32
+    bank = b"".join(dictionary), tuple(ids), size//32
+    if run_route is not None:
+        route = _requests(run_route, len(frames), burst)
+        if route and burst > 1:
+            return _pack_runs(*bank, route, burst)
+    return bank
 
 
 def canonical_frames(frames):
@@ -31,34 +42,116 @@ def canonical_frames(frames):
     return tuple(unique), tuple(canon)
 
 
-def transition_cost(ids, size, a, b):
-    """Changed tiles and DMA runs to turn pose a into pose b on a page.
+def _requests(route, frames, burst):
+    if type(burst) is not int or not 1 <= burst <= 65535:
+        raise ValueError("Expected a burst of 1..65535 tiles")
+    try:
+        route = tuple(route)
+    except TypeError as exc:
+        raise ValueError("Expected a sequence of frame indices") from exc
+    if any(type(i) is not int or not 0 <= i < frames for i in route):
+        raise ValueError("Route contains an invalid frame index")
+    return route
 
-    Mirrors md_virtual_plan: a run extends over changed tiles whose
-    dictionary indices are consecutive."""
-    old, new = ids[a*size:(a+1)*size], ids[b*size:(b+1)*size]
+
+def _changes(ids, size, old, new):
+    """Unchanged destinations split runs, even when sources are adjacent."""
+    start = new * size
+    baseline = None if old is None else old * size
+    for i in range(size):
+        tile = ids[start + i]
+        yield None if baseline is not None and tile == ids[baseline + i] else tile
+
+
+def _swaps(route):
+    # md_virtual_init preloads frame 0. A held pose never swaps the pages.
+    visible, other = 0, None
+    for target in route:
+        if target != visible:
+            yield other, target
+            visible, other = target, visible
+
+
+def _cost(ids, size, swaps, burst):
     changed = runs = 0
-    i = 0
-    while i < size:
-        if new[i] == old[i]:
-            i += 1
-            continue
-        runs += 1
-        changed += 1
-        while i+1 < size and new[i+1] != old[i+1] and new[i+1] == new[i]+1:
-            i += 1
-            changed += 1
-        i += 1
+    for old, new in swaps:
+        length = 0
+        prev = None
+        for tile in _changes(ids, size, old, new):
+            if tile is not None:
+                if prev is None or tile != prev + 1 or length == burst:
+                    runs += 1
+                    length = 0
+                changed += 1
+                length += 1
+            prev = tile
     return changed, runs
 
 
-def emit_bank(frames, name, *, canonical=False, holds=None, successors=None, raw=False):
+def transition_cost(ids, size, a, b):
+    """Changed tiles and unbounded runs from a to b on one known page."""
+    return _cost(ids, size, [(a, b)], size)
+
+
+def route_cost(ids, size, route, *, burst=65535):
+    """Return changed tiles and dictionary runs for a sequence of frame IDs.
+
+    Uses pack_bank's ids and tile count per frame. Starts with frame zero
+    visible and an unknown other page. Each request drains and publishes
+    before the next. Excludes preload, refusals and physical DMA splits.
+    """
+    if type(size) is not int or not 1 <= size <= 1024 or not ids or len(ids) % size:
+        raise ValueError("Expected whole frames of native tile indices")
+    if len(ids)//size > 65535 or any(type(i) is not int or not 0 <= i < 65535 for i in ids):
+        raise ValueError("Expected a native dictionary index table")
+    route = _requests(route, len(ids)//size, burst)
+    return _cost(ids, size, _swaps(route), burst)
+
+
+def _pack_runs(tiles, ids, size, route, burst):
+    # Rank dictionary neighbours by how often joining them could save a run.
+    weights = {}
+    for old, new in _swaps(route):
+        prev = None
+        for tile in _changes(ids, size, old, new):
+            if prev is not None and tile is not None and tile != prev:
+                edge = prev, tile
+                weights[edge] = weights.get(edge, 0) + 1
+            prev = tile
+
+    # Join only free endpoints of distinct chains. Original IDs break ties.
+    heads = {i: i for i in range(len(tiles)//32)}
+    tails = heads.copy()
+    links = {}
+    for left, right in sorted(weights, key=lambda e: (-weights[e], e)):
+        if left in tails and right in heads and tails[left] != right:
+            start, end = tails.pop(left), heads.pop(right)
+            heads[start], tails[end] = end, start
+            links[left] = right
+    remap = {}
+    for node in heads:
+        while node is not None:
+            remap[node] = len(remap)
+            node = links.get(node)
+    candidate = tuple(remap[i] for i in ids)
+    # A burst cap can erase predicted savings. Preserve even the bytes on ties.
+    _, before = _cost(ids, size, _swaps(route), burst)
+    _, after = _cost(candidate, size, _swaps(route), burst)
+    if after >= before:
+        return tiles, ids, size
+    return b"".join(tiles[i*32:(i+1)*32] for i in remap), candidate, size
+
+
+def emit_bank(frames, name, *, canonical=False, holds=None, successors=None, raw=False,
+              run_route=None, burst=65535):
     """Emit the C header. Optional keywords add metadata without changing
     the default output: canonical dedupes equal frames behind a logical map,
     holds gives update ticks per logical pose (1..255) and successors the
     next logical pose, both for md_anim_sched.h lookahead. raw stores each
     (canonical) pose contiguously instead of the tile dictionary, so any
-    transition uploads as one span: more ROM, one DMA command per load."""
+    transition uploads as one span: more ROM, one DMA command per load.
+    run_route uses logical indices before canonicalization and does not
+    infer a route from holds or successors. Raw mode ignores reordering."""
     if not re.fullmatch(r"[a-zA-Z][a-zA-Z0-9_]{0,47}", name):
         raise ValueError("Invalid C symbol")
     frames = tuple(frames)
@@ -74,7 +167,13 @@ def emit_bank(frames, name, *, canonical=False, holds=None, successors=None, raw
         successors = tuple(successors)
         if len(successors) != logical or any(not isinstance(n, int) or not 0 <= n < logical for n in successors):
             raise ValueError("Expected one successor index per logical frame")
-    tiles, ids, size = pack_bank(frames)
+    if run_route is not None and (canonical or raw):
+        run_route = _requests(run_route, logical, burst)
+        if raw:
+            run_route = None
+        else:
+            run_route = tuple(canon[i] for i in run_route)
+    tiles, ids, size = pack_bank(frames, run_route=run_route, burst=burst)
     prefix = name.upper()
     lines = ["#pragma once", '#include "astral-md/inc/md_virtual_bank.h"',
              f"enum {{ {prefix}_TILES = {size}, {prefix}_FRAMES = {len(ids)//size}, {prefix}_UNIQUE = {len(tiles)//32} }};"]
