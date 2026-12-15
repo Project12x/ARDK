@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Added optional whole-cel selection for independent facing, action and movement phase. Changing action no longer requires a separate gait clock.
+
 - Added optional animation tree export for Astral MD. Reuse existing AnimationFSM definitions with per-frame events and inherited interrupts while keeping the SGDK generator unchanged.
 
 - `pack_bank` and `emit_bank` can now reorder the tile dictionary for a supplied two-page animation route. Frequent pairs of changed tiles can share an Astral MD transfer when their sources are adjacent. The compiler keeps first-use order unless it counts fewer runs at the requested burst limit. The courier patrol example saved 754 of 10,284 runs with identical storage and tile traffic. Defaults and raw output stay unchanged. See [STATE.md](STATE.md) for the route assumptions and host checks.

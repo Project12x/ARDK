@@ -1,5 +1,24 @@
 # ARDK development state
 
+December 14, active development. Directional layer selection passed a
+compiled host check of 96 heading/action/phase combinations using the
+Wilds bank shape. Consumer checks pending. Private offline Python exporter tools/pipeline/genesis_anim_layers.py
+on clean base cffcbca. Proposed ARDK/animation.layers in
+docs/ACTIVE/ARDK.md and CAPABILITIES.md. Saved index unavailable,
+Markdown sprite attachment search inconclusive. Reuses the existing
+Wilds game/wilds.c 2fa8a86 pose layout. Multipart sockets in
+md_multipart.h and ARDK multipart/model.py still serve separate pieces.
+Whole sprites need only one pose and mirror result. No new dependencies.
+
+ARDK export_layers(name, directions, rows, stride) returns a C header.
+Use a unique C symbol, a list of (bank, boolean mirror) pairs and local
+cel rows indexed by action then phase. Each axis and stride is 1..256.
+Repeated rows share storage. Use md_anim_select(&out, &symbol, facing,
+action, phase) with a caller-owned MdAnimSelection. Success writes
+pose (bank times stride plus local cel) and mirror. Invalid indices
+leave both unchanged. Validate actual art capacity in the game exporter.
+The native lookup has no clock or upload side effects.
+
 ## Animation tree export, December 14
 
 Call tools/pipeline/genesis_anim_tree.py export_tree(fsm, flags) with an
