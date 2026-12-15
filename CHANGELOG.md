@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Added optional animation frame offset tracks. A reused pose can now carry different offsets on each appearance without encoding height in its index.
+
 - Added optional whole-cel selection for independent facing, action and movement phase. Changing action no longer requires a separate gait clock.
 
 - Added optional animation tree export for Astral MD. Reuse existing AnimationFSM definitions with per-frame events and inherited interrupts while keeping the SGDK generator unchanged.

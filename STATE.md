@@ -1,5 +1,21 @@
 # ARDK development state
 
+December 14. Four working game documents passed compiled C99 pose checks.
+Playback evidence pending. Private Python tools/pipeline/genesis_anim_document.py
+on clean base 381fe54. Pending ARDK/animation.offset-track in
+docs/ACTIVE/ARDK.md and CAPABILITIES.md. Saved index unavailable,
+central animation track search inconclusive. Reuses AnimationFSM and
+md_anim_tree.h. No external dependencies.
+
+Use export_document(data) on a decoded AnimationFSM JSON object. Add
+metadata.flags mapping names to bit masks. Set each state's metadata.tracks
+to a map from a track name to [x,y] signed pixel pairs per cel. Omitted
+states get zero offsets. The emitted tree is unchanged. Up to 16 optional
+tracks use two ROM bytes per cel each plus descriptors. No RAM clock.
+Sample md_anim_offset(&player, &treeName_trackName) after md_anim_step.
+Use the same tree for both. Apply facing locally and publish offsets with
+the accepted pose. Do not trigger gameplay on repeated display reads.
+
 December 14, active development. Directional layer selection passed a
 compiled host check of 96 heading/action/phase combinations using the
 Wilds bank shape. Consumer checks below. Private offline Python exporter tools/pipeline/genesis_anim_layers.py
