@@ -11,7 +11,7 @@ Direct file picker, actual downloads, sprite sheet review and human UI
 acceptance remain open. The compiler remains authoritative.
 
 December 14. Four working game documents passed compiled C99 pose checks.
-Playback evidence pending. Private Python tools/pipeline/genesis_anim_document.py
+Playback checks below. Private Python tools/pipeline/genesis_anim_document.py
 on clean base 381fe54. Pending ARDK/animation.offset-track in
 docs/ACTIVE/ARDK.md and CAPABILITIES.md. Saved index unavailable,
 central animation track search inconclusive. Reuses AnimationFSM and
@@ -152,3 +152,20 @@ and Astral MD c005e58e5c8c20fefac912255e35639c2fd095f5 are pinned in each engine
 - Kite Coast 5e53466e52652158151d94614fa5c50f17601b2d, tools/kite_coast/main.c, 768 choices, 1759 sampled fields across five intervals, docs/COURIER.md.
 - Heavy Freight c190aea5bb26c9c6413d5db209ac67be6c3c5682, src/freight.c, 30 choices, 1526/1696 fields, docs/*3a6c25a1-freight.json. Isolated Mode 1 profile.
 The emulator checks found no overflow in those intervals. Sanctuary f06c97d uses the earlier tree without this selector. No hardware claims.
+
+## Offset tracks in the four game exporters
+
+Animation pins in engines.lock.json point to Astral MD a6de9b47c331b8f5bc4033e3b66f88632e4c1c9a
+and ARDK 90d01e3d519ba571d8c4434568d25bb9af52d0f6.
+All four authoring documents passed C99 table checks. Headless Edge
+exercised the ARDK 74dd6c1 editor with injected File objects. The captured
+JSON download blobs matched the edited models and compiled successfully.
+Native file dialogs, physical downloads and art alignment in the editor
+are unverified. See each local revision's STATE.md for replay limits.
+
+- clockwork-sanctuary b29f2b87974e95a214b532099c6795dedfe27688 game/wolf_tree.json, 707 carried fields, 6385 updates.
+- epoch-wilds d9d82833c4dccf9dfcf41ef379ff971d9e149a08 game/wolf.json, 5254 updates including 604 paused.
+- kite-coast a365b7315ac58473adfd1c1a08f3988ecab0fbfc tools/kite_coast/courier.json, sole checked over 1759 sampled fields.
+- heavy-freight 67970221afc63218b925e78b062d61aeee5d92ee assets/showcases/freight/production/trooper.json, 1526 and 1696 fields in isolated Mode 1.
+
+Emulator evidence only. No new sprite allocation is required by the track sampler.
