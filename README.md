@@ -10,6 +10,15 @@ In the shared Tiled project open orchard.tmj, field.tmj, kite-coast.tmx or freig
 
 Select a clip and step exposures or play at nominal 60 Hz. Select Hit, Hurt or Attach to drag the center over a reference pose. Enter optional box half sizes numerically. Clear an optional field to disable it. Press Enter to apply changes in memory. Reset from disk restores this exposure from the opened snapshot. Save package updates the source JSON after a stale-file check. Rebuild via Tiled. Use the game exporter for new art or changing pose IDs. A game may reserve an event bit or require a specific total duration.
 
+For a first edit, keep the total ticks fixed and move one attachment by a pixel. Compare the candidate before saving, then rebuild the saved map with **Build and Run current room**. Check the game result at the event tick. A centered reference cell shows one pose and heading. The live renderer can combine several parts, mirror them or adjust them to match terrain.
+
+| Game | Map | Package | Example |
+| --- | --- | --- | --- |
+| Clockwork Sanctuary | game/orchard.tmj | game/hero/character.json | cut, adjust contact half-width |
+| Epoch Wilds | game/field.tmj | game/hero/character.json | cut, keep eight ticks and one pulse |
+| Kite Coast | assets/original_room/kite-coast.tmx | assets/courier/character.json | give, move the spool attachment |
+| Heavy Freight | assets/showcases/freight/production/freight.tmx | assets/showcases/freight/production/hero/character.json | aim, inspect upper-body recoil |
+
 Compare in Studio writes a new review take under a chosen folder. Saved and Candidate must have equal duration. The Reference and Attach landmarks compare signed offsets from the two packages, absent points default to pivot. The reported shift is a difference from the saved value. Check actual ink registration separately. Candidate JSON is retained in the take. Return to ARDK to save an approved edit.
 
 The desk accepts a same-directory poses.png (or sources.sheet) of horizontal square cells indexed by pose, or individual sources.pose0, pose1 etc. The pivot is the cell center. Native gameplay can layer the upper and lower body independently, resolve facing and apply elevation. The contact editor uses a single reference, so verify actual combat in the game.

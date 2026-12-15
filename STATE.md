@@ -1,5 +1,18 @@
 # ARDK development state
 
+2026-12-15. Character package integration at 269d7d59e007cdbf3584578135dea1495ee8d4ca. Pending ARDK/animation.editor in docs/ACTIVE/ARDK.md and CAPABILITIES.md. The four local engines.lock.json files selected tools/character.py at aa160b28253b2964ebd2a067e5d2644ac4468a41 and inc/md_character.h at Astral MD e748d77181d5ec55dd849adc92baffb73f2948ba. The compiler runs offline. The C header samples the clip in game ticks. Game adapters own the pose banks, action restrictions, hit resolution and sound dispatch.
+
+Headless Edge passed assembly load, scene load, Y placement and clear on all four preview/actor.assembly.json exports. At Y 144 over the same 33-sprite Sanctuary docs/warden-h40.json capture, the opening poses reached these totals, peak line entries and peak line tile columns.
+
+| Assembly | Total | Entries | Columns |
+| --- | ---: | ---: | ---: |
+| Sanctuary wolf | 34 | 14 | 38 |
+| Wilds wolf | 34 | 14 | 38 |
+| Kite courier | 35 | 14 | 38 |
+| Freight trooper | 36 | 15 | 40 |
+
+These are additive placement estimates for individual assemblies. They retain every captured sprite. Use each game's own replay for actual scene pressure. The separate character desk uses centered reference sheets. Manual editor acceptance and physical hardware remain open.
+
 2026-12-15. Active development over 76014e6aa9736a2722030d50b747da3789466e0e. Pending ARDK/animation.editor in docs/ACTIVE/ARDK.md and CAPABILITIES.md. tools/character_desk.py, Python/Tk 8.6 and existing Pillow. Tiled 49474facaa5ac02ee0460e923b73849d61fb89ba supplies paths and clip. All four live maps passed hidden Tk selection, stepping, drag, scratch saves and rejection after external writes. Used the existing CLI and installed Tk to avoid a new authoring dependency. Context7 absent, reviewed official Python tkinter and Pillow ImageTk docs. Studio CLI studio/pose_rig.gd and studio/sheet_format.gd reviewed at 567a9dc (grid edits underway), Suite observed at fcf5b8446035eb823f4f92dfaa2d7ab5eced3a3c after tests. Godot stable reported the deliberate three-pixel shift in four game takes. Existing wolf-carry rig detected seven pixels and preserved the actor budget. This snapshot review does not claim live synchronization or manual acceptance. Game builds pin aa160b2 for standalone compilation only. Use the full current checkout for interactive preview.
 
 2026-12-15. Pending ARDK/animation.editor in docs/ACTIVE/ARDK.md and CAPABILITIES.md. Browser scene estimate over aa160b28253b2964ebd2a067e5d2644ac4468a41, active development. Verified Sanctuary docs/warden-h40.json field 4006 against Astral tools/md_sat_audit.py at 0a4b4aa. 33 total, 13 entries and 34 columns per line became 34/14/38 with the wolf at Y144. 64x64 overload flagged line 128. Node DOM and canvas simulations, no browser or hardware assertion.
