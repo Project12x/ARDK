@@ -1,5 +1,25 @@
 # ARDK development state
 
+## Animation tree export, December 14
+
+Call tools/pipeline/genesis_anim_tree.py export_tree(fsm, flags) with an
+animation_fsm.AnimationFSM and a mapping of condition names to distinct
+single bits in a 16-bit mask. Use a unique non-keyword C name for the graph.
+Each state accepts metadata frames as (pose, ticks 1..255, event mask)
+triples, defaulting to anim_index for one tick. Optional metadata parent
+inherits rules. Higher priority wins, local rules win ties. Conditions are
+flag names, !flag, true or anim_complete on a one-shot. Use event bits
+instead of callbacks. Maximum 256 states, 255 cels and 255 rules per state.
+Compile returned header with Astral MD db231f85442b917b6eda65fcfeff57456580a99b.
+Three Python tests and a native C99 inherited damage interrupt passed.
+Existing SGDK generation unchanged. No new dependencies.
+
+Pending ARDK/animation.tree-export for docs/ACTIVE/ARDK.md and CAPABILITIES.md.
+Offline private Python, 985e780587523cc912bc37d760352e1c015b7063 reuses our
+existing AnimationFSM. Saved index unavailable, Markdown animation tree
+search inconclusive. Sanctuary planned. Game and hardware acceptance pending.
+
+
 ## Virtual sprite banks, 2026-12-14
 
 Active development. The offline Python packer now supports an optional layout
