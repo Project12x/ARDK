@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Added optional animation tree export for Astral MD. Reuse existing AnimationFSM definitions with per-frame events and inherited interrupts while keeping the SGDK generator unchanged.
+
 - `pack_bank` and `emit_bank` can now reorder the tile dictionary for a supplied two-page animation route. Frequent pairs of changed tiles can share an Astral MD transfer when their sources are adjacent. The compiler keeps first-use order unless it counts fewer runs at the requested burst limit. The courier patrol example saved 754 of 10,284 runs with identical storage and tile traffic. Defaults and raw output stay unchanged. See [STATE.md](STATE.md) for the route assumptions and host checks.
 
 - Multipart band occupancy records (`tools/pipeline/multipart/occupancy.py`, Sprint 2.7). Each cel gets one deduplicated record of its 8-line band charges for Astral MD's `md_sat_budget.h`, valid at all eight vertical alignments, because a cel's rectangles share one alignment. The report adds an `occupancy` summary, and `emit_header(..., occupancy_tables=True)` emits the tables; the default header is byte-identical. Why: the census named per-pose band occupancy as ARDK's part of sprite admission. Measured: Joe has 28 cels in 17 records (272 bytes) and the grunt 12 cels in 5 records (92 bytes). No runtime consumer yet, because the 68000 census bounds the gain to a few scanlines per actor (docs/GENESIS_MULTIPART.md). Tests compare records with per-rectangle charging in Python and the emitted C tables with `sat_build_band_budget`.
