@@ -73,6 +73,36 @@ function prepareAssembly(data) {
     return {views,bitmap};
 }
 
+// Estimate the whole actor in native pixels, independent of zoom and camera.
+// A split every four tiles adds SAT entries vertically but leaves each
+// covered scanline's horizontal demand unchanged, including clear pixels.
+function actorH40(rectangles){
+    let total=0, tiles=0, peakSprites=0, peakColumns=0;
+    const bands=rectangles.map(({y,width,height})=>{
+        const columns=Math.ceil(width/8), rows=Math.ceil(height/8);
+        const sprites=Math.ceil(columns/4);
+        total+=sprites*Math.ceil(rows/4);
+        tiles+=columns*rows;
+        return {top:y,bottom:y+rows*8,sprites,columns};
+    });
+    // Demand can rise only at a top edge. Poses contain at most 16 parts.
+    for(const {top} of bands){
+        let sprites=0, columns=0;
+        for(const band of bands){
+            if(top>=band.top&&top<band.bottom){
+                sprites+=band.sprites;
+                columns+=band.columns;
+            }
+        }
+        peakSprites=Math.max(peakSprites,sprites);
+        peakColumns=Math.max(peakColumns,columns);
+    }
+    const over=total>80||peakSprites>20||peakColumns>40;
+    return "H40 actor estimate"+(over?" · OVER LIMIT":"")+" · "+total+"/80 sprites"+
+        " · Line peaks "+peakSprites+"/20 sprites, "+peakColumns+"/40 columns"+
+        " · Full upload "+tiles+" tiles ("+tiles*32+" B)";
+}
+
 function drawAssembly(ctx,bank,view,phase,state,frame,z){
     const pose=state.metadata.frames[frame][0], active=state.metadata.windows?.[frame]||0;
     const parts=view.poses.get(pose);
@@ -95,7 +125,8 @@ function drawAssembly(ctx,bank,view,phase,state,frame,z){
     const cx=(right-left)*z<=368?origin(192,left,right):192-Math.round((left+right)*z/2);
     const cy=(bottom-top)*z<=272?origin(144,top,bottom):144-Math.round((top+bottom)*z/2);
     ctx.fillStyle="#3c3e42";ctx.fillRect(cx,0,1,288);ctx.fillRect(0,cy,384,1);
-    let count=0, clipped=false;
+    const rectangles=[];
+    let clipped=false;
     for(const part of parts){
         if((part.phase!==undefined&&phase!==part.phase)||(active&part.forbid)||
            (active&part.require)!==(part.require||0))continue;
@@ -112,8 +143,8 @@ function drawAssembly(ctx,bank,view,phase,state,frame,z){
         ctx.scale(part.flipX?-z:z,part.flipY?-z:z);
         ctx.drawImage(image,0,0);
         ctx.restore();
-        count++;
+        rectangles.push({y,width:image.width,height:image.height});
     }
-    return view.name+" · Pose "+pose+" · "+count+" visible parts"+
-        (view.phases>1?" · Phase "+phase:"")+(clipped?" · Reduce zoom to see all parts":"");
+    return view.name+" · Pose "+pose+" · "+rectangles.length+" visible parts"+
+        (view.phases>1?" · Phase "+phase:"")+(clipped?" · Reduce zoom to see all parts":"")+" · "+actorH40(rectangles);
 }

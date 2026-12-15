@@ -41,6 +41,12 @@ class Timing(unittest.TestCase):
 
     def test_pivot_and_return(self):
         bridge.prepare(self.args)
+        budget = bridge.read(self.args.folder / "md-budget.json")
+        self.assertEqual(budget["sheet_sha256"], bridge.digest(self.args.folder / "actor.png"))
+        self.assertEqual(budget["frames"], [dict(sprites=1, line_sprites=1,
+            line_columns=1, tiles=1, dma_bytes=32)] * 2)
+        self.assertEqual(bridge.pressure([(0, 33, 33), (39, 8, 8)]),
+            dict(sprites=5, line_sprites=3, line_columns=6, tiles=26, dma_bytes=832))
         with bridge.Image.open(self.args.folder/"actor.png") as im:
             self.assertEqual(im.getpixel((64, 62)), (255, 0, 0, 255))
             self.assertEqual(im.getpixel((193, 64)), (255, 0, 0, 255))

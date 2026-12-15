@@ -2,6 +2,28 @@
 
 ## Animation editor
 
+### Draw a part, add an exposure and place attachments
+
+Use the local tools in [the authoring lock](tools/animation-tools.lock.json). Keep a fresh game assembly and an empty work folder. The optional stdio server runs under Python with mcp==2.3.0. Configure your MCP client to launch the following command from the ARDK checkout, substituting absolute paths.
+
+```powershell
+python -B tools/aseprite_mcp.py ASSEMBLY.json IMAGE_ID EMPTY_DIRECTORY --aseprite D:/Tools/Aseprite/1.3.18.6/aseprite.exe
+```
+
+Call `read_part` for the exact ink table and rows. Send `draw_pose` a rows array with one hex digit per pixel, 0 clear. This single-part tool accepts no caller scripts or output paths. Aseprite batch writes edited.aseprite, reopens it and returns edited.png. To revise manually, save a copy of the master and export a same-size PNG with the same inks. The separate aseprite-live-mcp 0.2.0 environment can inspect one or more masters via `python -B tools/aseprite_inspect.py --exe EXE --scratch DIR MASTER.aseprite`. It uses headless stdio with a disposable task directory. No live relay or trusted extension is required.
+
+Example from the Heavy Freight checkout using the pre-edit kick assembly at ed18071. Use fresh output names and the actual current part and free pose numbers on later revisions.
+
+```powershell
+$t = 'D:/Code/RetroDev/ardk/tools'
+py -3.12 -B "$t/author_animation.py" apply preview/actor.assembly.json candidate --image light1 --edited edited.png --state kick --split 1 --pose 25 --after-ticks 1 --replacement lightStar --track muzzle 2 -21 24 --track lift 2 2 0
+py -3.12 -B "$t/author_animation.py" correct candidate/actor.assembly.json variant --image lightStar --state kick --add-track glint --track glint 2 -1 2
+```
+
+`apply` splits a hold across all views, swaps the named drawing only on the new pose and keeps the entry pulse on the first cel. Other facings inherit their current drawing. `correct` accepts an optional --edited PNG affecting every use of that part. Track edits use zero-based post-split indices and signed pixel pairs. Adding a channel starts it at zero. Assign the channel in the game's presentation code or assembly parts to move something.
+
+Use candidate/tree.json with --assembly candidate/actor.assembly.json in both Studio commands below. The assembly editor refreshes H40 estimates with the visible parts on every redraw. Studio reads md-budget.json on motion/2 for the prepared view and phase. It counts padded 8px columns, up to 4×4 tiles per sprite, 80 sprites total, 20 per line and 40 columns per line. Full upload bytes assume every tile changes. Check actual residency, DMA and whole-scene pressure in the native replay. Reprepare after any drawing, exposure or track edit. Adopt part.json through the game art bake and the reviewed tree through its animation exporter. A saved drawing by itself never changes a ROM.
+
 ### Direct a character in Production Suite
 
 Work from the standalone game checkout. Regenerate its `preview/actor.assembly.json` first (see the game's HOWTO). Use an unused folder for each take. The bridge reads the real indexed parts, orientation, masks and offsets for one selected state, view and phase. It creates a private Studio production with the original and proposed holds on the same fixed-pivot strip.
@@ -17,7 +39,7 @@ The example assumes a 12-tick, six-exposure plant. View and phase count from zer
 
 Open the folder in Animation & Character Studio with the Mega Drive profile. Compare motion/2 with motion/1. Edit the Directed variant's tick values in motion.sprite.json, or use Check model, Correct clip and Director's Set ms to adjust motion/2. Pass a saved timing-only `.correction.json` with `review --recipe PATH`. Whole milliseconds must represent 60 Hz ticks within half a millisecond (17, 33, 50, 67 …). Zero in a correction keeps the source exposure. Paint layers require separate art export. The automatic model page is a first-pose reference only.
 
-Review invokes Studio's real headless pixel comparison and Director timelines via Godot 4.8 beta 2. Use `--godot` and `--studio` for alternate trusted local installations. The bridge rejects stale source digests, mismatched cells and changed total length. It validates a new ARDK document through the existing native exporter. Compare the candidate against the source, adopt only the selected timing changes, regenerate the assembly and build from Tiled. Events follow their cels, so check contact and cue timing in game. Retain the source revision and printed receipt to replay this take. For another pass prepare a new folder from the newly matched tree and assembly.
+Review invokes Studio's real headless pixel comparison and Director timelines via Godot 4.8 stable. Use `--godot` and `--studio` for alternate trusted local installations. The bridge rejects stale source digests, mismatched cells and changed total length. It validates a new ARDK document through the existing native exporter. Compare the candidate against the source, adopt only the selected timing changes, regenerate the assembly and build from Tiled. Events follow their cels, so check contact and cue timing in game. Retain the source revision and printed receipt to replay this take. For another pass prepare a new folder from the newly matched tree and assembly.
 
 ### Preview an assembled actor
 

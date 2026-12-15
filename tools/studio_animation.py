@@ -33,7 +33,7 @@ def state_frames(doc, state):
     return next(s["metadata"] for s in doc["states"] if s["name"] == state)
 
 
-def sheet(bank, meta, view, phase):
+def sheet(bank, meta, view, phase, budgets=None):
     """Use the assembly viewer's part order, cue masks and signed projections."""
     frames = meta["frames"]
     check(1 <= len(frames) <= 64 and 0 <= phase < view.get("phases", 1), "Invalid size or phase")
@@ -43,6 +43,7 @@ def sheet(bank, meta, view, phase):
         parts = view["poses"][str(pose)]
         check(1 <= len(parts) <= 16, "Invalid part count")
         cell = {}
+        sizes = []
         for part in parts:
             required = part.get("require", 0)
             if (part.get("phase", phase) != phase or active & part.get("forbid", 0)
@@ -62,6 +63,7 @@ def sheet(bank, meta, view, phase):
             rows, palette = image["rows"], image["palette"]
             check(1 <= len(rows) <= 128 and 1 <= len(rows[0]) <= 128
                   and 1 <= len(palette) <= 16, "Invalid image")
+            sizes.append((y, len(rows[0]), len(rows)))
             colors = [tuple(bytes.fromhex(c)) + (255,) for c in palette]
             check(all(len(c) == 4 for c in colors), "Invalid RGB")
             for dy, row in enumerate(reversed(rows) if part.get("flipY") else rows):
@@ -74,12 +76,30 @@ def sheet(bank, meta, view, phase):
                         cell[px, py] = colors[int(ink, 16)]
         check(cell, f"Empty pose {pose}")
         cells.append(cell)
+        if budgets is not None:
+            budgets.append(pressure(sizes))
     # One shared pivot across exposures prevents crop-induced foot drift.
     result = Image.new("RGBA", (128 * len(cells), 128))
     for i, cell in enumerate(cells):
         for (x, y), color in cell.items():
             result.putpixel((128 * i + 64 + x, 64 + y), color)
     return result
+
+
+def pressure(sizes):
+    """Estimate the assembled actor in isolation using padded 4x4-tile cuts."""
+    lines = {}
+    sprites = tiles = 0
+    for y, width, height in sizes:
+        w, h = (width + 7) // 8, (height + 7) // 8
+        across = (w + 3) // 4
+        sprites += across * ((h + 3) // 4)
+        tiles += w * h
+        for line in range(y, y + h * 8):
+            count, cols = lines.get(line, (0, 0))
+            lines[line] = count + across, cols + w
+    return dict(sprites=sprites, line_sprites=max(n for n, _ in lines.values()),
+                line_columns=max(c for _, c in lines.values()), tiles=tiles, dma_bytes=32 * tiles)
 
 
 def model(folder, subject, image):
@@ -107,7 +127,8 @@ def prepare(args):
     original = [row[1] for row in frames]
     check(len(args.ticks) == len(original) and sum(args.ticks) == sum(original) <= 600
           and all(1 <= n <= 255 for n in args.ticks), "Match cel count and total ticks")
-    image = sheet(bank, meta, view, args.phase)
+    budgets = []
+    image = sheet(bank, meta, view, args.phase, budgets)
     variants = []
     for name, ticks in (("Original", original), ("Directed", args.ticks)):
         exposures = [dict(cell=i, ticks=t, cues={"Pose": str(frames[i][0])})
@@ -121,6 +142,8 @@ def prepare(args):
         cell=[128, 128], anchor=[64, 64], scale=1, view_height=128,
         features=["Contact", "Weight"], event="State entry", event_tick=0, variants=variants))
     model(folder, doc["name"], image)
+    write(folder / "md-budget.json", dict(schema="ardk-md-budget/1", clip="motion/2",
+          sheet_sha256=digest(folder / "actor.png"), frames=budgets))
     write(folder / "binding.json", dict(state=args.state, view=view["name"], phase=args.phase,
           tree=digest(args.tree), assembly=digest(args.assembly), sheet=digest(folder / "actor.png")))
 
@@ -201,7 +224,7 @@ def main():
     take.add_argument("--recipe", type=Path, help="Studio timing-only .correction.json for motion/2")
     take.add_argument("--output", type=Path, required=True)
     take.add_argument("--studio", type=Path, default=Path("D:/Code/ProductionSuite/studio"))
-    take.add_argument("--godot", type=Path, default=Path("D:/Tools/Godot/4.8-beta2/Godot_v4.8-beta2_win64_console.exe"))
+    take.add_argument("--godot", type=Path, default=Path("D:/Tools/Godot/4.8-stable/Godot_v4.8-stable_win64_console.exe"))
     args = parser.parse_args()
     try:
         (prepare if args.action == "prepare" else review)(args)
