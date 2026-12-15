@@ -138,7 +138,13 @@ function draw() {
     const [fx,fy]=placing?[1,0]:el("heading").value.split(",").map(Number);
     const px=x*fx,py=y+x*fy;
     const anchor=placing||el("placement").selectedIndex===1;
-    const dx=192+(anchor?0:px*z),dy=144+(anchor?0:py*z);
+    // Some sockets are relative to a moving body, others to a fixed foot.
+    // Avoid adding the same displacement twice when inspecting the body.
+    const origin=el("origin").value;
+    const [u,v]=anchor&&!placing&&origin!==selectedTrack?
+        (state().metadata.tracks?.[origin]?.[fi]||[0,0]):[0,0];
+    const bx=u*fx,by=v+u*fy;
+    const dx=192+(anchor?bx:px)*z,dy=144+(anchor?by:py)*z;
     ctx.fillStyle="#3c3e42";ctx.fillRect(192,0,1,288);ctx.fillRect(0,144,384,1);
     let valid=false;
     if(sheet) {
@@ -153,13 +159,15 @@ function draw() {
         ctx.fillStyle="#e3e2dd";ctx.font="16px Consolas";ctx.textAlign="center";ctx.fillText("Cel "+pose,dx,dy+5);
     }
     if(anchor && current){
-        const ox=192+px*z,oy=144+py*z;
+        const ox=dx+px*z,oy=dy+py*z;
         ctx.fillStyle="#17181a";ctx.fillRect(ox-5,oy-5,11,11);
         ctx.fillStyle="#e6e6e3";ctx.fillRect(ox-4,oy,9,1);ctx.fillRect(ox,oy-4,1,9);
     }
     el("hint").textContent=(valid?"Grid preview":sheet?"Cel outside grid":"Load a PNG grid for pixel preview")+
         (current?" · "+current[0]+" ("+x+", "+y+") → ("+px+", "+py+") px":
-         selectedTrack?" · "+selectedTrack+" absent · neutral":"")+" · Raw cel before game mapping";
+         selectedTrack?" · "+selectedTrack+" absent · neutral":"")+
+        (anchor&&!placing&&origin?(origin===selectedTrack?" · Same track, using fixed origin":
+         " · From "+origin+" → ("+(bx+px)+", "+(by+py)+") px"):"")+" · Raw cel before game mapping";
     el("seek").value=tick;
     el("clock").textContent="Tick "+(tick+1)+" / "+total()+" · Frame "+(fi+1);
 }
@@ -216,7 +224,7 @@ function renderGraph(){
 el("map").ontoggle=()=>{if(doc)renderGraph();};
 function render(){
     const active=!!doc;
-    for(const id of ["save","placement","heading","mode","step","reset","play","seek","duplicate","remove","add","art","track","aim"]) el(id).disabled=!active;
+    for(const id of ["save","origin","placement","heading","mode","step","reset","play","seek","duplicate","remove","add","art","track","aim"]) el(id).disabled=!active;
     el("undo").disabled=!historyStack.length;
     if(!active)return;
     const s=state(), fs=frames(), f=fs[fi];
@@ -247,7 +255,16 @@ function render(){
     if(!selectedTrack||(!simulate&&!trackNames.includes(selectedTrack)))selectedTrack=trackNames[0];
     const present=trackNames.includes(selectedTrack);
     if(!present)placing=false;
+    const origin=el("origin");
+    if(!simulate){
+        const previous=origin.value;
+        const names=new Set(doc.states.flatMap(s=>Object.keys(s.metadata.tracks||{})));
+        origin.replaceChildren(new Option("Fixed",""));
+        for(const key of names)origin.append(new Option(key,key));
+        if(names.has(previous))origin.value=previous;
+    }
     el("heading").disabled=el("placement").disabled=placing;
+    origin.disabled=placing||!el("placement").selectedIndex;
     el("aim").disabled=!present;
     el("aim").setAttribute("aria-pressed",placing);
     el("canvas").style.cursor=placing?"crosshair":"default";
@@ -320,14 +337,18 @@ el("play").onclick=()=>{
     timer=setInterval(advance,1000/+el("hz").value);
 };
 el("hz").onchange=stop;
-el("heading").onchange=el("placement").onchange=draw;
+el("heading").onchange=el("origin").onchange=draw;
+el("placement").onchange=()=>{
+    el("origin").disabled=!el("placement").selectedIndex;
+    draw();
+};
 for(const key of Object.keys(grid)) control(el("grid"),key,grid[key],key==="start"?0:1,
     key==="start"?65535:key==="zoom"?12:512,v=>{grid[key]=v;if(doc)draw();});
 function load(d) {
     validate(d);leavePreview();doc=d;
     el("mode").replaceChildren(new Option("Selected clip"),new Option("Live flags"));
     for(const take of d.metadata.previews||[])el("mode").append(new Option(take.name));
-    el("heading").selectedIndex=el("placement").selectedIndex=0;
+    el("origin").selectedIndex=el("heading").selectedIndex=el("placement").selectedIndex=0;
     si=d.states.findIndex(s=>s.name===d.initial_state);
     tick=fi=0;selectedTrack=null;placing=false;historyStack=[];changed=false;sheet=null;render();message("Opened "+d.name+" · "+d.states.length+" states");
 }

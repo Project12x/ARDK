@@ -1,5 +1,12 @@
 # ARDK development state
 
+2026-12-14 ARDK/animation.editor delta on b9d0247, pending docs/ACTIVE/ARDK.md
+and CAPABILITIES.md. Optional moving origin in tools/animation_editor.js
+and animation_editor.html. Checked canvas calls against Wilds game/wolf.json
+during the jaw pass over a3682a3, including up-left and right projections,
+and verified no doubled lift when inspecting the origin. One parent offset,
+no orientation inheritance. Editor preview only. No export changes.
+
 2026-12-14 ARDK/animation.editor on c53896c, pending docs/ACTIVE/ARDK.md
 and CAPABILITIES.md. Local HTML transition map uses previewRules in
 tools/animation_preview.js for both graph navigation and playback.

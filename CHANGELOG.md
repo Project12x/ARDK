@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Point origin can follow a second track. This previews attachments relative to an animated body without baking movement into both tracks.
+
 - Added a transition map that follows playback and links inherited conditions to their source rules. Uses the preview player's priority order.
 
 - Added eight-direction attachment previews. Missing tracks stay neutral during playback so another point cannot silently take over between clips.

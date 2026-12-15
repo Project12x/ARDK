@@ -29,6 +29,14 @@ During playback a missing selected track stays neutral. **Place point**
 always edits raw coordinates. A vertical projection cannot be inverted
 unambiguously. These view settings are local and never enter the JSON.
 
+For a point on a moving cel, set **Point origin** to the body track.
+In Wilds, select leap, choose muzzle, then choose Attachment point and
+origin lift. The cel moves with lift and the cross follows the jaw.
+At the fourth leap frame facing up left, the body is at (-6,-15)
+and the jaw is at (-16,-22) pixels relative to the preview center.
+Keep Fixed for absolute sockets. Selecting the origin itself shows its
+own displacement once. Place point works on the selected local pair.
+
 Optionally load a local uniform PNG grid. Set width and height in pixels,
 the first cel index in start, and integer zoom. The preview shows raw
 row-major cels. It cannot reproduce game-specific pose numbers, split
