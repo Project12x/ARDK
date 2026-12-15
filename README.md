@@ -2,6 +2,19 @@
 
 ## Animation editor
 
+### Author a gameplay clip
+
+Run `py -3.12 -B tools/character.py character.json generated.h`. Include the resulting header with Astral MD inc/md_character.h. Keep the JSON in source control and edit that file between builds.
+
+```json
+{"schema":"md-character/1","name":"hero","clips":{"reach":[
+  {"pose":0,"ticks":2},
+  {"pose":1,"ticks":3,"event":1,"attach":[15,-3],"hit":[13,-3,7,5],"hurt":[0,0,4,8]}
+]}}
+```
+
+The compiler emits hero_reach and HERO_REACH_TICKS. Sample the zero-based tick via md_character_sample(&hero_reach, tick, dx, dy). Direction signs project the forward component on both axes, then the down component adds to Y. Boxes are [forward, down, half width, half height] in pixels, inclusive, with positive radii. Omitted boxes are inactive. The consumer checks elevation, target identity, cooldown and interruptions. Only dispatch event bits once on the entering tick of an exposure. The caller chooses the MegaSound cue and controls pause or looping. Optional sources is a dictionary of relative source paths by role, omitted from the ROM. Keep clip names unique ignoring ASCII case. Up to 128 clips, 255 exposures per clip and 255 ticks per exposure.
+
 ### Draw a part, add an exposure and place attachments
 
 Use the local tools in [the authoring lock](tools/animation-tools.lock.json). Keep a fresh game assembly and an empty work folder. The optional stdio server runs under Python with mcp==2.3.0. Configure your MCP client to launch the following command from the ARDK checkout, substituting absolute paths.

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Compile contact geometry, attachment offsets and entry events together so pose timing edits cannot leave collision windows on the old clock. This optional build step leaves the existing animation tree ABI intact.
+
 - Add indexed Aseprite edits, pose splits and named attachment authoring. Preserving entry cues avoids repeated gameplay signals on a split hold. The assembly preview updates H40 estimates while scrubbing and Studio can show the same per-exposure costs. Pin the offline tools and move the default review to Godot 4.8 stable.
 
 - Bring assembled actors into Production Suite and read Director timing back as a separate ARDK candidate. A fixed pivot keeps body motion visible and equal state lengths protect action cadence. The ROM exporter and player ABI are unchanged.
