@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Open the selected Tiled actor in a native contact editor. Drag boxes or the attachment, check entry bits and holds, and compare proposed motion with saved coordinates in Production Suite before committing to a rebuild.
+
 - Load a captured sprite table in the assembly editor. Moving a pose over a crowded scanline now exposes combined H40 pressure and the first overloaded line.
 
 - Compile contact geometry, attachment offsets and entry events together so pose timing edits cannot leave collision windows on the old clock. This optional build step leaves the existing animation tree ABI intact.

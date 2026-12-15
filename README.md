@@ -6,6 +6,14 @@ Under **Scene SAT** in the assembly preview load a JSON array of [screen Y, size
 
 ### Author a gameplay clip
 
+In the shared Tiled project open orchard.tmj, field.tmj, kite-coast.tmx or freight.tmx and choose **Preview MDActor in ARDK**. Standalone equivalent from ARDK is `py -3.12 -B tools/character.py PATH/character.json --preview cut`. Use an existing clip, such as wind for the courier or aim for Freight.
+
+Select a clip and step exposures or play at nominal 60 Hz. Select Hit, Hurt or Attach to drag the center over a reference pose. Enter optional box half sizes numerically. Clear an optional field to disable it. Press Enter to apply changes in memory. Reset from disk restores this exposure from the opened snapshot. Save package updates the source JSON after a stale-file check. Rebuild via Tiled. Use the game exporter for new art or changing pose IDs. A game may reserve an event bit or require a specific total duration.
+
+Compare in Studio writes a new review take under a chosen folder. Saved and Candidate must have equal duration. The Reference and Attach landmarks compare signed offsets from the two packages, absent points default to pivot. The reported shift is a difference from the saved value. Check actual ink registration separately. Candidate JSON is retained in the take. Return to ARDK to save an approved edit.
+
+The desk accepts a same-directory poses.png (or sources.sheet) of horizontal square cells indexed by pose, or individual sources.pose0, pose1 etc. The pivot is the cell center. Native gameplay can layer the upper and lower body independently, resolve facing and apply elevation. The contact editor uses a single reference, so verify actual combat in the game.
+
 Run `py -3.12 -B tools/character.py character.json generated.h`. Include the resulting header with Astral MD inc/md_character.h. Keep the JSON in source control and edit that file between builds.
 
 ```json
