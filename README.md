@@ -2,6 +2,23 @@
 
 ## Animation editor
 
+### Direct a character in Production Suite
+
+Work from the standalone game checkout. Regenerate its `preview/actor.assembly.json` first (see the game's HOWTO). Use an unused folder for each take. The bridge reads the real indexed parts, orientation, masks and offsets for one selected state, view and phase. It creates a private Studio production with the original and proposed holds on the same fixed-pivot strip.
+
+```powershell
+$bridge = 'D:/Code/RetroDev/ardk/tools/studio_animation.py'
+$tree = 'assets/showcases/freight/production/trooper.json'
+py -3.12 -B $bridge prepare $tree review/landing --state plant --view 0 --ticks 1 1 4 3 2 1
+py -3.12 -B $bridge review $tree review/landing --output review/landing/candidate.json
+```
+
+The example assumes a 12-tick, six-exposure plant. View and phase count from zero. Use 1–255 ticks per cel, up to 64 cels and 600 total ticks. The two variants must have identical total duration. Stay within 64 pixels of the pivot on either side. This is one sampled view with fixed phase. Game-driven stride, occlusion, actual hits and sprite admission still require a replay.
+
+Open the folder in Animation & Character Studio with the Mega Drive profile. Compare motion/2 with motion/1. Edit the Directed variant's tick values in motion.sprite.json, or use Check model, Correct clip and Director's Set ms to adjust motion/2. Pass a saved timing-only `.correction.json` with `review --recipe PATH`. Whole milliseconds must represent 60 Hz ticks within half a millisecond (17, 33, 50, 67 …). Zero in a correction keeps the source exposure. Paint layers require separate art export. The automatic model page is a first-pose reference only.
+
+Review invokes Studio's real headless pixel comparison and Director timelines via Godot 4.8 beta 2. Use `--godot` and `--studio` for alternate trusted local installations. The bridge rejects stale source digests, mismatched cells and changed total length. It validates a new ARDK document through the existing native exporter. Compare the candidate against the source, adopt only the selected timing changes, regenerate the assembly and build from Tiled. Events follow their cels, so check contact and cue timing in game. Retain the source revision and printed receipt to replay this take. For another pass prepare a new folder from the newly matched tree and assembly.
+
 ### Preview an assembled actor
 
 Use **Open JSON** with a local `preview/actor.assembly.json` to see the game

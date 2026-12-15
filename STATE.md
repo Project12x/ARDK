@@ -1,5 +1,9 @@
 # ARDK development state
 
+2026-12-14. Active development. Pending portfolio ARDK/animation.editor in docs/ACTIVE/ARDK.md and CAPABILITIES.md. The optional Python/Pillow tool tools/studio_animation.py adds an offline editable Studio comparison to the existing assembly preview. Source based on 61c263d8b3327adfaae6215fce5885e25eb99cfd. Reuses the local assembly projection from tools/animation_assembly.js, pipeline/genesis_anim_document.py and private ProductionSuite 91c121ff14f144a38466597f87277dbadaafd023 via studio/agent.gd (production.gd, director.gd, sheet_format.gd, correction.gd). No Studio code or art bundled. Saved portfolio index unavailable. Local review covered ARDK and the actual Studio inputs.
+
+Verified 2 bridge tests and 4 document tests. On Heavy Freight d68874b the native indexed plant passed the Godot comparison and Director returned 1/1/4/3/2/1 ticks. A separate timing-only Studio correction on that revised assembly returned 2/1/3/3/2/1 without changing game sources. A changed source was rejected. Consumer targets include Heavy Freight, Kite Coast, Clockwork Sanctuary and Epoch Wilds. Game-owned receipts cover their launches. No claim of interactive acceptance, arbitrary paint import or physical hardware verification.
+
 2026-12-14. Active development. ARDK/animation.editor now previews local
 ardk-assembly-1 documents with native multipart art in browser JS. Optional
 Python CLI tools/animation_workbench.py builds an ignored private picker.

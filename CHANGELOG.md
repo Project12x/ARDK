@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Bring assembled actors into Production Suite and read Director timing back as a separate ARDK candidate. A fixed pivot keeps body motion visible and equal state lengths protect action cadence. The ROM exporter and player ABI are unchanged.
+
 - Preview multipart actors with their native indexed art, facing, offsets and cue windows. A private local picker switches games without bundling their art in ARDK or changing the exported animation document.
 
 - Edit named entry pulses, frame windows and resolved pose assignments in the browser. A short history keeps single-tick events readable at full playback speed.
