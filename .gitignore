@@ -63,3 +63,6 @@ tmpclaude-*
 
 # Windows artifacts
 tools/nul
+
+# Generated local assembly previews contain private game art.
+/preview/animation.html

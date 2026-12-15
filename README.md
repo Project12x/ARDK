@@ -2,6 +2,42 @@
 
 ## Animation editor
 
+### Preview an assembled actor
+
+Use **Open JSON** with a local `preview/actor.assembly.json` to see the game
+art attached to its animation tree. Choose an **Assembly** view and a scripted
+**Playback**, then Play or Step. Raw cel and PNG grid inspection remain available.
+Download saves the edited tree only. Review it against the game file below,
+replace that source when ready, then regenerate the assembly and picker.
+
+Each game exports its own indexed pixels, palette and sprite layout.
+Run the corresponding command in that game's root with its local inputs
+available. See the game HOWTO for bake and ROM prerequisites.
+
+| Game | Command |
+|---|---|
+| Kite Coast | `python -B tools/kite_coast/preview_courier.py` |
+| Heavy Freight | `python -B tools/export_trooper.py` |
+| Epoch Wilds | `python -B tools/wolf_preview.py` |
+| Clockwork Sanctuary | `python -B game/wolf_preview.py` |
+
+For the sibling checkout layout, run this from ARDK and open
+`preview/animation.html` in your browser.
+
+```powershell
+python -B tools/animation_workbench.py ../../kite-coast/preview/actor.assembly.json ../../heavy-freight/preview/actor.assembly.json ../../epoch-wilds/preview/actor.assembly.json ../../clockwork-sanctuary/preview/actor.assembly.json
+```
+
+Keep this generated page private. It embeds local art and reads the scripts
+in the adjacent tools directory. It snapshots up to 16 distinctly named
+assemblies, 8 MiB each and 32 MiB combined. No server or ROM build is needed.
+
+The `ardk-assembly-1` layout in `tools/animation_assembly.js` draws ordered
+parts per pose using signed pixel offsets, direction vectors, flips, tracks
+and window masks. Stride phases use a preview clock. Successful bites and
+shots are assumed. Check actual contact, AI, shadows, camera, occlusion and
+sprite admission in the game.
+
 ### Authoring cues
 
 Optional document metadata.cues maps simple C names to distinct single bits
@@ -34,7 +70,7 @@ both entry and window masks. Clear the duplicate entry if the action
 should happen only once.
 
 Open [Animation](tools/animation_editor.html) directly in a desktop browser.
-Keep animation_editor.js and animation_preview.js alongside it. No server or external assets required.
+Keep animation_editor.js, animation_assembly.js and animation_preview.js alongside it. No server or external assets required.
 Choose **Open JSON** and pick a game document from a sibling checkout.
 
 | Game | File |

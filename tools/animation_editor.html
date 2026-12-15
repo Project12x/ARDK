@@ -24,7 +24,7 @@ canvas{display:block;margin:auto}#strip{display:flex;gap:4px;overflow:auto;paddi
 #edges>div{border-top:1px solid #3c3e42;padding:12px 0;display:grid;gap:8px;grid-template-columns:1fr 1fr;min-width:0}
 #edges label{min-width:0}#edges button{align-self:end}#status{overflow-wrap:anywhere}
 #history{margin-top:8px}#cueHistory{font:13px/1.5 Consolas,monospace;overflow-wrap:anywhere}
-#cuePanel{padding:10px 0}#cueRows button{overflow-wrap:anywhere;padding:3px 6px}#cueRows .bar{margin:6px 0}
+#cycle{display:inline;min-height:0;vertical-align:middle}#cuePanel{padding:10px 0}#cueRows button{overflow-wrap:anywhere;padding:3px 6px}#cueRows .bar{margin:6px 0}
 #map{margin-top:14px;border-top:1px solid #3c3e42;padding:10px 0}
 summary{cursor:pointer}
 #graph{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:center;margin-top:10px}
@@ -36,7 +36,8 @@ summary{cursor:pointer}
 @media(max-width:900px){main{grid-template-columns:155px minmax(0,1fr)}aside:last-child{grid-column:1/-1}}
 </style>
 <header><h1>ARDK · Animation</h1>
-<button id="open">Open JSON</button><input hidden type="file" id="doc" accept=".json">
+<select hidden id="library" aria-label="Local actors"><option value="">Local actors</option></select>
+<button id="open">Open JSON or assembly</button><input hidden type="file" id="doc" accept=".json">
 <button id="art">Load sheet</button><input hidden type="file" id="sheet" accept="image/png">
 <button id="undo">Undo</button><button id="save">Download JSON</button></header>
 <main>
@@ -54,7 +55,12 @@ summary{cursor:pointer}
 <summary>Recent cues</summary>
 <div id="cueHistory"></div>
 </details>
-<div class="bar">
+<div class="bar" id="assemblyBar" hidden>
+<label>Assembly<select id="view"></select></label>
+<label id="phaseBox">Phase<select id="phase"></select></label>
+<label id="autoBox"><input type="checkbox" id="cycle" checked> Cycle phases</label>
+</div>
+<div class="bar" id="rawBar">
 <label>Track preview<select id="placement"><option>Move cel</option><option>Attachment point</option></select></label>
 <label>Point origin<select id="origin"><option value="">Fixed</option></select></label>
 <label>Forward<select id="heading">
@@ -89,6 +95,8 @@ summary{cursor:pointer}
 <p>Higher priority wins. Rules inherited from a parent are edited in that state.</p>
 </aside></main>
 <footer><span id="status" role="status">Local files only. Select a clip, live flags or a scripted preview.</span></footer>
+<!-- local-assembly-shelf -->
 <script src="animation_preview.js"></script>
+<script src="animation_assembly.js"></script>
 <script src="animation_editor.js"></script>
 </html>

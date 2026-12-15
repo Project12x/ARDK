@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Preview multipart actors with their native indexed art, facing, offsets and cue windows. A private local picker switches games without bundling their art in ARDK or changing the exported animation document.
+
 - Edit named entry pulses, frame windows and resolved pose assignments in the browser. A short history keeps single-tick events readable at full playback speed.
 
 - Compile optional named cues, frame windows and pose-entry masks. Missing state windows default to zero. Existing graph event bytes are preserved.

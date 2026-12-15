@@ -76,6 +76,7 @@ function leavePreview(){
 }
 function restart(){
     stop();
+    if(currentView()&&el("cycle").checked){el("phase").selectedIndex=0;phaseTick=0;}
     const mode=el("mode").selectedIndex;
     if(!mode){seek(0);return;}
     try {
@@ -111,9 +112,11 @@ function restart(){
 function advance(){
     if(!simulate){
         if(tick===total()-1&&!state().loop){stop();return;}
+        stepPhase();
         seek((tick+1)%total());
         return;
     }
+    if(cursor)stepPhase();
     const result=simulate(sequence?sequence[cursor]:held|pulse);
     cursor++;
     if(pulse){
@@ -171,6 +174,31 @@ function control(parent,label,value,min,max,apply,options) {
     };
     l.append(input); parent.append(l);
 }
+let assembly, phaseTick=0;
+const currentView=()=>assembly?.views[el("view").selectedIndex-1];
+function selectView(){
+    const view=currentView();
+    phaseTick=0;
+    el("phase").replaceChildren();
+    el("phaseBox").hidden=el("autoBox").hidden=!(view?.phases>1);
+    for(let i=0;i<(view?.phases||1);i++)el("phase").append(new Option(String(i)));
+    el("rawBar").hidden=!!view;
+    if(view)placing=false;
+}
+el("view").onchange=()=>{stop();selectView();render();};
+el("phase").onchange=()=>{
+    stop();phaseTick=0;el("cycle").checked=false;draw();
+};
+function stepPhase(){
+    const view=currentView();
+    if(!view||view.phases<2||!el("cycle").checked)return;
+    const parts=view.poses.get(frames()[fi][0]);
+    if(!parts?.some(p=>p.phase!==undefined))return;
+    if(++phaseTick>=view.period){
+        phaseTick=0;
+        el("phase").selectedIndex=(el("phase").selectedIndex+1)%view.phases;
+    }
+}
 function draw() {
     const c=el("canvas"), ctx=c.getContext("2d"), {width:w,height:h,zoom:z,start}=grid;
     ctx.clearRect(0,0,c.width,c.height);
@@ -190,6 +218,12 @@ function draw() {
         (state().metadata.tracks?.[origin]?.[fi]||[0,0]):[0,0];
     const bx=u*fx,by=v+u*fy;
     const dx=192+(anchor?bx:px)*z,dy=144+(anchor?by:py)*z;
+    if(currentView()){
+        el("hint").textContent=drawAssembly(ctx,assembly,currentView(),el("phase").selectedIndex,state(),fi,z);
+        el("seek").value=tick;
+        el("clock").textContent="Tick "+(tick+1)+" / "+total()+" · Frame "+(fi+1);
+        return;
+    }
     ctx.fillStyle="#3c3e42";ctx.fillRect(192,0,1,288);ctx.fillRect(0,144,384,1);
     let valid=false;
     if(sheet) {
@@ -365,10 +399,11 @@ function render(){
     }
     el("heading").disabled=el("placement").disabled=placing;
     origin.disabled=placing||!el("placement").selectedIndex;
-    el("aim").disabled=!present;
+    el("aim").disabled=!present||!!currentView();
+    el("aim").title=currentView()?"Switch to Raw cel to place a point":"";
     el("aim").setAttribute("aria-pressed",placing);
     el("canvas").style.cursor=placing?"crosshair":"default";
-    el("guide").textContent=placing?"Editing unprojected offsets. Click relative to center. Right is forward, down is positive Y.":"Forward projects the track only. The source art keeps its original facing.";
+    el("guide").textContent=currentView()?"Assembly uses its own offsets. Edit coordinates here or choose Raw cel to place a point.":placing?"Editing unprojected offsets. Click relative to center. Right is forward, down is positive Y.":"Forward projects the track only. The source art keeps its original facing.";
     for(const [name,pts] of Object.entries(s.metadata.tracks||{})) {
         const row=make("div"); row.className="bar"; el("tracks").append(row);
         const choose=make("button",name);
@@ -449,18 +484,44 @@ el("placement").onchange=()=>{
 };
 for(const key of Object.keys(grid)) control(el("grid"),key,grid[key],key==="start"?0:1,
     key==="start"?65535:key==="zoom"?12:512,v=>{grid[key]=v;if(doc)draw();});
-function load(d) {
+function load(d,bank=null) {
     validate(d);leavePreview();doc=d;
+    assembly=bank;
+    el("assemblyBar").hidden=!bank;
+    el("view").replaceChildren(new Option("Raw cel"));
+    if(bank){
+        for(const view of bank.views)el("view").append(new Option(view.name));
+        el("view").selectedIndex=1;
+    }
+    el("cycle").checked=true;
+    selectView();
     el("mode").replaceChildren(new Option("Selected clip"),new Option("Live flags"));
     for(const take of d.metadata.previews||[])el("mode").append(new Option(take.name));
     el("origin").selectedIndex=el("heading").selectedIndex=el("placement").selectedIndex=0;
     si=d.states.findIndex(s=>s.name===d.initial_state);
     resolvedPose=0;tick=fi=0;selectedTrack=null;placing=false;historyStack=[];changed=false;sheet=null;render();message("Opened "+d.name+" · "+d.states.length+" states");
 }
+function openAssembly(data){
+    const bank=prepareAssembly(data);
+    load(data.document,bank);
+    fileName=data.filename;
+    message("Assembly · "+data.filename+" · Download saves the graph only");
+}
 el("open").onclick=()=>{if(!changed || confirm("Discard unsaved changes?"))el("doc").click();};
 el("doc").onchange=async e=>{
     const f=e.target.files[0];e.target.value="";if(!f)return;
-    try {if(f.size>2097152)throw Error("Document exceeds 2 MiB");load(JSON.parse(await f.text()));fileName=/^[a-zA-Z0-9_-]+[.]json$/i.test(f.name)?f.name:null;}
+    try {
+        if(f.size>8388608)throw Error("File exceeds 8 MiB");
+        const data=JSON.parse(await f.text());
+        if(data.schema==="ardk-assembly-1"){
+            openAssembly(data);
+        }else{
+            if(f.size>2097152)throw Error("Document exceeds 2 MiB");
+            load(data);
+            fileName=/^[a-zA-Z0-9_-]+[.]json$/i.test(f.name)?f.name:null;
+        }
+        el("library").selectedIndex=0;previousActor=0;
+    }
     catch(error){message("Cannot open document. "+error.message);}
 };
 el("art").onclick=()=>el("sheet").click();
@@ -473,7 +534,7 @@ el("sheet").onchange=async e=>{
         if(head.getUint32(0)!==0x89504e47 || head.getUint32(4)!==0x0d0a1a0a ||
            head.getUint32(12)!==0x49484452 || head.getUint32(16)>4096 || head.getUint32(20)>4096)
             throw Error("Use a PNG sheet up to 4096 × 4096");
-        const img=new Image();img.src=url;await img.decode();sheet=img;draw();
+        const img=new Image();img.src=url;await img.decode();sheet=img;el("view").selectedIndex=0;selectView();render();
     }catch(error){message(error.message);}finally{URL.revokeObjectURL(url);}
 };
 el("save").onclick=()=>{
@@ -485,3 +546,36 @@ el("save").onclick=()=>{
 };
 window.onbeforeunload=e=>{if(changed){e.preventDefault();e.returnValue=true;}};
 render();
+
+
+// The optional local shelf is inert JSON. Reparse the selected entry on
+// each switch so edits never mutate the snapshot or a second actor.
+let previousActor=0;
+const shelf=Array.from(document.querySelectorAll("script[data-actor]"));
+if(shelf.length){
+    const menu=el("library");
+    menu.hidden=false;
+    for(const item of shelf)menu.append(new Option(item.dataset.actor));
+    menu.onchange=()=>{
+        const index=menu.selectedIndex;
+        if(!index||(changed&&!confirm("Discard unsaved changes?"))){
+            menu.selectedIndex=previousActor;
+            return;
+        }
+        try{
+            openAssembly(JSON.parse(shelf[index-1].textContent));
+            previousActor=index;
+            if(el("mode").options.length>2){
+                el("mode").selectedIndex=2;
+                restart();
+                message("Press Play or Step for "+el("mode").selectedOptions[0].textContent+
+                    ". Download saves "+fileName+" only.");
+            }
+        }catch(error){
+            menu.selectedIndex=previousActor;
+            message("Cannot open assembly. "+error.message);
+        }
+    };
+    menu.selectedIndex=1;
+    menu.onchange();
+}

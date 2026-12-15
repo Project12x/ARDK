@@ -1,5 +1,18 @@
 # ARDK development state
 
+2026-12-14. Active development. ARDK/animation.editor now previews local
+ardk-assembly-1 documents with native multipart art in browser JS. Optional
+Python CLI tools/animation_workbench.py builds an ignored private picker.
+Reuses the existing timeline and game exporters. No new runtime dependency.
+Pending docs/ACTIVE/ARDK.md and CAPABILITIES.md under this editor key.
+Offline inputs from Kite Coast a89f0d8, Heavy Freight a93f6f0, Epoch Wilds
+2371a49 and Clockwork Sanctuary 4fb9d5b. Edge exercised 20 views,
+1038 frame/view/phase cases at default zoom without clipping and 2268
+script ticks. Checked switching, cancelled discard, synthetic pixels,
+seven invalid inputs and document-only save. No new cartridge or hardware
+proof. Game-specific stride timing and successful effect assumptions limit
+parity. The standalone compiler and Astral runtime pins are unchanged.
+
 2026-12-14. ARDK/animation.editor delta on 3d0fa73aa4443828d7684b0ec332041b8ade2c2d,
 pending docs/ACTIVE/ARDK.md and CAPABILITIES.md. Local HTML/JS now
 edits named bits, pulses, windows and resolved pose tables. Headless Edge
