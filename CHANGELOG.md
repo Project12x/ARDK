@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Compile optional named cues, frame windows and pose-entry masks. Missing state windows default to zero. Existing graph event bytes are preserved.
+
 - Point origin can follow a second track. This previews attachments relative to an animated body without baking movement into both tracks.
 
 - Added a transition map that follows playback and links inherited conditions to their source rules. Uses the preview player's priority order.

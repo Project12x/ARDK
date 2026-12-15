@@ -2,6 +2,21 @@
 
 ## Animation editor
 
+### Authoring cues
+
+Optional document metadata.cues maps simple C names to distinct single bits
+such as {"step":1,"charge":2}. The compiler emits treeName_cue_step and
+treeName_cue_charge. Frame triples already carry a one-shot mask in their
+third field. Use state metadata.windows for an array of 16-bit levels,
+one per frame, zero in omitted states. Read md_anim_active(&player,
+&treeName_windows) after stepping. A final held frame retains its level.
+For distance-driven sprites, document metadata.pose_events is an array
+indexed by the final resolved pose (1 to 256 entries). Call
+md_anim_pose_events(&treeName_pose_events, previous, current) once per
+accepted pose change. This is separate from graph events. Raw unlabelled
+bits are legal. No new tables for documents without these keys.
+Requires Astral MD d34308add5d07771b52cec5c83ec65034fe597c0 for new tables.
+
 Open [Animation](tools/animation_editor.html) directly in a desktop browser.
 Keep animation_editor.js and animation_preview.js alongside it. No server or external assets required.
 Choose **Open JSON** and pick a game document from a sibling checkout.

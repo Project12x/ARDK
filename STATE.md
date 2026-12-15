@@ -1,5 +1,13 @@
 # ARDK development state
 
+2026-12-14. Private Python genesis_anim_document.export_document on
+517fb73c2ba73df0c403c50a9bc46b03e0c5a6e3 compiles optional named bits,
+held frame masks and resolved pose pulses for Astral MD d34308a.
+Pending ARDK/animation.editor in docs/ACTIVE/ARDK.md and CAPABILITIES.md.
+Active development, durable document contract. Existing exporter reused,
+no new dependencies. Four Python tests and compiled C99 fixtures based
+on the four demo documents passed. Native game proof pending.
+
 2026-12-14 ARDK/animation.editor delta on b9d0247, pending docs/ACTIVE/ARDK.md
 and CAPABILITIES.md. Optional moving origin in tools/animation_editor.js
 and animation_editor.html. Checked canvas calls against Wilds game/wolf.json
