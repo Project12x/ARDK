@@ -76,8 +76,8 @@ function prepareAssembly(data) {
 // Estimate the whole actor in native pixels, independent of zoom and camera.
 // A split every four tiles adds SAT entries vertically but leaves each
 // covered scanline's horizontal demand unchanged, including clear pixels.
-function actorH40(rectangles){
-    let total=0, tiles=0, peakSprites=0, peakColumns=0;
+function actorBands(rectangles){
+    let total=0, tiles=0;
     const bands=rectangles.map(({y,width,height})=>{
         const columns=Math.ceil(width/8), rows=Math.ceil(height/8);
         const sprites=Math.ceil(columns/4);
@@ -85,6 +85,12 @@ function actorH40(rectangles){
         tiles+=columns*rows;
         return {top:y,bottom:y+rows*8,sprites,columns};
     });
+    return {bands,total,tiles};
+}
+
+function actorH40(rectangles){
+    const {bands,total,tiles}=actorBands(rectangles);
+    let peakSprites=0, peakColumns=0;
     // Demand can rise only at a top edge. Poses contain at most 16 parts.
     for(const {top} of bands){
         let sprites=0, columns=0;
@@ -103,7 +109,42 @@ function actorH40(rectangles){
         " · Full upload "+tiles+" tiles ("+tiles*32+" B)";
 }
 
-function drawAssembly(ctx,bank,view,phase,state,frame,z){
+// Astral md_sat_audit.audit_h40 uses signed screen tops and size nibbles.
+// Offscreen entries still consume SAT slots. X never discounts sprite width.
+function chargeH40(lines,top,bottom,sprites,columns){
+    for(let y=Math.max(0,top);y<Math.min(224,bottom);y++){
+        lines.entries[y]+=sprites;
+        lines.columns[y]+=columns;
+    }
+}
+
+function prepareSceneH40(data){
+    const pairs=Array.isArray(data)?data:data?.top_y_size_nibble;
+    if(!Array.isArray(pairs)||pairs.length>1024)throw Error("Expected up to 1024 [screen Y, size] pairs");
+    const scene={total:pairs.length,entries:new Uint16Array(224),columns:new Uint16Array(224)};
+    for(const [i,pair] of pairs.entries()){
+        if(!Array.isArray(pair)||pair.length!==2||!integer(pair[0],-128,383)||!integer(pair[1],0,15))
+            throw Error("Entry "+(i+1)+" needs integer Y from -128 to 383 and size from 0 to 15");
+        const [y,size]=pair;
+        chargeH40(scene,y,y+8*((size&3)+1),1,1+(size>>2));
+    }
+    return scene;
+}
+
+function sceneH40(scene,rectangles,originY){
+    if(!integer(originY,-128,383))return "Enter an integer origin Y from -128 to 383";
+    const lines={entries:scene.entries.slice(),columns:scene.columns.slice()};
+    const actor=actorBands(rectangles);
+    for(const band of actor.bands)
+        chargeH40(lines,originY+band.top,originY+band.bottom,band.sprites,band.columns);
+    const total=scene.total+actor.total;
+    const first=lines.entries.findIndex((count,y)=>count>20||lines.columns[y]>40);
+    return "Scene + actor (all captured sprites retained)"+(total>80||first>=0?" · OVER LIMIT":"")+" · "+total+"/80 sprites"+
+        " · Line peaks "+Math.max(...lines.entries)+"/20 sprites, "+Math.max(...lines.columns)+"/40 columns"+
+        (first>=0?" · First over line "+first:"");
+}
+
+function drawAssembly(ctx,bank,view,phase,state,frame,z,originY){
     const pose=state.metadata.frames[frame][0], active=state.metadata.windows?.[frame]||0;
     const parts=view.poses.get(pose);
     if(!parts)return "No mapping for pose "+pose;
@@ -146,5 +187,6 @@ function drawAssembly(ctx,bank,view,phase,state,frame,z){
         rectangles.push({y,width:image.width,height:image.height});
     }
     return view.name+" · Pose "+pose+" · "+rectangles.length+" visible parts"+
-        (view.phases>1?" · Phase "+phase:"")+(clipped?" · Reduce zoom to see all parts":"")+" · "+actorH40(rectangles);
+        (view.phases>1?" · Phase "+phase:"")+(clipped?" · Reduce zoom to see all parts":"")+" · "+actorH40(rectangles)+
+        (bank.scene?" · "+sceneH40(bank.scene,rectangles,originY):"");
 }

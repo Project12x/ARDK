@@ -2,6 +2,8 @@
 
 ## Animation editor
 
+Under **Scene SAT** in the assembly preview load a JSON array of [screen Y, size nibble] pairs or an object containing top_y_size_nibble. Use a signed screen Y in -128..383 and native sprite sizes 0..15. The inspector adds the visible parts at the current actor origin to the captured list. Remove the existing actor from that list before estimating a replacement. The background sample stays fixed. DMA and tiles refer to the actor only.
+
 ### Author a gameplay clip
 
 Run `py -3.12 -B tools/character.py character.json generated.h`. Include the resulting header with Astral MD inc/md_character.h. Keep the JSON in source control and edit that file between builds.

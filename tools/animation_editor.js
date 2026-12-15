@@ -182,12 +182,43 @@ function selectView(){
     el("phase").replaceChildren();
     el("phaseBox").hidden=el("autoBox").hidden=!(view?.phases>1);
     for(let i=0;i<(view?.phases||1);i++)el("phase").append(new Option(String(i)));
+    el("scenePanel").hidden=!view;
     el("rawBar").hidden=!!view;
     if(view)placing=false;
 }
 el("view").onchange=()=>{stop();selectView();render();};
 el("phase").onchange=()=>{
     stop();phaseTick=0;el("cycle").checked=false;draw();
+};
+// Scene captures are preview-only and scoped to the open assembly.
+let sceneRead=0;
+function resetScene(text=""){
+    sceneRead++;
+    if(assembly)delete assembly.scene;
+    el("sceneStatus").textContent=text;
+    el("clearScene").disabled=true;
+}
+el("openScene").onclick=()=>el("sceneFile").click();
+el("clearScene").onclick=()=>{resetScene();draw();};
+el("sceneY").oninput=()=>{if(assembly?.scene)draw();};
+el("sceneFile").onchange=async e=>{
+    const file=e.target.files[0];e.target.value="";
+    if(!file||!assembly)return;
+    resetScene("Reading scene…");
+    const request=sceneRead;
+    draw();
+    try{
+        if(file.size>131072)throw Error("Use a scene up to 128 KiB");
+        const text=await file.text();
+        if(request!==sceneRead)return;
+        assembly.scene=prepareSceneH40(JSON.parse(text));
+        el("sceneStatus").textContent=file.name+" · "+assembly.scene.total+" captured sprites · All retained";
+        el("clearScene").disabled=false;
+    }catch(error){
+        if(request!==sceneRead)return;
+        resetScene("Cannot load scene. "+error.message);
+    }
+    draw();
 };
 function stepPhase(){
     const view=currentView();
@@ -219,7 +250,7 @@ function draw() {
     const bx=u*fx,by=v+u*fy;
     const dx=192+(anchor?bx:px)*z,dy=144+(anchor?by:py)*z;
     if(currentView()){
-        el("hint").textContent=drawAssembly(ctx,assembly,currentView(),el("phase").selectedIndex,state(),fi,z);
+        el("hint").textContent=drawAssembly(ctx,assembly,currentView(),el("phase").selectedIndex,state(),fi,z,el("sceneY").valueAsNumber);
         el("seek").value=tick;
         el("clock").textContent="Tick "+(tick+1)+" / "+total()+" · Frame "+(fi+1);
         return;
@@ -486,6 +517,7 @@ for(const key of Object.keys(grid)) control(el("grid"),key,grid[key],key==="star
     key==="start"?65535:key==="zoom"?12:512,v=>{grid[key]=v;if(doc)draw();});
 function load(d,bank=null) {
     validate(d);leavePreview();doc=d;
+    resetScene();
     assembly=bank;
     el("assemblyBar").hidden=!bank;
     el("view").replaceChildren(new Option("Raw cel"));

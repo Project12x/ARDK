@@ -22,7 +22,7 @@ input,select{max-width:100%;display:block}input[type=number]{width:82px}input[ty
 canvas{display:block;margin:auto}#strip{display:flex;gap:4px;overflow:auto;padding:4px 0}
 #strip button{min-width:64px;white-space:pre;flex-shrink:0}
 #edges>div{border-top:1px solid #3c3e42;padding:12px 0;display:grid;gap:8px;grid-template-columns:1fr 1fr;min-width:0}
-#edges label{min-width:0}#edges button{align-self:end}#status{overflow-wrap:anywhere}
+#edges label{min-width:0}#edges button{align-self:end}#status,#sceneStatus{overflow-wrap:anywhere}
 #history{margin-top:8px}#cueHistory{font:13px/1.5 Consolas,monospace;overflow-wrap:anywhere}
 #cycle{display:inline;min-height:0;vertical-align:middle}#cuePanel{padding:10px 0}#cueRows button{overflow-wrap:anywhere;padding:3px 6px}#cueRows .bar{margin:6px 0}
 #map{margin-top:14px;border-top:1px solid #3c3e42;padding:10px 0}
@@ -60,6 +60,16 @@ summary{cursor:pointer}
 <label id="phaseBox">Phase<select id="phase"></select></label>
 <label id="autoBox"><input type="checkbox" id="cycle" checked> Cycle phases</label>
 </div>
+<details id="scenePanel" hidden>
+<summary>Scene SAT · H40 320×224</summary>
+<div class="bar">
+<button id="openScene">Load SAT JSON</button><input hidden type="file" id="sceneFile" accept=".json">
+<label>Actor origin Y (px)<input id="sceneY" type="number" min="-128" max="383" value="112"></label>
+<button id="clearScene" disabled>Clear scene</button>
+</div>
+<small>Use [screen Y, size nibble] pairs. Remove this actor from the capture or it counts twice.</small>
+<p id="sceneStatus" role="status"></p>
+</details>
 <div class="bar" id="rawBar">
 <label>Track preview<select id="placement"><option>Move cel</option><option>Attachment point</option></select></label>
 <label>Point origin<select id="origin"><option value="">Fixed</option></select></label>
