@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Edit named entry pulses, frame windows and resolved pose assignments in the browser. A short history keeps single-tick events readable at full playback speed.
+
 - Compile optional named cues, frame windows and pose-entry masks. Missing state windows default to zero. Existing graph event bytes are preserved.
 
 - Point origin can follow a second track. This previews attachments relative to an animated body without baking movement into both tracks.

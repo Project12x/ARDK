@@ -1,5 +1,14 @@
 # ARDK development state
 
+2026-12-14. ARDK/animation.editor delta on 3d0fa73aa4443828d7684b0ec332041b8ade2c2d,
+pending docs/ACTIVE/ARDK.md and CAPABILITIES.md. Local HTML/JS now
+edits named bits, pulses, windows and resolved pose tables. Headless Edge
+exercised name assignment, bit 15, pose 255, duplication, undo and JSON
+round trip on four in-progress demo documents. Eight scripted examples
+matched compiled C99 for 483 ticks with window levels and entry events.
+This covers temporary browser fixtures, not manual UI acceptance. The
+history reports graph events, not game decisions or final pose selection.
+
 2026-12-14. Private Python genesis_anim_document.export_document on
 517fb73c2ba73df0c403c50a9bc46b03e0c5a6e3 compiles optional named bits,
 held frame masks and resolved pose pulses for Astral MD d34308a.

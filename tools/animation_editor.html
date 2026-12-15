@@ -23,6 +23,8 @@ canvas{display:block;margin:auto}#strip{display:flex;gap:4px;overflow:auto;paddi
 #strip button{min-width:64px;white-space:pre;flex-shrink:0}
 #edges>div{border-top:1px solid #3c3e42;padding:12px 0;display:grid;gap:8px;grid-template-columns:1fr 1fr;min-width:0}
 #edges label{min-width:0}#edges button{align-self:end}#status{overflow-wrap:anywhere}
+#history{margin-top:8px}#cueHistory{font:13px/1.5 Consolas,monospace;overflow-wrap:anywhere}
+#cuePanel{padding:10px 0}#cueRows button{overflow-wrap:anywhere;padding:3px 6px}#cueRows .bar{margin:6px 0}
 #map{margin-top:14px;border-top:1px solid #3c3e42;padding:10px 0}
 summary{cursor:pointer}
 #graph{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:center;margin-top:10px}
@@ -48,6 +50,10 @@ summary{cursor:pointer}
 </div>
 <div id="inputs" class="bar"></div>
 <output id="trace"></output>
+<details id="history" hidden>
+<summary>Recent cues</summary>
+<div id="cueHistory"></div>
+</details>
 <div class="bar">
 <label>Track preview<select id="placement"><option>Move cel</option><option>Attachment point</option></select></label>
 <label>Point origin<select id="origin"><option value="">Fixed</option></select></label>
@@ -70,6 +76,12 @@ summary{cursor:pointer}
 </details>
 </section>
 <aside><h2>Frame</h2><div class="bar" id="frame"></div>
+<details id="cuePanel" open>
+<summary>Animation cues</summary>
+<div id="cueRows"></div>
+<div class="bar"><button id="addCue">Name a bit</button></div>
+<small>Entry fires once. Active lasts for the whole frame. Pose uses the final game-selected index.</small>
+</details>
 <h2>Offset tracks</h2><div id="tracks"></div>
 <div class="bar"><button id="track">Add track</button><button id="aim">Place point</button></div>
 <p id="guide">Pick a track to preview its offset.</p>

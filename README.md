@@ -17,6 +17,22 @@ accepted pose change. This is separate from graph events. Raw unlabelled
 bits are legal. No new tables for documents without these keys.
 Requires Astral MD d34308add5d07771b52cec5c83ec65034fe597c0 for new tables.
 
+In **Animation cues**, choose **Name a bit**, give it a C identifier and
+a free power of two. Click that name under **Entry** to pulse once, or
+**Active** to keep the bit set for every tick of this frame. A single bit
+can serve both purposes. Editing the numeric field sets the entire mask.
+For example, an entry mask of 1 and active masks [1,3,0] on a three-cel
+recoil clip start the flash, taper it on the next cel and switch it off
+on the last. The game must still confirm the shot.
+
+Use **Index** and **Pose** to map an externally selected pose, such as
+a stride driven by distance. This table is independent of clip timing.
+The editor lists its assignments but cannot predict game-selected poses.
+The **Recent cues** list retains the last eight changes in live or
+scripted playback. Restart clears the list. Duplicating a frame copies
+both entry and window masks. Clear the duplicate entry if the action
+should happen only once.
+
 Open [Animation](tools/animation_editor.html) directly in a desktop browser.
 Keep animation_editor.js and animation_preview.js alongside it. No server or external assets required.
 Choose **Open JSON** and pick a game document from a sibling checkout.

@@ -10,6 +10,33 @@ const frames = () => state().metadata.frames;
 const first = i => frames().slice(0,i).reduce((a,f)=>a+f[1],0);
 const total = () => first(frames().length);
 const integer = (x,a,b) => Number.isInteger(x) && x>=a && x<=b;
+const cueName = key => /^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(key);
+function validateCues(d) {
+    const {cues={},pose_events:poses}=d.metadata;
+    if(!cues||typeof cues!=="object"||Array.isArray(cues))throw Error("Invalid cue names");
+    let used=0;
+    const symbols=new Set();
+    for(const [key,bit] of Object.entries(cues)){
+        if(!cueName(key)||!integer(bit,1,65535)||(bit&(bit-1))||(used&bit))throw Error("Invalid cue "+key);
+        used|=bit;
+        symbols.add("cue_"+key);
+    }
+    if(poses!==undefined){
+        if(!Array.isArray(poses)||!integer(poses.length,1,256)||poses.some(v=>!integer(v,0,65535)))
+            throw Error("Expected 1 to 256 pose masks");
+        symbols.add("pose_events");symbols.add("pose_events_masks");
+    }
+    for(const s of d.states){
+        const windowMasks=s.metadata.windows;
+        if(windowMasks===undefined)continue;
+        if(!Array.isArray(windowMasks)||windowMasks.length!==s.metadata.frames.length||
+           windowMasks.some(v=>!integer(v,0,65535)))throw Error("Invalid windows in "+s.name);
+        symbols.add("windows");symbols.add("windows_masks");
+    }
+    for(const s of d.states)for(const key of Object.keys(s.metadata.tracks||{})){
+        if(symbols.has(key)||symbols.has(key+"_samples"))throw Error("Cue symbol conflicts with "+key);
+    }
+}
 function validate(d) {
     if (!Array.isArray(d.states) || !integer(d.states.length,1,256) ||
         typeof d.name!=="string" || !/^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(d.name) || !d.metadata.flags) throw Error("Expected an ARDK tree");
@@ -28,6 +55,7 @@ function validate(d) {
             names.has(e.target) && conditions(s).includes(e.condition) && Number.isSafeInteger(e.priority)))
             throw Error("Check transitions in "+s.name);
     }
+    validateCues(d);
     const previews=d.metadata.previews??[];
     if(!Array.isArray(previews)||previews.length>32)throw Error("Expected up to 32 previews");
     compilePreview(d);
@@ -37,12 +65,13 @@ function validate(d) {
     }
 }
 function stop() {clearInterval(timer); timer=null; el("play").textContent="Play";}
-let simulate, sequence, cursor, held, pulse;
+let simulate, sequence, cursor, held, pulse, lastActive;
 function leavePreview(){
     stop();
     el("mode").selectedIndex=0;
     el("inputs").replaceChildren();
     el("trace").textContent="";
+    el("history").hidden=true;
     simulate=null;
 }
 function restart(){
@@ -54,7 +83,10 @@ function restart(){
         simulate=compilePreview(doc);
         sequence=mode>1?previewInputs(doc,doc.metadata.previews[mode-2]):null;
     }catch(error){leavePreview();message(error.message);return;}
-    cursor=held=pulse=0;
+    cursor=held=pulse=lastActive=0;
+    el("history").hidden=false;
+    el("cueHistory").replaceChildren();
+    el("history").querySelector("summary").textContent="Recent cues";
     placing=false;
     si=doc.states.findIndex(s=>s.name===doc.initial_state);
     tick=fi=0;
@@ -92,10 +124,23 @@ function advance(){
     si=result.state;fi=result.frame;
     tick=first(fi)+frames()[fi][1]-1-result.left;
     if(redraw)render();else draw();
+    const active=state().metadata.windows?.[fi]||0;
+    if(result.events||active!==lastActive){
+        const history=el("cueHistory");
+        const changes=[];
+        if(result.events)changes.push("Entry "+maskLabel(result.events));
+        if(active&~lastActive)changes.push("On "+maskLabel(active&~lastActive));
+        if(lastActive&~active)changes.push("Off "+maskLabel(lastActive&~active));
+        const line="Tick "+cursor+" · "+state().name+" · "+changes.join(" · ");
+        el("history").querySelector("summary").textContent="Recent cues · "+line;
+        history.prepend(make("div",line));
+        if(history.childElementCount>8)history.lastChild.remove();
+        lastActive=active;
+    }
     const keys=Object.keys(doc.metadata.flags).filter(k=>doc.metadata.flags[k]&result.mask);
     el("trace").textContent="Tick "+cursor+(sequence?" / "+sequence.length:"")+
         " · "+(keys.join(" + ")||"No flags")+" · "+(result.edge?result.edge+" → ":"")+
-        state().name+" · Events "+result.events;
+        state().name+" · Entry "+maskLabel(result.events)+" · Active "+maskLabel(active)+" · Events "+result.events;
     if(cursor===sequence?.length)stop();
 }
 el("mode").onchange=()=>{
@@ -171,6 +216,58 @@ function draw() {
     el("seek").value=tick;
     el("clock").textContent="Tick "+(tick+1)+" / "+total()+" · Frame "+(fi+1);
 }
+let resolvedPose=0;
+function maskLabel(mask){
+    const names=[];
+    for(const [key,bit] of Object.entries(doc.metadata.cues||{})){
+        if(mask&bit)names.push(key);
+        mask&=~bit;
+    }
+    if(mask)names.push(String(mask));
+    return names.join(" + ")||"none";
+}
+function renderCues(){
+    const panel=el("cueRows"), m=state().metadata;
+    panel.replaceChildren();
+    function row(title,value,apply){
+        const bar=make("div");bar.className="bar";panel.append(bar);
+        if(title==="Pose")control(bar,"Index",resolvedPose,0,255,v=>{
+            stop();resolvedPose=v;renderCues();
+        });
+        control(bar,title,value,0,65535,apply);
+        for(const [name,bit] of Object.entries(doc.metadata.cues||{})){
+            const button=make("button",name);
+            button.setAttribute("aria-pressed",!!(value&bit));
+            button.title=title+" bit "+bit;
+            button.onclick=()=>apply(value^bit);
+            bar.append(button);
+        }
+    }
+    row("Entry",frames()[fi][2],v=>commit(()=>frames()[fi][2]=v));
+    row("Active",m.windows?.[fi]||0,v=>commit(()=>{
+        m.windows??=Array(frames().length).fill(0);
+        m.windows[fi]=v;
+    }));
+    row("Pose",doc.metadata.pose_events?.[resolvedPose]||0,v=>commit(()=>{
+        const poses=doc.metadata.pose_events??=[];
+        while(poses.length<=resolvedPose)poses.push(0);
+        poses[resolvedPose]=v;
+    }));
+    const bound=[];
+    doc.metadata.pose_events?.forEach((mask,i)=>{if(mask)bound.push(i+" "+maskLabel(mask));});
+    if(bound.length)panel.append(make("small",bound.join(" · ")));
+}
+el("addCue").onclick=()=>{
+    stop();
+    const key=prompt("Cue name for the generated C constant");
+    if(!key)return;
+    const cues=doc.metadata.cues||{};
+    if(!cueName(key)||Object.hasOwn(cues,key))return message("Choose a new simple C name.");
+    const bit=Number(prompt("Unused bit value (1, 2, 4 … 32768)"));
+    if(!integer(bit,1,65535)||(bit&(bit-1))||Object.values(cues).includes(bit))
+        return message("Choose an unused power of two from 1 to 32768.");
+    commit(()=>doc.metadata.cues={...cues,[key]:bit});
+};
 function inspectState(i){
     leavePreview();
     si=i;fi=tick=0;placing=false;
@@ -224,7 +321,7 @@ function renderGraph(){
 el("map").ontoggle=()=>{if(doc)renderGraph();};
 function render(){
     const active=!!doc;
-    for(const id of ["save","origin","placement","heading","mode","step","reset","play","seek","duplicate","remove","add","art","track","aim"]) el(id).disabled=!active;
+    for(const id of ["save","addCue","origin","placement","heading","mode","step","reset","play","seek","duplicate","remove","add","art","track","aim"]) el(id).disabled=!active;
     el("undo").disabled=!historyStack.length;
     if(!active)return;
     const s=state(), fs=frames(), f=fs[fi];
@@ -243,11 +340,14 @@ function render(){
         el("states").append(b);
     });
     fs.forEach(([pose,t],i)=>{
-        const b=make("button","Cel "+pose+"\n"+t+" t");
+        const b=make("button","Cel "+pose+"\n"+t+" t"+
+            (fs[i][2]?"\nEntry "+maskLabel(fs[i][2]):"")+
+            (s.metadata.windows?.[i]?"\nActive "+maskLabel(s.metadata.windows[i]):""));
         b.style.flexGrow=t; b.setAttribute("aria-pressed",i===fi);
         b.onclick=()=>{leavePreview();seek(first(i));}; el("strip").append(b);
     });
-    ["Pose","Ticks","Events"].forEach((name,i)=>control(el("frame"),name,f[i],i===1?1:0,i===1?255:65535,
+    renderCues();
+    ["Pose","Ticks"].forEach((name,i)=>control(el("frame"),name,f[i],i===1?1:0,i===1?255:65535,
         v=>commit(()=>f[i]=v)));
     const trackNames=Object.keys(s.metadata.tracks||{});
     // A missing track compiles as zero. Never silently substitute another
@@ -298,6 +398,11 @@ function editFrame(copy) {
     commit(()=>{
         for(const seq of [frames(), ...Object.values(state().metadata.tracks||{})])
             if(copy) seq.splice(fi+1,0,seq[fi].slice()); else seq.splice(fi,1);
+        const masks=state().metadata.windows;
+        if(masks){
+            if(copy)masks.splice(fi+1,0,masks[fi]);
+            else masks.splice(fi,1);
+        }
         fi=copy?fi+1:Math.min(fi,frames().length-1);
     });
 }
@@ -350,7 +455,7 @@ function load(d) {
     for(const take of d.metadata.previews||[])el("mode").append(new Option(take.name));
     el("origin").selectedIndex=el("heading").selectedIndex=el("placement").selectedIndex=0;
     si=d.states.findIndex(s=>s.name===d.initial_state);
-    tick=fi=0;selectedTrack=null;placing=false;historyStack=[];changed=false;sheet=null;render();message("Opened "+d.name+" · "+d.states.length+" states");
+    resolvedPose=0;tick=fi=0;selectedTrack=null;placing=false;historyStack=[];changed=false;sheet=null;render();message("Opened "+d.name+" · "+d.states.length+" states");
 }
 el("open").onclick=()=>{if(!changed || confirm("Discard unsaved changes?"))el("doc").click();};
 el("doc").onchange=async e=>{
