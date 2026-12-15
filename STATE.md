@@ -1,5 +1,16 @@
 # ARDK development state
 
+2026-12-14 ARDK/animation.editor delta on c8eed23 for docs/ACTIVE/ARDK.md
+and CAPABILITIES.md. Browser controls in tools/animation_editor.html and
+animation_editor.js preview a fixed cel with an attachment or a moving
+cel. Uses the same signed pixel convention as Astral MD 312a6c1750225245e8217e7420fa107aff67e361
+inc/md_anim_track.h, with no runtime dependency. Headless Edge checked
+408 positions (51 explicitly authored lift samples across eight directions)
+in both modes on the four preview revisions below. Also checked missing
+track retention, unprojected placement and undo, and 483 scripted ticks
+against C. Tests observed canvas calls on placeholder cels. Human review,
+game-specific sprite transforms and hardware acceptance remain separate.
+
 Offline editor prototype. Pending ARDK/animation.editor for docs/ACTIVE/ARDK.md
 and CAPABILITIES.md. HTML and JavaScript tools/animation_editor.html and
 animation_editor.js plus animation_preview.js. Added local live and scripted

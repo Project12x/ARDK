@@ -19,6 +19,16 @@ its offset. **Place point** uses the raw cel center as origin. Click in
 the preview or enter signed pixel offsets. Duplicate and delete keep the
 frame and its tracks together. Undo retains the last 24 edits in memory.
 
+Choose **Attachment point** to keep the raw cel still and mark the active
+track with a cross. **Move cel** applies that same offset to the image.
+**Forward** uses full X reach along the selected direction plus screen-down
+Y. For example Wilds [6,-9] projects to [-6,-15] facing up left. Use Right
+for pre-oriented screen coordinates such as Heavy Freight recoil, even
+when the character looks left. This control does not flip the artwork.
+During playback a missing selected track stays neutral. **Place point**
+always edits raw coordinates. A vertical projection cannot be inverted
+unambiguously. These view settings are local and never enter the JSON.
+
 Optionally load a local uniform PNG grid. Set width and height in pixels,
 the first cel index in start, and integer zoom. The preview shows raw
 row-major cels. It cannot reproduce game-specific pose numbers, split

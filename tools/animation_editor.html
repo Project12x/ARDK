@@ -40,6 +40,15 @@ canvas{display:block;margin:auto}#strip{display:flex;gap:4px;overflow:auto;paddi
 </div>
 <div id="inputs" class="bar"></div>
 <output id="trace"></output>
+<div class="bar">
+<label>Track preview<select id="placement"><option>Move cel</option><option>Attachment point</option></select></label>
+<label>Forward<select id="heading">
+<option value="1,0">Right</option><option value="-1,0">Left</option>
+<option value="0,-1">Up</option><option value="0,1">Down</option>
+<option value="1,-1">Up right</option><option value="-1,-1">Up left</option>
+<option value="1,1">Down right</option><option value="-1,1">Down left</option>
+</select></label>
+</div>
 <div id="stage"><canvas id="canvas" width="384" height="288"></canvas></div>
 <div class="bar" id="grid"></div>
 <p id="hint">Open an ARDK animation document. Add a PNG grid for pixel preview.</p>

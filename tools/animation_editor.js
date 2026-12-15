@@ -98,7 +98,10 @@ function advance(){
         state().name+" · Events "+result.events;
     if(cursor===sequence?.length)stop();
 }
-el("mode").onchange=()=>el("mode").selectedIndex?restart():leavePreview();
+el("mode").onchange=()=>{
+    if(el("mode").selectedIndex)restart();
+    else {leavePreview();render();}
+};
 el("reset").onclick=restart;
 el("step").onclick=()=>{
     stop();
@@ -128,9 +131,14 @@ function draw() {
     ctx.clearRect(0,0,c.width,c.height);
     ctx.imageSmoothingEnabled=false;
     const pose=frames()[fi][0], tracks=Object.entries(state().metadata.tracks||{});
-    const current=tracks.find(([key])=>key===selectedTrack)||tracks[0];
+    const current=tracks.find(([key])=>key===selectedTrack);
     const [x,y]=current?.[1][fi]||[0,0];
-    const dx=192+(placing?0:x*z),dy=144+(placing?0:y*z);
+    // Place points in authoring coordinates. A vertical projection loses
+    // information, so a click there cannot uniquely recover reach and lift.
+    const [fx,fy]=placing?[1,0]:el("heading").value.split(",").map(Number);
+    const px=x*fx,py=y+x*fy;
+    const anchor=placing||el("placement").selectedIndex===1;
+    const dx=192+(anchor?0:px*z),dy=144+(anchor?0:py*z);
     ctx.fillStyle="#3c3e42";ctx.fillRect(192,0,1,288);ctx.fillRect(0,144,384,1);
     let valid=false;
     if(sheet) {
@@ -144,19 +152,20 @@ function draw() {
         ctx.strokeStyle="#b1b4ba";ctx.strokeRect(dx-40,dy-32,80,64);
         ctx.fillStyle="#e3e2dd";ctx.font="16px Consolas";ctx.textAlign="center";ctx.fillText("Cel "+pose,dx,dy+5);
     }
-    if(placing && current){
-        const ox=192+x*z,oy=144+y*z;
+    if(anchor && current){
+        const ox=192+px*z,oy=144+py*z;
         ctx.fillStyle="#17181a";ctx.fillRect(ox-5,oy-5,11,11);
         ctx.fillStyle="#e6e6e3";ctx.fillRect(ox-4,oy,9,1);ctx.fillRect(ox,oy-4,1,9);
     }
     el("hint").textContent=(valid?"Grid preview":sheet?"Cel outside grid":"Load a PNG grid for pixel preview")+
-        (tracks.length?" · "+current[0]+" ("+x+", "+y+") px":"")+" · Raw cel before game mapping";
+        (current?" · "+current[0]+" ("+x+", "+y+") → ("+px+", "+py+") px":
+         selectedTrack?" · "+selectedTrack+" absent · neutral":"")+" · Raw cel before game mapping";
     el("seek").value=tick;
     el("clock").textContent="Tick "+(tick+1)+" / "+total()+" · Frame "+(fi+1);
 }
 function render(){
     const active=!!doc;
-    for(const id of ["save","mode","step","reset","play","seek","duplicate","remove","add","art","track","aim"]) el(id).disabled=!active;
+    for(const id of ["save","placement","heading","mode","step","reset","play","seek","duplicate","remove","add","art","track","aim"]) el(id).disabled=!active;
     el("undo").disabled=!historyStack.length;
     if(!active)return;
     const s=state(), fs=frames(), f=fs[fi];
@@ -182,12 +191,16 @@ function render(){
     ["Pose","Ticks","Events"].forEach((name,i)=>control(el("frame"),name,f[i],i===1?1:0,i===1?255:65535,
         v=>commit(()=>f[i]=v)));
     const trackNames=Object.keys(s.metadata.tracks||{});
-    if(!trackNames.includes(selectedTrack))selectedTrack=trackNames[0];
-    if(!selectedTrack)placing=false;
-    el("aim").disabled=!selectedTrack;
+    // A missing track compiles as zero. Never silently substitute another
+    // attachment while stepping through states in a preview.
+    if(!selectedTrack||(!simulate&&!trackNames.includes(selectedTrack)))selectedTrack=trackNames[0];
+    const present=trackNames.includes(selectedTrack);
+    if(!present)placing=false;
+    el("heading").disabled=el("placement").disabled=placing;
+    el("aim").disabled=!present;
     el("aim").setAttribute("aria-pressed",placing);
     el("canvas").style.cursor=placing?"crosshair":"default";
-    el("guide").textContent=placing?"Click on the grid to set the offset from the center. Positive Y points down.":"Select a track to move the preview by its offset.";
+    el("guide").textContent=placing?"Editing unprojected offsets. Click relative to center. Right is forward, down is positive Y.":"Forward projects the track only. The source art keeps its original facing.";
     for(const [name,pts] of Object.entries(s.metadata.tracks||{})) {
         const row=make("div"); row.className="bar"; el("tracks").append(row);
         const choose=make("button",name);
@@ -255,12 +268,14 @@ el("play").onclick=()=>{
     timer=setInterval(advance,1000/+el("hz").value);
 };
 el("hz").onchange=stop;
+el("heading").onchange=el("placement").onchange=draw;
 for(const key of Object.keys(grid)) control(el("grid"),key,grid[key],key==="start"?0:1,
     key==="start"?65535:key==="zoom"?12:512,v=>{grid[key]=v;if(doc)draw();});
 function load(d) {
     validate(d);leavePreview();doc=d;
     el("mode").replaceChildren(new Option("Selected clip"),new Option("Live flags"));
     for(const take of d.metadata.previews||[])el("mode").append(new Option(take.name));
+    el("heading").selectedIndex=el("placement").selectedIndex=0;
     si=d.states.findIndex(s=>s.name===d.initial_state);
     tick=fi=0;selectedTrack=null;placing=false;historyStack=[];changed=false;sheet=null;render();message("Opened "+d.name+" · "+d.states.length+" states");
 }
