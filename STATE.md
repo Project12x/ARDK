@@ -2,7 +2,19 @@
 
 Offline editor prototype. Pending ARDK/animation.editor for docs/ACTIVE/ARDK.md
 and CAPABILITIES.md. HTML and JavaScript tools/animation_editor.html and
-animation_editor.js on 90d01e3. Uses the existing AnimationFSM document and
+animation_editor.js plus animation_preview.js. Added local live and scripted
+input playback to the clip editor on f83b19530b156657637cc601c911f3331414bc66.
+Dec 14, 2026 host check against Astral MD md_anim_step at
+79e9d5bc743e0fe5d83054b6ab574bc38d1051b3 (header unchanged from a6de9b4).
+Edge Step agreed with compiled C99 state, frame, remaining hold, pose and
+events for all 483 ticks of eight sequences including two event pulses.
+The sequences are test inputs, not recorded pad data. Sources at
+Kite Coast 24939b792338c24d3b544fd762404717003fd4e3,
+Epoch Wilds a3682a353516d24740923574a7b9253409a22ff3,
+Heavy Freight af525393508d0374f9fe7ad6393d64590b100f05,
+Clockwork Sanctuary 1621e7c63509affa01046afe5517b4c4cb8ca1f4.
+Game sessions confirmed unchanged exported tables. No new console builds.
+ Uses the existing AnimationFSM document and
 browser controls. No external runtime or file service. Headless Edge opened
 all four decoded game documents in a temporary harness, changed duration,
 duplicated a frame, changed its offset, added and undid an edge, placed a

@@ -3,7 +3,7 @@
 ## Animation editor
 
 Open [Animation](tools/animation_editor.html) directly in a desktop browser.
-Keep animation_editor.js alongside it. No server or external assets required.
+Keep animation_editor.js and animation_preview.js alongside it. No server or external assets required.
 Choose **Open JSON** and pick a game document from a sibling checkout.
 
 | Game | File |
@@ -22,8 +22,23 @@ frame and its tracks together. Undo retains the last 24 edits in memory.
 Optionally load a local uniform PNG grid. Set width and height in pixels,
 the first cel index in start, and integer zoom. The preview shows raw
 row-major cels. It cannot reproduce game-specific pose numbers, split
-sprites, directional mapping, mirroring or camera transforms. Playback
-previews the selected clip only. Transition rules run in the game.
+sprites, directional mapping, mirroring or camera transforms.
+
+**Playback** offers a selected clip, live flags and named input sequences.
+Try Heavy Freight's **Recoil interrupted** at 12 ticks/s. Step from tick 13
+to 14 to see impact interrupt kick. **Live flags** lets you hold a flag or
+pulse it for one update. Restart clears the inputs. The trace shows the
+one-based simulation tick, active flags, winning rule, state and event bits.
+The scrubber is local to the selected clip. Scrubbing, choosing a clip or
+editing the document exits simulation.
+
+Add up to 32 optional entries to `metadata.previews` in JSON. For example,
+a document with a flag called `run` can include
+`{"name":"Stop after stride","steps":[[12,["run"]],[8,[]]]}`.
+Each step holds its complete flag set for 1–255 ticks, up to 1200 ticks
+per sequence. Every sequence starts with a fresh player. These inputs are
+editor-only. The clock is approximate wall time, and game physics and
+external pose overrides do not run here.
 
 **Download JSON** creates a copy. Review the diff and compile it using
 genesis_anim_document.export_document before replacing the game's document.

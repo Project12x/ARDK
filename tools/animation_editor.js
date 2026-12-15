@@ -13,6 +13,7 @@ const integer = (x,a,b) => Number.isInteger(x) && x>=a && x<=b;
 function validate(d) {
     if (!Array.isArray(d.states) || !integer(d.states.length,1,256) ||
         typeof d.name!=="string" || !/^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(d.name) || !d.metadata.flags) throw Error("Expected an ARDK tree");
+    if(Object.keys(d.metadata.flags).length>16)throw Error("Expected up to 16 flags");
     const names = new Set(d.states.map(s=>s.name));
     if (!names.has(d.initial_state) || names.size!==d.states.length) throw Error("Check initial and unique states");
     for (const s of d.states) {
@@ -27,13 +28,85 @@ function validate(d) {
             names.has(e.target) && conditions(s).includes(e.condition) && Number.isSafeInteger(e.priority)))
             throw Error("Check transitions in "+s.name);
     }
+    const previews=d.metadata.previews??[];
+    if(!Array.isArray(previews)||previews.length>32)throw Error("Expected up to 32 previews");
+    compilePreview(d);
+    for(const take of previews)previewInputs(d,take);
     function conditions(s) {
         return ["true",...(s.loop?[]:["anim_complete"]), ...Object.keys(d.metadata.flags).flatMap(k=>[k,"!"+k])];
     }
 }
 function stop() {clearInterval(timer); timer=null; el("play").textContent="Play";}
-function commit(op) {
+let simulate, sequence, cursor, held, pulse;
+function leavePreview(){
     stop();
+    el("mode").selectedIndex=0;
+    el("inputs").replaceChildren();
+    el("trace").textContent="";
+    simulate=null;
+}
+function restart(){
+    stop();
+    const mode=el("mode").selectedIndex;
+    if(!mode){seek(0);return;}
+    try {
+        validate(doc);
+        simulate=compilePreview(doc);
+        sequence=mode>1?previewInputs(doc,doc.metadata.previews[mode-2]):null;
+    }catch(error){leavePreview();message(error.message);return;}
+    cursor=held=pulse=0;
+    placing=false;
+    si=doc.states.findIndex(s=>s.name===doc.initial_state);
+    tick=fi=0;
+    el("trace").textContent="Ready · Step or play from "+state().name;
+    const inputs=el("inputs");
+    inputs.replaceChildren();
+    if(!sequence)for(const [key,bit] of Object.entries(doc.metadata.flags)){
+        for(const once of [false,true]){
+            const button=make("button",(once?"Pulse ":"Hold ")+key);
+            button.setAttribute("aria-pressed",false);
+            if(once)button.className="pulse";
+            button.onclick=()=>{
+                if(once)pulse^=bit;
+                else held^=bit;
+                button.setAttribute("aria-pressed",!!((once?pulse:held)&bit));
+            };
+            inputs.append(button);
+        }
+    }
+    render();
+}
+function advance(){
+    if(!simulate){
+        if(tick===total()-1&&!state().loop){stop();return;}
+        seek((tick+1)%total());
+        return;
+    }
+    const result=simulate(sequence?sequence[cursor]:held|pulse);
+    cursor++;
+    if(pulse){
+        pulse=0;
+        for(const b of el("inputs").querySelectorAll(".pulse"))b.setAttribute("aria-pressed",false);
+    }
+    const redraw=si!==result.state||fi!==result.frame;
+    si=result.state;fi=result.frame;
+    tick=first(fi)+frames()[fi][1]-1-result.left;
+    if(redraw)render();else draw();
+    const keys=Object.keys(doc.metadata.flags).filter(k=>doc.metadata.flags[k]&result.mask);
+    el("trace").textContent="Tick "+cursor+(sequence?" / "+sequence.length:"")+
+        " · "+(keys.join(" + ")||"No flags")+" · "+(result.edge?result.edge+" → ":"")+
+        state().name+" · Events "+result.events;
+    if(cursor===sequence?.length)stop();
+}
+el("mode").onchange=()=>el("mode").selectedIndex?restart():leavePreview();
+el("reset").onclick=restart;
+el("step").onclick=()=>{
+    stop();
+    if(sequence&&simulate&&cursor===sequence.length)restart();
+    advance();
+};
+function commit(op) {
+    leavePreview();
     historyStack.push([JSON.stringify(doc),si,fi]);
     if(historyStack.length>24) historyStack.shift();
     op(); changed=true; tick=first(fi); render(); message("Edited in memory. Download a copy to keep changes.");
@@ -83,7 +156,7 @@ function draw() {
 }
 function render(){
     const active=!!doc;
-    for(const id of ["save","play","seek","duplicate","remove","add","art","track","aim"]) el(id).disabled=!active;
+    for(const id of ["save","mode","step","reset","play","seek","duplicate","remove","add","art","track","aim"]) el(id).disabled=!active;
     el("undo").disabled=!historyStack.length;
     if(!active)return;
     const s=state(), fs=frames(), f=fs[fi];
@@ -98,13 +171,13 @@ function render(){
     doc.states.forEach((item,i)=>{
         const b=make("button",item.name);
         b.setAttribute("aria-pressed",i===si);
-        b.onclick=()=>{stop();si=i;fi=tick=0;render();};
+        b.onclick=()=>{leavePreview();si=i;fi=tick=0;render();};
         el("states").append(b);
     });
     fs.forEach(([pose,t],i)=>{
         const b=make("button","Cel "+pose+"\n"+t+" t");
         b.style.flexGrow=t; b.setAttribute("aria-pressed",i===fi);
-        b.onclick=()=>{stop();seek(first(i));}; el("strip").append(b);
+        b.onclick=()=>{leavePreview();seek(first(i));}; el("strip").append(b);
     });
     ["Pose","Ticks","Events"].forEach((name,i)=>control(el("frame"),name,f[i],i===1?1:0,i===1?255:65535,
         v=>commit(()=>f[i]=v)));
@@ -171,23 +244,24 @@ el("duplicate").onclick=()=>editFrame(true);
 el("remove").onclick=()=>editFrame(false);
 el("add").onclick=()=>commit(()=>state().transitions.push({condition:"true",target:doc.initial_state,priority:0}));
 el("undo").onclick=()=>{
-    stop();const [s,i,j]=historyStack.pop();doc=JSON.parse(s);si=i;fi=j;tick=first(fi);changed=true;render();
+    leavePreview();const [s,i,j]=historyStack.pop();doc=JSON.parse(s);si=i;fi=j;tick=first(fi);changed=true;render();
 };
-el("seek").oninput=()=>{stop();seek(+el("seek").value);};
+el("seek").oninput=()=>{leavePreview();seek(+el("seek").value);};
 el("play").onclick=()=>{
     if(timer){stop();return;}
-    if(tick===total()-1)seek(0);
+    if(simulate&&sequence&&cursor===sequence.length)restart();
+    if(!simulate&&tick===total()-1)seek(0);
     el("play").textContent="Pause";
-    timer=setInterval(()=>{
-        if(tick===total()-1 && !state().loop){stop();return;}
-        seek((tick+1)%total());
-    },1000/+el("hz").value);
+    timer=setInterval(advance,1000/+el("hz").value);
 };
 el("hz").onchange=stop;
 for(const key of Object.keys(grid)) control(el("grid"),key,grid[key],key==="start"?0:1,
     key==="start"?65535:key==="zoom"?12:512,v=>{grid[key]=v;if(doc)draw();});
 function load(d) {
-    validate(d);stop();doc=d;si=d.states.findIndex(s=>s.name===d.initial_state);
+    validate(d);leavePreview();doc=d;
+    el("mode").replaceChildren(new Option("Selected clip"),new Option("Live flags"));
+    for(const take of d.metadata.previews||[])el("mode").append(new Option(take.name));
+    si=d.states.findIndex(s=>s.name===d.initial_state);
     tick=fi=0;selectedTrack=null;placing=false;historyStack=[];changed=false;sheet=null;render();message("Opened "+d.name+" · "+d.states.length+" states");
 }
 el("open").onclick=()=>{if(!changed || confirm("Discard unsaved changes?"))el("doc").click();};

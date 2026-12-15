@@ -34,6 +34,12 @@ canvas{display:block;margin:auto}#strip{display:flex;gap:4px;overflow:auto;paddi
 <section>
 <div class="bar"><h2 id="clip">Timeline</h2><button id="play">Play</button>
 <select id="hz" aria-label="Ticks per second"><option>60</option><option>50</option><option>12</option></select> ticks/s</div>
+<div class="bar">
+<label>Playback<select id="mode"><option>Selected clip</option></select></label>
+<button id="reset">Restart</button><button id="step">Step</button>
+</div>
+<div id="inputs" class="bar"></div>
+<output id="trace"></output>
 <div id="stage"><canvas id="canvas" width="384" height="288"></canvas></div>
 <div class="bar" id="grid"></div>
 <p id="hint">Open an ARDK animation document. Add a PNG grid for pixel preview.</p>
@@ -47,6 +53,7 @@ canvas{display:block;margin:auto}#strip{display:flex;gap:4px;overflow:auto;paddi
 <h2>Transitions</h2><div id="edges"></div><button id="add">Add transition</button>
 <p>Higher priority wins. Rules inherited from a parent are edited in that state.</p>
 </aside></main>
-<footer><span id="status" role="status">Local files only. Playback previews the selected clip.</span></footer>
+<footer><span id="status" role="status">Local files only. Select a clip, live flags or a scripted preview.</span></footer>
+<script src="animation_preview.js"></script>
 <script src="animation_editor.js"></script>
 </html>
