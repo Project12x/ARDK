@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Added a local timeline editor for existing game animation JSON. Frame changes preserve offset track alignment and downloads keep original simple JSON filenames.
+
 - Added optional animation frame offset tracks. A reused pose can now carry different offsets on each appearance without encoding height in its index.
 
 - Added optional whole-cel selection for independent facing, action and movement phase. Changing action no longer requires a separate gait clock.

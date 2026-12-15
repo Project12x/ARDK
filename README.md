@@ -1,5 +1,36 @@
 # ARDK — Agentic Retro Dev Kit
 
+## Animation editor
+
+Open [Animation](tools/animation_editor.html) directly in a desktop browser.
+Keep animation_editor.js alongside it. No server or external assets required.
+Choose **Open JSON** and pick a game document from a sibling checkout.
+
+| Game | File |
+|---|---|
+| Clockwork Sanctuary | game/wolf_tree.json |
+| Epoch Wilds | game/wolf.json |
+| Kite Coast | tools/kite_coast/courier.json |
+| Heavy Freight | assets/showcases/freight/production/trooper.json |
+
+Choose a state and scrub its timeline. Edit pose, duration in game ticks,
+event bits, transition targets and priorities. Select a track to preview
+its offset. **Place point** uses the raw cel center as origin. Click in
+the preview or enter signed pixel offsets. Duplicate and delete keep the
+frame and its tracks together. Undo retains the last 24 edits in memory.
+
+Optionally load a local uniform PNG grid. Set width and height in pixels,
+the first cel index in start, and integer zoom. The preview shows raw
+row-major cels. It cannot reproduce game-specific pose numbers, split
+sprites, directional mapping, mirroring or camera transforms. Playback
+previews the selected clip only. Transition rules run in the game.
+
+**Download JSON** creates a copy. Review the diff and compile it using
+genesis_anim_document.export_document before replacing the game's document.
+Respect the game's reserved poses and bindings. Rebuild through that game's
+normal exporter to check gameplay. Loading a new document resets undo.
+The browser may ask for confirmation when leaving after a download.
+
 For large Mega Drive plane animations use
 `tools.pipeline.genesis_animation_pack.pack_plane_animation(frames, width, height, tile_budget=2048)`.
 Supply one shared 16-index palette externally and unpacked byte frames

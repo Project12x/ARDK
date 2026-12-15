@@ -1,5 +1,15 @@
 # ARDK development state
 
+Offline editor prototype. Pending ARDK/animation.editor for docs/ACTIVE/ARDK.md
+and CAPABILITIES.md. HTML and JavaScript tools/animation_editor.html and
+animation_editor.js on 90d01e3. Uses the existing AnimationFSM document and
+browser controls. No external runtime or file service. Headless Edge opened
+all four decoded game documents in a temporary harness, changed duration,
+duplicated a frame, changed its offset, added and undid an edge, placed a
+point, deleted and undid a frame. Python accepted the four edited objects.
+Direct file picker, actual downloads, sprite sheet review and human UI
+acceptance remain open. The compiler remains authoritative.
+
 December 14. Four working game documents passed compiled C99 pose checks.
 Playback evidence pending. Private Python tools/pipeline/genesis_anim_document.py
 on clean base 381fe54. Pending ARDK/animation.offset-track in

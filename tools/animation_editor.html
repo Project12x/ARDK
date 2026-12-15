@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; img-src blob:">
+<title>ARDK · Animation</title>
+<style>
+[hidden]{display:none}*{box-sizing:border-box}body{margin:0;background:#1b1c1e;color:#e3e2dd;font:15px/1.45 "Segoe UI",sans-serif;color-scheme:dark}
+header,section,aside,footer{padding:16px}header,footer,.bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header,aside,footer{background:#202124}header{border-bottom:1px solid #3c3e42}footer{border-top:1px solid #3c3e42}
+h1,h2{font-size:20px;font-weight:500;margin:0 auto 0 0}h2{font-size:16px;margin:12px 0}
+button,input,select{font:inherit;color:inherit;background:#292a2d;border:1px solid #3c3e42;border-radius:6px;padding:6px 10px;min-height:34px}
+button{cursor:pointer}button:hover{border-color:#b1b4ba}button:disabled{opacity:.5;cursor:default}
+button[aria-pressed=true],#save{color:#1b1c1e;background:#e3e2dd}
+:focus-visible{outline:2px solid #e6e6e3;outline-offset:2px}
+main{display:grid;grid-template-columns:200px minmax(0,1fr) 296px;min-height:72vh}
+aside:first-child{border-right:1px solid #3c3e42}aside:last-child{border-left:1px solid #3c3e42}
+label,small,footer,p{color:#b1b4ba;font-size:13px}input,select,output,#strip{font:13px Consolas,monospace}
+input,select{max-width:100%;display:block}input[type=number]{width:82px}input[type=range]{width:100%;padding:0}
+#states button{display:block;width:100%;text-align:left;margin-bottom:4px;overflow-wrap:anywhere}
+#stage{background:#17181a;border:1px solid #3c3e42;margin:12px 0;overflow:auto}
+canvas{display:block;margin:auto}#strip{display:flex;gap:4px;overflow:auto;padding:4px 0}
+#strip button{min-width:64px;white-space:pre;flex-shrink:0}
+#edges>div{border-top:1px solid #3c3e42;padding:12px 0;display:grid;gap:8px;grid-template-columns:1fr 1fr;min-width:0}
+#edges label{min-width:0}#edges button{align-self:end}#status{overflow-wrap:anywhere}
+@media(max-width:900px){main{grid-template-columns:155px minmax(0,1fr)}aside:last-child{grid-column:1/-1}}
+</style>
+<header><h1>ARDK · Animation</h1>
+<button id="open">Open JSON</button><input hidden type="file" id="doc" accept=".json">
+<button id="art">Load sheet</button><input hidden type="file" id="sheet" accept="image/png">
+<button id="undo">Undo</button><button id="save">Download JSON</button></header>
+<main>
+<aside><h2 id="title">States</h2><div id="states"></div><p id="flags"></p></aside>
+<section>
+<div class="bar"><h2 id="clip">Timeline</h2><button id="play">Play</button>
+<select id="hz" aria-label="Ticks per second"><option>60</option><option>50</option><option>12</option></select> ticks/s</div>
+<div id="stage"><canvas id="canvas" width="384" height="288"></canvas></div>
+<div class="bar" id="grid"></div>
+<p id="hint">Open an ARDK animation document. Add a PNG grid for pixel preview.</p>
+<div id="strip"></div><input type="range" id="seek" min="0" max="0" value="0" aria-label="Clip tick">
+<div class="bar"><output id="clock"></output><button id="duplicate">Duplicate frame</button><button id="remove">Delete frame</button></div>
+</section>
+<aside><h2>Frame</h2><div class="bar" id="frame"></div>
+<h2>Offset tracks</h2><div id="tracks"></div>
+<div class="bar"><button id="track">Add track</button><button id="aim">Place point</button></div>
+<p id="guide">Pick a track to preview its offset.</p>
+<h2>Transitions</h2><div id="edges"></div><button id="add">Add transition</button>
+<p>Higher priority wins. Rules inherited from a parent are edited in that state.</p>
+</aside></main>
+<footer><span id="status" role="status">Local files only. Playback previews the selected clip.</span></footer>
+<script src="animation_editor.js"></script>
+</html>
