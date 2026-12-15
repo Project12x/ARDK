@@ -2,7 +2,7 @@
 
 December 14, active development. Directional layer selection passed a
 compiled host check of 96 heading/action/phase combinations using the
-Wilds bank shape. Consumer checks pending. Private offline Python exporter tools/pipeline/genesis_anim_layers.py
+Wilds bank shape. Consumer checks below. Private offline Python exporter tools/pipeline/genesis_anim_layers.py
 on clean base cffcbca. Proposed ARDK/animation.layers in
 docs/ACTIVE/ARDK.md and CAPABILITIES.md. Saved index unavailable,
 Markdown sprite attachment search inconclusive. Reuses the existing
@@ -119,3 +119,10 @@ C header. Use `tools/pipeline/genesis_virtual_bank.py` lines 6, 66, 96, 111
 and 145 (Git blob `a2d69b4b82612e04d1b816021816e94126d37738` on the above
 ARDK base), plus `tools/test_genesis_virtual_bank.py`. Coordinator owns
 review, final source pin and publication.
+
+December 14 local consumer checkpoint. ARDK 7097397d8bfc5f6d2c5d74e21abd1bf15e76fede
+and Astral MD c005e58e5c8c20fefac912255e35639c2fd095f5 are pinned in each engines.lock.json.
+- Epoch Wilds e9d6a5f519663af902ae4f6c43b7971ff32b9ba9, game/fight.h, 120 choices, 5254 fields, docs/layers-sat.json.
+- Kite Coast 5e53466e52652158151d94614fa5c50f17601b2d, tools/kite_coast/main.c, 768 choices, 1759 sampled fields across five intervals, docs/COURIER.md.
+- Heavy Freight c190aea5bb26c9c6413d5db209ac67be6c3c5682, src/freight.c, 30 choices, 1526/1696 fields, docs/*3a6c25a1-freight.json. Isolated Mode 1 profile.
+The emulator checks found no overflow in those intervals. Sanctuary f06c97d uses the earlier tree without this selector. No hardware claims.
