@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Added a transition map that follows playback and links inherited conditions to their source rules. Uses the preview player's priority order.
+
 - Added eight-direction attachment previews. Missing tracks stay neutral during playback so another point cannot silently take over between clips.
 
 - Preview transitions, interruptions and one-shot event timing with live flags or named input sequences before exporting. Existing documents without sequences still support manual inputs.

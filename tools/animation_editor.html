@@ -23,6 +23,14 @@ canvas{display:block;margin:auto}#strip{display:flex;gap:4px;overflow:auto;paddi
 #strip button{min-width:64px;white-space:pre;flex-shrink:0}
 #edges>div{border-top:1px solid #3c3e42;padding:12px 0;display:grid;gap:8px;grid-template-columns:1fr 1fr;min-width:0}
 #edges label{min-width:0}#edges button{align-self:end}#status{overflow-wrap:anywhere}
+#map{margin-top:14px;border-top:1px solid #3c3e42;padding:10px 0}
+summary{cursor:pointer}
+#graph{display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:center;margin-top:10px}
+#graph strong{background:#e3e2dd;color:#1b1c1e;border-radius:6px;padding:6px;max-width:12ch}
+#graph *{min-width:0;overflow-wrap:anywhere}
+#graph button{font:13px Consolas,monospace;width:100%;text-align:left;margin:2px 0}
+#graph .branch{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4px}
+#graph .links{max-height:220px;overflow:auto}
 @media(max-width:900px){main{grid-template-columns:155px minmax(0,1fr)}aside:last-child{grid-column:1/-1}}
 </style>
 <header><h1>ARDK · Animation</h1>
@@ -54,6 +62,11 @@ canvas{display:block;margin:auto}#strip{display:flex;gap:4px;overflow:auto;paddi
 <p id="hint">Open an ARDK animation document. Add a PNG grid for pixel preview.</p>
 <div id="strip"></div><input type="range" id="seek" min="0" max="0" value="0" aria-label="Clip tick">
 <div class="bar"><output id="clock"></output><button id="duplicate">Duplicate frame</button><button id="remove">Delete frame</button></div>
+<details id="map" hidden open>
+<summary>Transition map</summary>
+<div id="graph"></div>
+<small>Choose a state to inspect it or a condition to edit its rule. First matching exit wins.</small>
+</details>
 </section>
 <aside><h2>Frame</h2><div class="bar" id="frame"></div>
 <h2>Offset tracks</h2><div id="tracks"></div>

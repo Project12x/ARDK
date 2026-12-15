@@ -163,6 +163,57 @@ function draw() {
     el("seek").value=tick;
     el("clock").textContent="Tick "+(tick+1)+" / "+total()+" · Frame "+(fi+1);
 }
+function inspectState(i){
+    leavePreview();
+    si=i;fi=tick=0;placing=false;
+    render();
+}
+let graphState;
+function renderGraph(){
+    const graph=el("graph");
+    el("map").hidden=false;
+    if(!el("map").open){graphState=null;return;}
+    if(simulate&&graphState===state())return;
+    graphState=state();
+    graph.replaceChildren();
+    let rules;
+    try {rules=previewRules(doc);}
+    catch(error){graph.textContent=error.message;return;}
+    const owners=new Map();
+    doc.states.forEach((s,i)=>s.transitions.forEach(edge=>owners.set(edge,i)));
+    const incoming=make("div"), outgoing=make("div");
+    incoming.className=outgoing.className="links";
+    const here=state().name, ids=new Map(doc.states.map((s,i)=>[s.name,i]));
+    function link(name,label){
+        const b=make("button",label);
+        b.onclick=()=>inspectState(ids.get(name));
+        return b;
+    }
+    for(const [i,edges] of rules.entries()){
+        if(!edges.some(e=>e.target===here))continue;
+        const name=doc.states[i].name;
+        incoming.append(link(name,name+" →"));
+    }
+    for(const edge of rules[si]){
+        const row=make("div");
+        row.className="branch";
+        const condition=make("button",edge.condition+" · "+edge.priority);
+        const owner=owners.get(edge);
+        condition.title="Edit rule in "+doc.states[owner].name;
+        if(owner!==si)condition.textContent+=" ("+doc.states[owner].name+")";
+        condition.onclick=()=>{
+            const index=doc.states[owner].transitions.indexOf(edge);
+            inspectState(owner);
+            el("edges").children[index].querySelector("select").focus();
+        };
+        row.append(condition,link(edge.target,(edge.target===here?"↻ ":"→ ")+edge.target));
+        outgoing.append(row);
+    }
+    if(!incoming.childElementCount)incoming.append(make("small","No incoming rules"));
+    if(!outgoing.childElementCount)outgoing.append(make("small","No exits"));
+    graph.append(incoming,make("strong",here),outgoing);
+}
+el("map").ontoggle=()=>{if(doc)renderGraph();};
 function render(){
     const active=!!doc;
     for(const id of ["save","placement","heading","mode","step","reset","play","seek","duplicate","remove","add","art","track","aim"]) el(id).disabled=!active;
@@ -180,7 +231,7 @@ function render(){
     doc.states.forEach((item,i)=>{
         const b=make("button",item.name);
         b.setAttribute("aria-pressed",i===si);
-        b.onclick=()=>{leavePreview();si=i;fi=tick=0;render();};
+        b.onclick=()=>inspectState(i);
         el("states").append(b);
     });
     fs.forEach(([pose,t],i)=>{
@@ -217,6 +268,7 @@ function render(){
         control(row,"Priority",edge.priority,-32768,32767,v=>commit(()=>edge.priority=v));
         const b=make("button","Remove"); b.onclick=()=>commit(()=>s.transitions.splice(i,1)); row.append(b);
     });
+    renderGraph();
     draw();
 }
 function seek(n) {

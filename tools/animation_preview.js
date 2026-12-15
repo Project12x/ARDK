@@ -1,17 +1,7 @@
-// Keep tick semantics in lockstep with Astral MD md_anim_step.
-// Flags belong to the game. The simulator supplies scripted or manual inputs.
-function compilePreview(d) {
-    const index=new Map(d.states.map((s,i)=>[s.name,i]));
-    const flags=d.metadata.flags;
-    if(typeof flags!=="object"||Array.isArray(flags)||Object.keys(flags).length>16)
-        throw Error("Expected up to 16 named flags");
-    let used=0;
-    for(const [key,bit] of Object.entries(flags)){
-        if(!Number.isInteger(bit) || bit<1 || bit>65535 || (bit&(bit-1)) || (bit&used) ||
-           ["true","anim_complete"].includes(key) || !/^[\p{ID_Start}_]\p{ID_Continue}*$/u.test(key)) throw Error("Invalid flag "+key);
-        used|=bit;
-    }
-    const rules=d.states.map(s=>{
+// Use the same effective order for playback and the focused graph.
+// A stable sort keeps local rules ahead of inherited ties.
+function previewRules(d,index=new Map(d.states.map((s,i)=>[s.name,i]))) {
+    return d.states.map(s=>{
         const chain=[], seen=new Set();
         for(let node=s;node;){
             if(seen.has(node))throw Error("Parent cycle at "+node.name);
@@ -26,6 +16,22 @@ function compilePreview(d) {
         if(s.loop && chain.some(e=>e.condition==="anim_complete"))throw Error("Loop inherits completion rule");
         return chain.sort((a,b)=>b.priority-a.priority);
     });
+}
+
+// Keep tick semantics in lockstep with Astral MD md_anim_step.
+// Flags belong to the game. The simulator supplies scripted or manual inputs.
+function compilePreview(d) {
+    const index=new Map(d.states.map((s,i)=>[s.name,i]));
+    const flags=d.metadata.flags;
+    if(typeof flags!=="object"||Array.isArray(flags)||Object.keys(flags).length>16)
+        throw Error("Expected up to 16 named flags");
+    let used=0;
+    for(const [key,bit] of Object.entries(flags)){
+        if(!Number.isInteger(bit) || bit<1 || bit>65535 || (bit&(bit-1)) || (bit&used) ||
+           ["true","anim_complete"].includes(key) || !/^[\p{ID_Start}_]\p{ID_Continue}*$/u.test(key)) throw Error("Invalid flag "+key);
+        used|=bit;
+    }
+    const rules=previewRules(d,index);
     let state=index.get(d.initial_state), frame=0, left=0, updates=0;
     return mask=>{
         let enter=updates===0;

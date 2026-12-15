@@ -42,6 +42,13 @@ one-based simulation tick, active flags, winning rule, state and event bits.
 The scrubber is local to the selected clip. Scrubbing, choosing a clip or
 editing the document exits simulation.
 
+**Transition map** follows the active state. Click an incoming state on the
+left or an exit destination on the right to inspect it. Click the condition
+to focus the editable rule, including rules declared on a parent. The
+number is priority. The map and player use the same ordering, highest
+first, with the nearest state winning equal priorities and document order
+breaking remaining ties. A circular arrow means restart the current clip.
+
 Add up to 32 optional entries to `metadata.previews` in JSON. For example,
 a document with a flag called `run` can include
 `{"name":"Stop after stride","steps":[[12,["run"]],[8,[]]]}`.

@@ -1,5 +1,13 @@
 # ARDK development state
 
+2026-12-14 ARDK/animation.editor on c53896c, pending docs/ACTIVE/ARDK.md
+and CAPABILITIES.md. Local HTML transition map uses previewRules in
+tools/animation_preview.js for both graph navigation and playback.
+Headless Edge checked incoming and outgoing navigation and rule focus
+in four game documents (23 states), synthetic equal and unequal parent
+priorities, and the eight scripts against C. No new exported fields.
+The map is a one-state neighborhood, not a full diagram. Human review open.
+
 2026-12-14 ARDK/animation.editor delta on c8eed23 for docs/ACTIVE/ARDK.md
 and CAPABILITIES.md. Browser controls in tools/animation_editor.html and
 animation_editor.js preview a fixed cel with an attachment or a moving
