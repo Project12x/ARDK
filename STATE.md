@@ -1,5 +1,7 @@
 # ARDK development state
 
+2026-12-15. Active development. The standalone offline encounter compiler passes three focused Python 3.12 tests including isolated CLI export. The durable astral-encounter/1 interchange feeds the separately supplied md_encounter.h. Consumer C integration and gameplay remain outside this check. Pending portfolio addition ARDK/encounter.compile in docs/ACTIVE/ARDK.md and CAPABILITIES.md. See docs/ASTRAL_S1.md for limits and reproduction.
+
 2026-12-15. Character package integration at 269d7d59e007cdbf3584578135dea1495ee8d4ca. Pending ARDK/animation.editor in docs/ACTIVE/ARDK.md and CAPABILITIES.md. The four local engines.lock.json files selected tools/character.py at aa160b28253b2964ebd2a067e5d2644ac4468a41 and inc/md_character.h at Astral MD e748d77181d5ec55dd849adc92baffb73f2948ba. The compiler runs offline. The C header samples the clip in game ticks. Game adapters own the pose banks, action restrictions, hit resolution and sound dispatch.
 
 Headless Edge passed assembly load, scene load, Y placement and clear on all four preview/actor.assembly.json exports. At Y 144 over the same 33-sprite Sanctuary docs/warden-h40.json capture, the opening poses reached these totals, peak line entries and peak line tile columns.
