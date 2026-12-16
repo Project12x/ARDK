@@ -12,6 +12,13 @@
         "Offline Python reads up to 1 MiB per package. The game owns ROM storage for static clip tables and advances the clock in game ticks."
       ],
       "recipe": "Increase the idle hurt half-width from 4 to 5 pixels and regenerate the header. The inclusive contact spans 11 pixels instead of 9 while the clip stays one tick long."
+    },
+    {
+      "id": "encounter",
+      "paths": ["tools/astral_encounter.py", "tools/pipeline/tests/test_astral_encounter.py"],
+      "requires": [],
+      "resources": ["Offline Python. One to 128 ordered rows. Target owns the ROM table and simulation clock."],
+      "recipe": "Move a warning start by one tick and rebuild. Keep arrival order and exclusive end at or below 65535."
     }
   ],
   "dependencies": []

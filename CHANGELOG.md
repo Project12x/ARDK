@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Declare the existing schedule compiler as ardk/encounter for project inspection. Games can identify this offline dependency independently of the runtime.
+
 - Compile ordered Astral encounter rows into a static MD table. Reject invalid tick windows and descending start times before writing so simultaneous encounters retain the author's order and malformed edits leave the last header intact.
 
 - Open the selected Tiled actor in a native contact editor. Drag boxes or the attachment, check entry bits and holds, and compare proposed motion with saved coordinates in Production Suite before committing to a rebuild.
