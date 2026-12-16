@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Compile named pad bindings into Astral MD action macros so games can remap controls without duplicating edge detection. Invalid masks, duplicate IDs and malformed documents fail before header output.
+
 - Declare the existing schedule compiler as ardk/encounter for project inspection. Games can identify this offline dependency independently of the runtime.
 
 - Compile ordered Astral encounter rows into a static MD table. Reject invalid tick windows and descending start times before writing so simultaneous encounters retain the author's order and malformed edits leave the last header intact.

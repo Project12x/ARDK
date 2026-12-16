@@ -1,5 +1,7 @@
 # ARDK development state
 
+2026-12-16. Active development. Sprint 3 adds ardk/actions for durable astral-actions/1 exports. Three focused Python 3.12 tests pass including isolated CLI generation. Astral MD helper signatures checked at 74ff1b3fc4ffb554afc90126e66b5be457dd2c60. Consumer builds and runtime acceptance belong to integration. Pending ARDK/actions in docs/ACTIVE/ARDK.md and CAPABILITIES.md. See docs/ASTRAL_S3.md.
+
 2026-12-16. Sprint 2 exposes ardk/encounter in astral.s1.json. Tool bytes at d497a4500ff69234155fdffd4343702efc0051ba are unchanged. The cross-language host check covers 393216 row/tick pairs. Consumer evidence belongs to Astral MD docs/SPRINT_2.md.
 
 2026-12-15. Active development. The standalone offline encounter compiler passes three focused Python 3.12 tests including isolated CLI export. The durable astral-encounter/1 interchange feeds the separately supplied md_encounter.h. Consumer C integration and gameplay remain outside this check. Pending portfolio addition ARDK/encounter.compile in docs/ACTIVE/ARDK.md and CAPABILITIES.md. See docs/ASTRAL_S1.md for limits and reproduction.

@@ -19,6 +19,13 @@
       "requires": [],
       "resources": ["Offline Python. One to 128 ordered rows. Target owns the ROM table and simulation clock."],
       "recipe": "Move a warning start by one tick and rebuild. Keep arrival order and exclusive end at or below 65535."
+    },
+    {
+      "id": "actions",
+      "paths": ["tools/astral_actions.py", "tools/pipeline/tests/test_astral_actions.py"],
+      "requires": [],
+      "resources": ["Offline Python reads up to 1 MiB and emits 1..16 macros. The game owns current and previous 16-bit pad samples."],
+      "recipe": "Change the cast mask from 16 to 48 and regenerate. Either bit 16 or 32 now activates cast. Switching between them without releasing both keeps the same hold."
     }
   ],
   "dependencies": []
