@@ -26,6 +26,13 @@
       "requires": [],
       "resources": ["Offline Python reads up to 1 MiB and emits 1..16 macros. The game owns current and previous 16-bit pad samples."],
       "recipe": "Change the cast mask from 16 to 48 and regenerate. Either bit 16 or 32 now activates cast. Switching between them without releasing both keeps the same hold."
+    },
+    {
+      "id": "world",
+      "paths": ["tools/astral_world.py", "tools/pipeline/tests/test_astral_world.py"],
+      "requires": [],
+      "resources": ["Offline Python reads up to 1 MiB. Each emitted MdLevel holds five unsigned shorts. The game owns world state in RAM."],
+      "recipe": "Widen bay from 512 to 576 pixels while keeping the viewport 320 pixels wide and slot 0 fixed. Regenerate to increase the maximum camera X from 192 to 256 pixels."
     }
   ],
   "dependencies": []

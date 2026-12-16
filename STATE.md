@@ -1,5 +1,7 @@
 # ARDK development state
 
+2026-12-16. Active development. Sprint 4 adds ardk/world for durable astral-world/1 exports. Four Python 3.12 tests pass including byte-identical output after level reordering. MdLevel field order checked against Astral MD 6ed6a3485e0ddb5db4c96602ce65848c32be5339. Consumer integration remains separate. Pending ARDK/world in docs/ACTIVE/ARDK.md and CAPABILITIES.md. See docs/ASTRAL_S4.md.
+
 2026-12-16. Active development. Sprint 3 adds ardk/actions for durable astral-actions/1 exports. Three focused Python 3.12 tests pass including isolated CLI generation. Astral MD helper signatures checked at 74ff1b3fc4ffb554afc90126e66b5be457dd2c60. Consumer builds and runtime acceptance belong to integration. Pending ARDK/actions in docs/ACTIVE/ARDK.md and CAPABILITIES.md. See docs/ASTRAL_S3.md.
 
 2026-12-16. Sprint 2 exposes ardk/encounter in astral.s1.json. Tool bytes at d497a4500ff69234155fdffd4343702efc0051ba are unchanged. The cross-language host check covers 393216 row/tick pairs. Consumer evidence belongs to Astral MD docs/SPRINT_2.md.
