@@ -1,0 +1,18 @@
+{
+  "schema": "astral-project/1",
+  "id": "ardk",
+  "kind": "provider",
+  "targets": ["md"],
+  "capabilities": [
+    {
+      "id": "ardk.character.compile",
+      "paths": ["tools/character.py", "tools/pipeline/tests/test_character.py"],
+      "requires": [],
+      "resources": [
+        "Offline Python reads up to 1 MiB per package. The game owns ROM storage for static clip tables and advances the clock in game ticks."
+      ],
+      "recipe": "Increase the idle hurt half-width from 4 to 5 pixels and regenerate the header. The inclusive contact spans 11 pixels instead of 9 while the clip stays one tick long."
+    }
+  ],
+  "dependencies": []
+}

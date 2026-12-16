@@ -1,0 +1,9 @@
+{
+  "schema": "md-character/1",
+  "name": "collectible",
+  "clips": {
+    "idle": [
+      {"ticks": 1, "pose": 0, "hurt": [0, 0, 4, 4]}
+    ]
+  }
+}
