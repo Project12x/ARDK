@@ -34,6 +34,8 @@ Run `py -3.12 -B tools/character.py character.json generated.h`. Include the res
 
 The compiler emits hero_reach and HERO_REACH_TICKS. Sample the zero-based tick via md_character_sample(&hero_reach, tick, dx, dy). Direction signs project the forward component on both axes, then the down component adds to Y. Boxes are [forward, down, half width, half height] in pixels, inclusive, with positive radii. Omitted boxes are inactive. The consumer checks elevation, target identity, cooldown and interruptions. Only dispatch event bits once on the entering tick of an exposure. The caller chooses the MegaSound cue and controls pause or looping. Optional sources is a dictionary of relative source paths by role, omitted from the ROM. Keep clip names unique ignoring ASCII case. Up to 128 clips, 255 exposures per clip and 255 ticks per exposure.
 
+Use a separate output file. A hard link to the package will be rejected. Keep generated C names distinct within a package. For example, clips `go` and `go_frames` conflict because the first clip already uses the second name for its frame array. If validation fails, the previous header remains on disk. Check the compiler exit status before building.
+
 ### Draw a part, add an exposure and place attachments
 
 Use the local tools in [the authoring lock](tools/animation-tools.lock.json). Keep a fresh game assembly and an empty work folder. The optional stdio server runs under Python with mcp==2.3.0. Configure your MCP client to launch the following command from the ARDK checkout, substituting absolute paths.

@@ -1,5 +1,7 @@
 # ARDK development state
 
+2026-12-19. Active development. Python 3.12 focused exporter checks pass 15/15 (character 5, actions 3, encounter 3, world 4). Character validation now checks generated C names and file identity. The CLI regression covers 255 exposures of 255 ticks, rejected extra exposure, retained header and hard-linked source protection. Run `python -I -B -m unittest discover -s tools/pipeline/tests -p test_character.py -v` and repeat with `-p "test_astral_*.py"`. This checks offline export only. Existing SDK pins remain unchanged.
+
 2026-12-16. Active development. Sprint 4 adds ardk/world for durable astral-world/1 exports. Four Python 3.12 tests pass including byte-identical output after level reordering. MdLevel field order checked against Astral MD 6ed6a3485e0ddb5db4c96602ce65848c32be5339. Consumer integration remains separate. Pending ARDK/world in docs/ACTIVE/ARDK.md and CAPABILITIES.md. See docs/ASTRAL_S4.md.
 
 2026-12-16. Active development. Sprint 3 adds ardk/actions for durable astral-actions/1 exports. Three focused Python 3.12 tests pass including isolated CLI generation. Astral MD helper signatures checked at 74ff1b3fc4ffb554afc90126e66b5be457dd2c60. Consumer builds and runtime acceptance belong to integration. Pending ARDK/actions in docs/ACTIVE/ARDK.md and CAPABILITIES.md. See docs/ASTRAL_S3.md.

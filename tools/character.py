@@ -40,10 +40,14 @@ def validate(doc):
               "Sources must be named relative paths")
     clips = doc.get("clips")
     check(type(clips) is dict and 1 <= len(clips) <= 128, "Expected 1..128 clips")
-    names = set()
+    # Clip objects, backing arrays and duration macros share the emitted C namespace.
+    names = {"ARDK_CHARACTER_" + doc["name"].upper() + "_H"}
     for name, frames in clips.items():
-        check(symbol(name) and name.upper() not in names, "Invalid or conflicting clip name")
-        names.add(name.upper())
+        check(symbol(name), "Invalid clip name")
+        stem = doc["name"] + "_" + name
+        for identifier in (stem, stem + "_frames", stem.upper() + "_TICKS"):
+            check(identifier not in names, f"Conflicting generated name: {identifier}")
+            names.add(identifier)
         check(type(frames) is list and 1 <= len(frames) <= 255, f"{name} needs 1..255 exposures")
         for index, frame in enumerate(frames):
             label = f"{name}[{index}]"
@@ -99,7 +103,8 @@ def main():
             from character_desk import preview
             preview(args, data)
         else:
-            check(args.output is not None and args.output.resolve() != args.package.resolve(),
+            check(args.output is not None and
+                  not (args.output.exists() and args.package.samefile(args.output)),
                   "Provide a separate output header")
             result = header(data)
             args.output.write_text(result, encoding="ascii", newline="\n")
