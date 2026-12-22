@@ -1,5 +1,30 @@
 # ARDK — Agentic Retro Dev Kit
 
+### Export a fixed articulated sprite layout
+
+Import `export_rig` from `tools/rig_export.py` (Python standard library).
+Pass a C identifier and a list of groups in anchor order. Each group is a
+nonempty list of tuples `(x, y, w, h, tileBase, offset, palette, priority)`.
+Use signed 16-bit pixel offsets, 1..4 tiles per dimension, an integer or C
+identifier for the base tile, a nonnegative tile offset, palette 0..3 and
+a boolean priority. Define any symbolic tile bases before including the
+returned C header. The complete run must fit indices 0..2047. The caller
+still owns tile residency and any tighter VRAM limit.
+
+For `export_rig("bird", groups)`, include the result with Astral's
+`md_articulated.h`. Check `md_rig_fits(prefix, limit, BIRD_PIECES,
+BIRD_ENTRIES, BIRD_COLUMNS)` once before calling `bird_emit(sat, prefix,
+anchors)`. Independent anchors can align their busiest rows, so the bounds
+sum each group's peak full widths and entry counts. For an exactly known
+prefix, guard its layout, include its costs in all three totals and pass
+zero prefix to preflight only. On refusal use the game's existing fallback.
+
+Supply one screen-space anchor per group and keep every translated sum
+within signed 16 bits. Only translation is dynamic. The SDK clips individual
+pieces, so an anchor alone never guarantees a hidden group. The returned
+index is the next free global SAT slot. The composer terminates the final
+link and owns submission. These H40 limits do not establish frame timing.
+
 ## Animation editor
 
 Under **Scene SAT** in the assembly preview load a JSON array of [screen Y, size nibble] pairs or an object containing top_y_size_nibble. Use a signed screen Y in -128..383 and native sprite sizes 0..15. The inspector adds the visible parts at the current actor origin to the captured list. Remove the existing actor from that list before estimating a replacement. The background sample stays fixed. DMA and tiles refer to the actor only.

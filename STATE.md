@@ -1,5 +1,17 @@
 # ARDK development state
 
+2026-12-22. Active development, durable ARDK/rig.export. Standalone
+`tools/rig_export.py` emits fixed geometry and H40 bounds for translated
+anchors. Python 3.12 and GCC passed 3/3 checks including a generated C
+consumer against the in-progress Astral `inc/md_articulated.h` (SHA256
+`d9b367daef8a5da9699d6140a15a1c3d923d2b58fcfa091cf2106ba00c2c7558`).
+Set ASTRAL_MD_ROOT to that SDK checkout with gcc on PATH, then run
+`python -I -B -m unittest discover -s tools/pipeline/tests -p test_rig_export.py -v`.
+Without both, the host test skips. Kite Coast 09dd7f0 flight geometry
+requires 28 slots, 14 entries and 35 tile columns per line before its courier.
+Game benchmark and deployment remain separate. Pending catalogue entry in
+docs/ACTIVE/ARDK.md and CAPABILITIES.md.
+
 2026-12-19. Active development. Python 3.12 focused exporter checks pass 15/15 (character 5, actions 3, encounter 3, world 4). Character validation now checks generated C names and file identity. The CLI regression covers 255 exposures of 255 ticks, rejected extra exposure, retained header and hard-linked source protection. Run `python -I -B -m unittest discover -s tools/pipeline/tests -p test_character.py -v` and repeat with `-p "test_astral_*.py"`. This checks offline export only. Existing SDK pins remain unchanged.
 
 2026-12-16. Active development. Sprint 4 adds ardk/world for durable astral-world/1 exports. Four Python 3.12 tests pass including byte-identical output after level reordering. MdLevel field order checked against Astral MD 6ed6a3485e0ddb5db4c96602ce65848c32be5339. Consumer integration remains separate. Pending ARDK/world in docs/ACTIVE/ARDK.md and CAPABILITIES.md. See docs/ASTRAL_S4.md.
