@@ -25,6 +25,16 @@ pieces, so an anchor alone never guarantees a hidden group. The returned
 index is the next free global SAT slot. The composer terminates the final
 link and owns submission. These H40 limits do not establish frame timing.
 
+To use SGDK for fully visible groups, generate the header with
+`export_rig("bird", groups, sgdk=True)`. After the same admission check,
+call `n = bird_emit(vdpSpriteCache, n, anchors);` and terminate the list
+after composing the frame. One bounds check per anchor covers every
+translated rectangle in the 320×224 viewport. Fully visible groups use
+`VDP_setSpriteFull`. A partly visible or hidden group uses `md_rig_put`
+per piece with the original 32-pixel guard. A separate SAT buffer always
+uses that fallback because SGDK writes its global cache. Leave `sgdk` off
+to retain the original generated code. Measure each route in the game.
+
 ## Animation editor
 
 Under **Scene SAT** in the assembly preview load a JSON array of [screen Y, size nibble] pairs or an object containing top_y_size_nibble. Use a signed screen Y in -128..383 and native sprite sizes 0..15. The inspector adds the visible parts at the current actor origin to the captured list. Remove the existing actor from that list before estimating a replacement. The background sample stays fixed. DMA and tiles refer to the actor only.

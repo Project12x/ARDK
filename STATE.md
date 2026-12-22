@@ -2,12 +2,19 @@
 
 2026-12-22. Active development, durable ARDK/rig.export. Standalone
 `tools/rig_export.py` emits fixed geometry and H40 bounds for translated
-anchors. Python 3.12 and GCC passed 3/3 checks including a generated C
-consumer against the in-progress Astral `inc/md_articulated.h` (SHA256
+anchors. Sprint 59 adds keyword-only `sgdk=True` for the global sprite
+cache. Default flight header bytes match f58675d. Python 3.12 and GCC
+passed 4/4 checks including generated C against Astral 2308cab
+`inc/md_articulated.h` (SHA256
 `d9b367daef8a5da9699d6140a15a1c3d923d2b58fcfa091cf2106ba00c2c7558`).
 Set ASTRAL_MD_ROOT to that SDK checkout with gcc on PATH, then run
 `python -I -B -m unittest discover -s tools/pipeline/tests -p test_rig_export.py -v`.
-Without both, the host test skips. Kite Coast 09dd7f0 flight geometry
+Without both, the host test skips. A host stand-in checks SGDK call counts,
+full SAT parity, links and alternate buffers. API reference checked 2026-12-22
+against Stephane-D/SGDK `inc/vdp_spr.h` and `src/vdp_spr.c` at
+`9c26b394f100744814863e44ecf8ec065aafb279`. The generated code calls the
+game's SGDK. Native performance requires consumer measurement.
+Kite Coast 09dd7f0 flight geometry
 requires 28 slots, 14 entries and 35 tile columns per line before its courier.
 Game benchmark and deployment remain separate. Pending catalogue entry in
 docs/ACTIVE/ARDK.md and CAPABILITIES.md.

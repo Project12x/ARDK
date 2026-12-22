@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Add an opt-in SGDK writer for fully visible articulated groups. A single visibility check covers each rigid group. Clipped groups and caller-owned buffers retain the original writes so skipped pieces leave no gaps or broken links.
+
 - Export independently moving sprite groups as inline Astral MD writes with conservative H40 bounds. Fixed local geometry lets a game admit an entire group once without rescanning every rectangle as its anchors move. Existing packing and runtime paths remain unchanged.
 
 - Protect character JSON from hard-linked output paths. Comparing path spellings missed aliases of the same file. Reject clip names that collide with generated frame arrays, duration macros or the header guard before replacing a valid header. Other packages emit unchanged C.
