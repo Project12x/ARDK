@@ -1,5 +1,25 @@
 # ARDK — Agentic Retro Dev Kit
 
+### Encode a change to resident words
+
+Call `encode_word_delta(previous, current)` from `tools/word_delta.py`
+with equal-length Python bytes containing 1..65535 complete 16-bit words.
+Store the returned bytes and their **word count** (`len(patch) // 2`).
+An identical pair returns empty bytes. There is no terminator.
+
+Start at word zero in an exact copy of the previous buffer. Each record
+has two big-endian unsigned 16-bit counts. Skip the first count of resident
+words, then overwrite the next count (always positive) with that many
+literal words in original byte order. Continue from the end of the write.
+Stop at the supplied stream length and leave any remaining suffix intact.
+Check both stream and destination bounds before copying. Seeking requires
+the matching base or a replay from a known full buffer.
+
+Gaps of one or two words stay in a run because a new header costs two
+words. A full change to 5120 bytes costs 5124 bytes. The caller selects
+full buffers or patches and owns offsets. The encoder raises ValueError
+if the encoded stream exceeds 65535 words.
+
 ### Export a fixed articulated sprite layout
 
 Import `export_rig` from `tools/rig_export.py` (Python standard library).

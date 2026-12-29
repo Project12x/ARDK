@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Add a standalone word delta encoder for updating resident strips. The
+  existing whole-stream compressors do not use the previous strip. A
+  separate stream length allows unchanged frames to cost zero payload bytes.
+
 - Add an opt-in SGDK writer for fully visible articulated groups. A single visibility check covers each rigid group. Clipped groups and caller-owned buffers retain the original writes so skipped pieces leave no gaps or broken links.
 
 - Export independently moving sprite groups as inline Astral MD writes with conservative H40 bounds. Fixed local geometry lets a game admit an entire group once without rescanning every rectangle as its anchors move. Existing packing and runtime paths remain unchanged.

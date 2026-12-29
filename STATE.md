@@ -1,5 +1,12 @@
 # ARDK development state
 
+2026-12-29. Active development, durable ARDK/word_delta.export.
+Python 3.12 passed 4/4 host tests for exact records, synthetic 5120-byte
+strip reconstruction, unsigned word limits and input rejection. Run
+`python -I -B -m unittest discover -s tools/pipeline/tests -p test_word_delta.py -v`.
+Into the Pit is the intended consumer. Actual phase sizes, target replay
+and timing are separate integration checks.
+
 2026-12-22. Active development, durable ARDK/rig.export. Standalone
 `tools/rig_export.py` emits fixed geometry and H40 bounds for translated
 anchors. Sprint 59 adds keyword-only `sgdk=True` for the global sprite
