@@ -39,6 +39,31 @@ class Timing(unittest.TestCase):
         clips = [dict(name=f"Cell {i}", duration_ms=t*1000/60) for i, t in enumerate(timing)]
         return dict(revision=revision, clip=clip, tracks=[dict(clips=clips)])
 
+    def test_named_entry_ticks(self):
+        self.doc["metadata"]["cues"] = dict(strike=1, counter=32768, unused=2)
+        self.meta["frames"] = [[0, 2, 32768], [1, 2, 32769]]
+        self.meta["windows"] = [2, 2]
+        self.args.tree.write_text(json.dumps(self.doc))
+        self.args.assembly.write_text(json.dumps(self.bank))
+        # Exercise the receipt without generating art or invoking Godot.
+        digest = bridge.digest
+        def fixture_digest(path):
+            return "0" * 64 if path.name == "actor.png" else digest(path)
+
+        with patch.object(bridge, "digest", fixture_digest), patch.object(bridge, "sheet"), \
+                patch.object(bridge, "model"), patch.object(bridge, "studio", self.studio), \
+                patch("builtins.print") as output:
+            bridge.prepare(self.args)
+            bridge.review(self.args)
+        receipt = json.loads(output.call_args.args[0])
+        self.assertEqual(receipt["cue_ticks"], {
+            "strike": {"before": [2], "after": [1]},
+            "counter": {"before": [0, 2], "after": [0, 1]}})
+        self.meta["frames"] = [[0, 1, 32768], [1, 3, 32769]]
+        self.assertEqual(bridge.read(self.args.output), self.doc)
+        expected = bridge.export_document(self.doc)
+        self.assertEqual(receipt["header"], bridge.sha256(expected.encode()).hexdigest())
+
     def test_pivot_and_return(self):
         bridge.prepare(self.args)
         budget = bridge.read(self.args.folder / "md-budget.json")

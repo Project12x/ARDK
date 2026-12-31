@@ -1,5 +1,12 @@
 # ARDK development state
 
+Active development, durable ARDK/animation.editor. Studio review now
+reports `cue_ticks` for named entry pulses. Python 3.12 passed
+`python -I -B -m unittest discover -s tools/pipeline/tests -p test_studio_animation.py -k test_named_entry_ticks -v`
+with a Studio stand-in, checking a strike shifted from tick 2 to 1,
+repeated counter entries and the native candidate header digest.
+Sanctuary owns actual Studio takes and gameplay verification.
+
 2026-12-29. Active development, durable ARDK/word_delta.export.
 Python 3.12 passed 4/4 host tests for exact records, synthetic 5120-byte
 strip reconstruction, unsigned word limits and input rejection. Run

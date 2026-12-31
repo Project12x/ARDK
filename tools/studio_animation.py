@@ -160,6 +160,21 @@ def studio(args, *options):
     return result
 
 
+def cue_ticks(cues, frames, timings):
+    """Report each named frame-entry pulse in one pass through the state."""
+    result = {}
+    before = after = 0
+    for (_, _, mask), original, directed in zip(frames, *timings):
+        for name, bit in cues.items():
+            if mask & bit:
+                pulses = result.setdefault(name, {"before": [], "after": []})
+                pulses["before"].append(before)
+                pulses["after"].append(after)
+        before += original
+        after += directed
+    return result
+
+
 def review(args):
     folder = args.folder
     binding = read(folder / "binding.json", 8192)
@@ -203,8 +218,10 @@ def review(args):
     for row, duration in zip(frames, timings[1]):
         row[1] = duration
     header = export_document(doc)
+    pulses = cue_ticks(doc["metadata"].get("cues", {}), frames, timings)
     write(args.output, doc)
     print(json.dumps(dict(binding, revision=revision, ticks=timings,
+                          cue_ticks=pulses,
                           header=sha256(header.encode()).hexdigest(), candidate=digest(args.output))))
 
 

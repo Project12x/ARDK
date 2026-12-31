@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Show named frame-entry ticks before and after Studio retiming in the
+  review receipt. Equal total durations can hide shifted or repeated
+  cues. The candidate format and native header export are unchanged.
+
 - Add a standalone word delta encoder for updating resident strips. The
   existing whole-stream compressors do not use the previous strip. A
   separate stream length allows unchanged frames to cost zero payload bytes.
