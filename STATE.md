@@ -1,5 +1,16 @@
 # ARDK development state
 
+2027-01-01. Active development, durable ARDK/indexed_cel.export.
+The standalone Python buffer API in `tools/indexed_cel.py` keeps 4bpp
+indices and signed pixel offsets through cropping, mirroring and packing.
+The Into the Pit ports supplied the layouts. Consumer bank comparison and
+target acceptance belong to the game coordinator. No game inputs bundled.
+The common plane encoder keeps the module standalone. Checks compare its
+PCE sprite words to `pipeline/pce_format.py` and decode SNES tiles with
+`pipeline/snes_genesis_scene.py`. Legacy cross_platform.py bytes are unchanged.
+Python 3.14 passed 18 focused cases plus 10 subtests with
+`python -I -B -m pytest -p no:cacheprovider -q tools/pipeline/tests/test_indexed_cel.py tools/pipeline/tests/test_cross_platform.py tools/pipeline/tests/test_pce_format.py tools/pipeline/tests/test_snes_genesis_scene.py -k "indexed_cel or cross_platform or sprite_cell or snes_planar_vectors"`.
+
 Active development, durable ARDK/animation.editor. Studio review now
 reports `cue_ticks` for named entry pulses. Python 3.12 passed
 `python -I -B -m unittest discover -s tools/pipeline/tests -p test_studio_animation.py -k test_named_entry_ticks -v`

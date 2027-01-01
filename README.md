@@ -1,5 +1,57 @@
 # ARDK — Agentic Retro Dev Kit
 
+### Port indexed cels, tiles and bitplanes
+
+Use [indexed_cel.py](tools/indexed_cel.py) for index-preserving offline
+export. It takes a nonempty 2D unsigned-byte buffer in height × width order
+(including a NumPy uint8 view). The Python standard library suffices.
+Indices must fit 0–15, or 0–3 for 2bpp. No palette conversion, tile
+deduplication or clipping occurs. For Game Gear hardware tiles, choose
+`pack_tiles` explicitly. The legacy `CrossPlatformExporter._encode_tiles`
+continues to pack nibble pairs for every 4bpp target.
+
+```python
+from tools.indexed_cel import indexed_bounds, pack_cel, pack_tiles, pack_planes
+
+bounds = indexed_bounds(pixels)
+cel = pack_cel(pixels, pivot=(24, 40), layout="ps1", flip=True)
+if cel is not None:
+    assert len(cel.data) == cel.pitch * cel.height
+```
+
+`indexed_bounds` returns (left, top, right, bottom) with exclusive ends.
+Zero is transparent. Bounds and trimmed cels return `None` for blank input.
+`pack_cel` defaults to pivot (0, 0), trim=True and flip=False. Use trim=False
+to keep every edge, including blank buffers. Signed dx and dy are the crop
+origin minus the pivot in pixels. Horizontal flip changes dx to −dx − width
+before transparent right padding. Width and height exclude padding. Pitch
+counts bytes per row. Callers check field widths before narrowing offsets.
+
+| Cel layout | Row alignment in pixels | Minimum row pixels | Left nibble |
+| --- | ---: | ---: | --- |
+| packed | 2 | 2 | high |
+| saturn | 8 | 8 | high |
+| ps1 | 8 | 16 | low |
+| 3do | 8 | 16 | high |
+| jaguar | 16 | 16 | high |
+
+`pack_tiles(pixels, layout=..., depth=4)` returns bytes in row-major cell
+order. Both dimensions must be exact multiples of the cell size. Bit 7 is
+leftmost and planes start at zero unless specified below.
+
+| Layout | Cell | Byte order within a cell |
+| --- | --- | --- |
+| snes | 8×8 | Plane pair, row, plane within pair. Also accepts depth=2. |
+| gamegear | 8×8 | Row, plane |
+| pce | 16×16 | Sprite plane, row, right byte then left byte |
+| neogeo | 16×16 | Right then left half, row, planes 0/2/1/3. Bit 0 is leftmost. |
+
+`pack_planes(pixels, layout=...)` returns four planes as bytes for widths
+divisible by eight. Choose `aga` for row/plane/byte or `planar` for
+plane/row/byte. Both put plane zero first and bit 7 on the left.
+These functions leave palette assignment, compression and hardware setup
+to each port.
+
 ### Encode a change to resident words
 
 Call `encode_word_delta(previous, current)` from `tools/word_delta.py`

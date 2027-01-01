@@ -5,6 +5,10 @@ This module provides a unified interface for exporting sprites and assets
 to multiple retro gaming platforms from a single source. It handles the
 platform-specific constraints and formats automatically.
 
+Compatibility note: _encode_tiles writes packed high-nibble-first pairs
+for all 4bpp targets, including Game Gear. For indexed Game Gear or SNES
+hardware bitplanes use tools/indexed_cel.py pack_tiles instead.
+
 Supported Platforms:
     - Genesis/Mega Drive (SGDK): 4bpp tiles, 16-color palettes, VDP format
     - NES: 2bpp CHR tiles, 4-color palettes, fixed system palette

@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- Add standalone indexed bounds, signed cel registration and packing for
+  pitched rows, native tiles and whole bitplanes. Ports can retain palette
+  indices and flip before padding. The existing packed 4bpp exporter cannot
+  represent Game Gear plane order, so native packing is explicit and legacy
+  output stays unchanged.
+
 - Show named frame-entry ticks before and after Studio retiming in the
   review receipt. Equal total durations can hide shifted or repeated
   cues. The candidate format and native header export are unchanged.
