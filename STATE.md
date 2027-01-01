@@ -1,5 +1,12 @@
 # ARDK development state
 
+2027-01-01. Active development, ARDK/sparse_cel.pack_8x16.
+Optional `line_cost` supports the Into the Pit 44% Game Gear study. The
+host test decodes every tile of a contested two-object example and checks
+that seven rival objects now fit alongside it. The consumer still owns the
+combined scanline test. The default uses the original search. Run
+`python -m pytest tools/pipeline/tests/test_sparse_cel.py` for the focused gate.
+
 2027-01-01. Active development, durable ARDK/indexed_cel.export.
 `tools/indexed_cel.py` now accepts `pack_tiles(pixels, layout="virtualboy", depth=2)`.
 The host gate checks the Into the Pit VIP vector, four-tile order and

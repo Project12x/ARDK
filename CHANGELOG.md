@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Offer an optional line cost in sparse Game Gear packing. Transparent
+  margins occupy hardware slots even where the drawing is empty. Search
+  alternative placements while retaining the original indexed pixels.
+
 - Add explicit Virtual Boy VIP packing to the indexed tile exporter.
   VIP rows hold consecutive two-bit pixels, so SNES 2bpp plane pairs
   would scramble the same indices. Existing layouts retain their bytes.

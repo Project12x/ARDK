@@ -8,11 +8,11 @@ from sparse_cel import pack_8x16, reduce_registered
 
 
 class SparseCel(unittest.TestCase):
-    def check_cover(self, rows, limit):
+    def check_cover(self, rows, limit, **options):
         h, w = len(rows), len(rows[0])
         pixels = memoryview(b"".join(rows)).cast("B", shape=(h, w))
         for src in (pixels, pixels[::-1]):
-            objects = pack_8x16(src, limit=limit)
+            objects = pack_8x16(src, limit=limit, **options)
             self.assertLessEqual(len(objects), limit)
             decoded = [bytearray(w) for _ in range(h)]
             for x, y, patterns in objects:
@@ -44,6 +44,26 @@ class SparseCel(unittest.TestCase):
             self.assertEqual(view[1, -1], 14)
             self.assertEqual(view[-1, 1], 14)
 
+    def test_line_priority(self):
+        # Eight slots on row ten. Two disjoint objects under a seven-slot
+        # rival must not both extend their transparent margins through it.
+        rows = [bytearray(16) for _ in range(16)]
+        rows[0][0] = 9
+        rows[1][15] = 12
+        pixels = memoryview(b"".join(rows)).cast("B", shape=(16, 16))
+
+        def crowded(ys):
+            return sum(y <= 10 < y + 16 for y in ys)
+
+        original = pack_8x16(pixels, limit=2)
+        optimized = pack_8x16(pixels, limit=2, line_cost=crowded)
+        self.assertLess(crowded([o.y for o in optimized]), crowded([o.y for o in original]))
+        self.assertLessEqual(7 + crowded([o.y for o in optimized]), 8)
+        self.check_cover(rows, 2, line_cost=crowded)
+        self.assertEqual(pack_8x16(pixels, limit=2), original)
+        with self.assertRaises(ValueError):
+            pack_8x16(pixels, line_cost=True)
+
     def test_phase(self):
         src = memoryview(bytes([7])*100).cast("B", shape=(10, 10))
         x, y, view = reduce_registered(src, pivot=(5, 5), scale=(11, 50))
@@ -69,6 +89,7 @@ class SparseCel(unittest.TestCase):
             rows[y][0:8] = bytes([2]) * 8
             rows[y+7][3:11] = bytes([5]) * 8
         self.check_cover(rows, 2)
+        self.check_cover(rows, 2, line_cost=lambda ys: sum(ys))
 
     def test_reject_instead_of_squeezing(self):
         pixels = memoryview(bytes([9]) * 9).cast("B", shape=(1, 9))

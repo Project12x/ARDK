@@ -24,6 +24,14 @@ on peak scanline occupancy, then total objects. If neither fits, a bounded
 staggered search can still fail with ValueError. The caller must check total
 scanline use across actors and effects. No engine or game is bundled.
 
+For an opt-in line budget pass, supply a pure function to
+`pack_8x16(raster, limit=12, line_cost=cost)`. It ranks tuples of signed
+object tops relative to the input raster. For example, return the number
+of intervals covering a contested line, then the object count as a tie
+breaker. Lower costs win. Extra mirrored searches and sliding transparent
+margins can trade build time and object count for less overlap. Check
+the actual returned objects with their screen offsets in the consumer.
+
 ### Port indexed cels, tiles and bitplanes
 
 Use [indexed_cel.py](tools/indexed_cel.py) for index-preserving offline

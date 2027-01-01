@@ -55,15 +55,75 @@ def _stagger(mask, limit):
     raise ValueError("no lossless 8x16 cover found within the object limit")
 
 
-def pack_8x16(pixels, *, limit=64):
+def _balanced(mask, choices, limit, cost):
+    """Slide transparent margins without moving the ink they enclose."""
+    best = None
+    seen = set()
+    for boxes in choices:
+        if len(boxes) > limit:
+            continue
+        remaining = list(mask)
+        slots = []
+        for x, y in boxes:
+            strip = 255 << x if x >= 0 else 255 >> -x
+            ink = [i for i in range(max(0, y), min(y + 16, len(mask))) if remaining[i] & strip]
+            if not ink:
+                continue
+            for i in ink:
+                remaining[i] &= ~strip
+            slots.append((x, ink[-1] - 15, ink[0]))
+        # Each strip may slide vertically until it touches an inked row.
+        # Charge each *additional* object geometrically. The difference
+        # between two consecutive starts is just the entering/leaving row.
+        shape = tuple(sorted((lo, hi) for _, lo, hi in slots))
+        if shape in seen:
+            continue
+        seen.add(shape)
+        load = [1] * (len(mask) + 31)
+        order = sorted(range(len(slots)), key=lambda j: slots[j][2] - slots[j][1])
+        starts = [None] * len(slots)
+        for _ in range(3):
+            changed = False
+            for j in order:
+                _, lo, hi = slots[j]
+                old = starts[j]
+                if old is not None:
+                    for i in range(old+15, old+31):
+                        load[i] //= 8
+                delta = lowest = 0
+                start = lo
+                for k in range(lo, hi):
+                    delta += load[k+31] - load[k+15]
+                    if delta <= lowest:
+                        lowest, start = delta, k+1
+                for i in range(start+15, start+31):
+                    load[i] *= 8
+                changed |= start != old
+                starts[j] = start
+            if not changed:
+                break
+        for positions in (starts, [s[1] for s in slots], [s[2] for s in slots]):
+            score = cost(tuple(positions))
+            if best is None or score < best[0]:
+                best = score, [(s[0], y) for s, y in zip(slots, positions)]
+    return best[1] if best else None
+
+
+def pack_8x16(pixels, *, limit=64, line_cost=None):
     """Return Game Gear objects with no resampling or dropped ink.
 
     Zero is transparent. Each object holds two consecutive 4bpp tiles.
     The bounded search can reject difficult drawings. The caller owns
     placement, scanline contention across actors, priority and VRAM.
+    With line_cost, also try mirrored traversal and shift padding
+    to reduce simultaneous objects. This can cost more pattern slots.
+    The callback takes a tuple of signed object Y origins in input pixels
+    and returns a sortable cost. Smaller costs win. It must be pure.
     """
     if type(limit) is not int or not 1 <= limit <= 64:
         raise ValueError("expected an object limit in 1..64")
+    if line_cost is not None and not callable(line_cost):
+        raise ValueError("expected a scanline cost function")
     rows = _rows(pixels, 4)
 
     def bits(row):
@@ -81,9 +141,30 @@ def pack_8x16(pixels, *, limit=64):
                 load[line] += 1
         return max(load), len(boxes), sum(n * n for n in load)
 
+    if line_cost is not None and any(mask):
+        width, height = len(columns), len(rows)
+        choices.extend([(width - x - 8, y) for x, y in b]
+                       for b in _bands(tuple(map(bits, (r[::-1] for r in rows))), 8, 16))
+        choices.extend([(y, height - x - 16) for x, y in b]
+                       for b in _bands(tuple(map(bits, zip(*reversed(rows)))), 16, 8))
+
     boxes = min((b for b in choices if len(b) <= limit), key=cost, default=None)
     if boxes is None:
-        boxes = _stagger(mask, limit)
+        try:
+            boxes = _stagger(mask, limit)
+        except ValueError:
+            if line_cost is None:
+                raise
+            # The bounded frontier can exhaust its allowance from one
+            # edge. Try the opposite traversal before refusing the cel.
+            boxes = [(x, len(rows) - y - 16) for x, y in _stagger(mask[::-1], limit)]
+    if line_cost is not None and boxes:
+        choices.append(boxes)
+        boxes = min((b for b in choices if len(b) <= limit),
+                    key=lambda b: line_cost(tuple(y for x, y in b)))
+        candidate = _balanced(mask, choices, limit, line_cost)
+        if candidate and line_cost(tuple(y for x, y in candidate)) < line_cost(tuple(y for x, y in boxes)):
+            boxes = candidate
     # Covers may intersect. Give each pixel to just one object so overlap
     # never creates an artificial sprite collision.
     remaining = [bytearray(row) for row in rows]
