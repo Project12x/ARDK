@@ -67,6 +67,7 @@ leftmost and planes start at zero unless specified below.
 | --- | --- | --- |
 | snes | 8×8 | Plane pair, row, plane within pair. Also accepts depth=2. |
 | gamegear | 8×8 | Row, plane |
+| virtualboy | 8×8 | Pass depth=2 explicitly. VIP stores each row as a little-endian 16-bit word with the leftmost index in bits 1:0. |
 | pce | 16×16 | Sprite plane, row, right byte then left byte |
 | neogeo | 16×16 | Right then left half, row, planes 0/2/1/3. Bit 0 is leftmost. |
 

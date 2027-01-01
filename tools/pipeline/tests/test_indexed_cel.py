@@ -15,6 +15,18 @@ def grid(height, width, values=None):
 
 
 class IndexedCel(unittest.TestCase):
+    def test_virtualboy(self):
+        values = [0, 1, 2, 3] * 2 + [3, 2, 1, 0] * 2 + [1] + [0] * 6 + [2] + [0] * 40
+        self.assertEqual(pack_tiles(grid(8, 8, values), layout="virtualboy", depth=2),
+                         bytes.fromhex("e4e41b1b018000000000000000000000"))
+        quadrants = [(y // 8) * 2 + x // 8 for y in range(16) for x in range(16)]
+        self.assertEqual(pack_tiles(grid(16, 16, quadrants), layout="virtualboy", depth=2),
+                         b"".join(bytes([byte]) * 16 for byte in (0, 85, 170, 255)))
+        for pixels, depth in ((grid(8, 8), 4), (grid(8, 8), 2.0), (grid(8, 9), 2),
+                              (grid(9, 8), 2), (grid(8, 8, [4] * 64), 2)):
+            with self.assertRaises(ValueError):
+                pack_tiles(pixels, layout="virtualboy", depth=depth)
+
     def test_bounds(self):
         pixels = grid(3, 4, [0, 0, 0, 0, 0, 0, 0, 15, 0, 1, 0, 0])
         self.assertEqual(indexed_bounds(pixels), (1, 1, 4, 3))

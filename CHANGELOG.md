@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Add explicit Virtual Boy VIP packing to the indexed tile exporter.
+  VIP rows hold consecutive two-bit pixels, so SNES 2bpp plane pairs
+  would scramble the same indices. Existing layouts retain their bytes.
+
 - Add Jaguar mask and blitter table exports. Keep every disconnected
   opening and reject phase-dependent steps instead of silently changing
   the sampled pixels when sharing an increment across subpixel phases.

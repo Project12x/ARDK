@@ -1,5 +1,12 @@
 # ARDK development state
 
+2027-01-01. Active development, durable ARDK/indexed_cel.export.
+`tools/indexed_cel.py` now accepts `pack_tiles(pixels, layout="virtualboy", depth=2)`.
+The host gate checks the Into the Pit VIP vector, four-tile order and
+rejection of bad dimensions, depth and indices. Run
+`python -I -B -m unittest discover -s tools/pipeline/tests -p test_indexed_cel.py`.
+The port owns bank parity and native playback checks.
+
 2027-01-01. Active development, durable ARDK/jaguar_spans.export.
 Standalone Python tools/jaguar_spans.py takes column-major indexed bytes,
 emits byte-pair coverage limits and a conservative horizontal aperture

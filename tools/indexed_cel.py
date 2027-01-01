@@ -119,6 +119,22 @@ def pack_planes(pixels, *, layout):
 
 def pack_tiles(pixels, *, layout, depth=4):
     """Pack 8x8 tiles or 16x16 objects left to right then down."""
+    if layout == "virtualboy":
+        if type(depth) is not int or depth != 2:
+            raise ValueError("virtualboy requires depth=2")
+        rows = _rows(pixels, depth)
+        if len(rows) % 8 or len(rows[0]) % 8:
+            raise ValueError("both dimensions must be multiples of 8")
+        # VIP stores each row as a little-endian word, left pixel in bits 1:0.
+        data = bytearray()
+        for top in range(0, len(rows), 8):
+            for left in range(0, len(rows[0]), 8):
+                for y in range(top, top + 8):
+                    row = rows[y]
+                    for x in (left, left + 4):
+                        data.append(row[x] | (row[x + 1] << 2) |
+                                    (row[x + 2] << 4) | (row[x + 3] << 6))
+        return bytes(data)
     if layout not in ("snes", "gamegear", "pce", "neogeo") or type(depth) is not int or not (
             depth == 4 or (layout == "snes" and depth == 2)):
         raise ValueError("expected snes 2/4 bpp or gamegear, pce, neogeo 4 bpp")
