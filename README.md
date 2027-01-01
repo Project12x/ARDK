@@ -1,5 +1,29 @@
 # ARDK — Agentic Retro Dev Kit
 
+### Keep a fighter registered through an extension
+
+The offline Python module [sparse_cel](tools/sparse_cel.py) accepts the same
+4bpp indexed buffers as the tile exporter. Use one pivot and one reduction
+fraction across the animation. These are pixel coordinates from the upper
+left corner. Subtract any crop origin from the pivot first.
+
+```python
+from tools.sparse_cel import reduce_registered, pack_8x16
+
+left, top, raster = reduce_registered(pixels, pivot=(cx, cy), scale=(11, 50))
+for x, y, patterns in pack_8x16(raster, limit=9):
+    emit(left + x, top + y, patterns)
+```
+
+The example emits offsets in pattern pixels. For double-size sprites multiply
+both offsets by two at placement. Index zero is clear. The area vote discards
+coverage below 25% and resolves equal weights to the lower index. Fine features
+can vanish in reduction. Packing alone is lossless. Each object holds two
+consecutive Game Gear tiles (64 bytes). Horizontal and vertical bands compete
+on peak scanline occupancy, then total objects. If neither fits, a bounded
+staggered search can still fail with ValueError. The caller must check total
+scanline use across actors and effects. No engine or game is bundled.
+
 ### Port indexed cels, tiles and bitplanes
 
 Use [indexed_cel.py](tools/indexed_cel.py) for index-preserving offline

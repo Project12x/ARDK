@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Keep torso size and reach independent of a pose's bounding box in the
+  new sparse Game Gear export. A single scale covers both axes. Empty
+  regions no longer force a narrower drawing to fit a fixed tile grid.
+  Packing refuses a page it cannot fit. Existing exporters are unchanged.
+
 - Add standalone indexed bounds, signed cel registration and packing for
   pitched rows, native tiles and whole bitplanes. Ports can retain palette
   indices and flip before padding. The existing packed 4bpp exporter cannot

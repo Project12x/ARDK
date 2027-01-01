@@ -1,5 +1,13 @@
 # ARDK development state
 
+2027-01-01. Active development, ARDK/indexed_cel.sparse. Offline Python
+tools/sparse_cel.py adds a fixed-pivot rational reduction and lossless 8x16
+object export for the Into the Pit Game Gear comparison. Indexed output and
+signed placement are durable. The sampling look is exploratory. The game
+owns display size, effect priority, residency and scanline checks. Run
+`python -I -B -m pytest -p no:cacheprovider -q tools/pipeline/tests/test_indexed_cel.py tools/pipeline/tests/test_sparse_cel.py`.
+The game-side adoption and physical hardware verdict are separate.
+
 2027-01-01. Active development, durable ARDK/indexed_cel.export.
 The standalone Python buffer API in `tools/indexed_cel.py` keeps 4bpp
 indices and signed pixel offsets through cropping, mirroring and packing.
