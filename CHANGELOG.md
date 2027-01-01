@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Add Jaguar mask and blitter table exports. Keep every disconnected
+  opening and reject phase-dependent steps instead of silently changing
+  the sampled pixels when sharing an increment across subpixel phases.
+
 - Keep torso size and reach independent of a pose's bounding box in the
   new sparse Game Gear export. A single scale covers both axes. Empty
   regions no longer force a narrower drawing to fit a fixed tile grid.

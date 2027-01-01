@@ -1,5 +1,15 @@
 # ARDK development state
 
+2027-01-01. Active development, durable ARDK/jaguar_spans.export.
+Standalone Python tools/jaguar_spans.py takes column-major indexed bytes,
+emits byte-pair coverage limits and a conservative horizontal aperture
+over an explicit vertical band. split_steps accepts big-endian 16.16
+blitter records, checks phase independence and emits two phrase banks
+without changing starts or correction pointers. Run
+`python -B tools/test_jaguar_spans.py` for hole and lossless round-trip
+checks. The Jaguar caller owns portal eligibility and DMA layout. No
+runtime or artwork dependency. Provider tests do not qualify hardware.
+
 2027-01-01. Active development, ARDK/indexed_cel.sparse. Offline Python
 tools/sparse_cel.py adds a fixed-pivot rational reduction and lossless 8x16
 object export for the Into the Pit Game Gear comparison. Indexed output and
