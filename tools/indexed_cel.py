@@ -47,6 +47,7 @@ _CELS = {
     "packed": (2, 0, "high"),
     "saturn": (8, 0, "high"),
     "ps1": (8, 16, "low"),
+    "ps2": (32, 0, "low"),      # GS PSMT4 in whole quadwords, so DMA can send rows in place
     "3do": (8, 16, "high"),
     "jaguar": (16, 0, "high"),
 }
@@ -86,6 +87,23 @@ def pack_cel(pixels, *, pivot=(0, 0), layout, trim=True, flip=False):
         line = line.ljust(2 * pitch, b"\0")
         data.extend((hi << 4) | lo for hi, lo in zip(line[first::2], line[1 - first::2]))
     return Cel(dx, top - py, width, len(rows), pitch, bytes(data))
+
+
+def gs_clut(colors, *, depth):
+    """Little-endian 32-bit palette words in the PS2 GS CSM1 order.
+
+    A 4bpp texture reads 16 entries in sequence. An 8bpp one reads 256, and
+    the hardware exchanges entries 8-15 with 16-23 in every 32, however few
+    the page uses. Short palettes are padded with transparent black."""
+    words = [index(c) for c in colors]
+    if depth not in (4, 8):
+        raise ValueError("expected depth 4 or 8")
+    if not 1 <= len(words) <= 1 << depth or min(words) < 0 or max(words) >= 1 << 32:
+        raise ValueError("expected unsigned 32-bit colours that fit the depth")
+    words += [0] * ((1 << depth) - len(words))
+    if depth == 8:
+        words = [words[(n & ~24) | (n & 8) << 1 | (n & 16) >> 1] for n in range(256)]
+    return b"".join(word.to_bytes(4, "little") for word in words)
 
 
 def _planes(rows, depth, *, reverse_bits=False):

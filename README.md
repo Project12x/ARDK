@@ -64,8 +64,16 @@ counts bytes per row. Callers check field widths before narrowing offsets.
 | packed | 2 | 2 | high |
 | saturn | 8 | 8 | high |
 | ps1 | 8 | 16 | low |
+| ps2 | 32 | 32 | low |
 | 3do | 8 | 16 | high |
 | jaguar | 16 | 16 | high |
+
+`gs_clut(colors, depth=8)` returns a padded PS2 palette in CSM1 order for a
+4bpp or 8bpp texture.
+For 8-bit textures with one palette per page, [indexed_pages.py](tools/indexed_pages.py)
+packs uint32 cels without changing a colour. Colour 0 is transparent.
+`pack_pages(images, size=(1024, 256), groups=sets, row_align=64)` returns the
+pages and one placement per input. It opens a page when a palette fills.
 
 `pack_tiles(pixels, layout=..., depth=4)` returns bytes in row-major cell
 order. Both dimensions must be exact multiples of the cell size. Bit 7 is

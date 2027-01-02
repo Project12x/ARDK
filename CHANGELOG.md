@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+- Add PlayStation 2 texture export. `pack_cel(layout="ps2")` pads 4bpp rows
+  to whole quadwords because GS image transfers and DMA references work in
+  16-byte units. `gs_clut` applies the CSM1 palette exchange that otherwise
+  swaps colour groups. New `tools/indexed_pages.py` packs true-colour cels
+  into 8-bit pages and opens another page when a palette fills, so no colour
+  is merged. It is not PS2 specific. Existing layouts keep their bytes.
+
 - Offer an optional line cost in sparse Game Gear packing. Transparent
   margins occupy hardware slots even where the drawing is empty. Search
   alternative placements while retaining the original indexed pixels.

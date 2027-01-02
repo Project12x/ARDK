@@ -1,5 +1,13 @@
 # ARDK development state
 
+2027-01-02. Active development, durable ARDK/indexed_cel.export and
+ARDK/indexed_pages.pack. PS2 cel rows, CSM1 palettes and exact-palette
+texture pages, first used by the Into the Pit PS2 port. Offline Python,
+pages need NumPy. Run
+`python -I -B -m pytest -p no:cacheprovider -q tools/pipeline/tests/test_indexed_pages.py tools/pipeline/tests/test_indexed_cel.py`.
+The host gate checks bytes and round trips. It has not been checked on GS
+hardware or an emulator. The port owns GS memory placement and residency.
+
 2027-01-01. Active development, ARDK/sparse_cel.pack_8x16.
 Optional `line_cost` supports the Into the Pit 44% Game Gear study. The
 host test decodes every tile of a contested two-object example and checks
